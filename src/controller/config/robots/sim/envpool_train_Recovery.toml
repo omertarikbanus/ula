@@ -1,0 +1,6 @@
+# Fixed-command continuation, common to legacy and corrected reward ablations.
+# Force ceilings and seed are injected by train.py in a temporary sibling stub.
+%include envpool_train_Gamma6.toml
+
+[simulation]
+initial_height_noise = 0.0

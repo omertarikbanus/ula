@@ -1,0 +1,37 @@
+{
+  "traces": [
+    {
+      "enabled": false,
+      "mode": "off",
+      "force_frame": "body_latched_at_onset",
+      "status": "validated",
+      "sample_count": 2353,
+      "active_sample_count": 0,
+      "force_norm_max_N": 0.0,
+      "integrated_impulse_Ns": 0.0,
+      "trace": "trace_run01.csv"
+    },
+    {
+      "enabled": false,
+      "mode": "off",
+      "force_frame": "body_latched_at_onset",
+      "status": "validated",
+      "sample_count": 2313,
+      "active_sample_count": 0,
+      "force_norm_max_N": 0.0,
+      "integrated_impulse_Ns": 0.0,
+      "trace": "trace_run02.csv"
+    },
+    {
+      "enabled": false,
+      "mode": "off",
+      "force_frame": "body_latched_at_onset",
+      "status": "validated",
+      "sample_count": 2353,
+      "active_sample_count": 0,
+      "force_norm_max_N": 0.0,
+      "integrated_impulse_Ns": 0.0,
+      "trace": "trace_run03.csv"
+    }
+  ]
+}

@@ -1,0 +1,245 @@
+/* 
+ * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
+ * 
+ * This file is part of the RoboMETU robot control software library
+ * collection. Unauthorized copying of this file, via any medium is
+ * strictly prohibited.
+*/
+
+#include "hardware/SimHW.hh"
+
+#include <memory>
+#include <mutex>
+#include <unordered_map>
+
+#include "rtcore/ModuleManager.hh"
+#include "SimMotorHW.hh"
+#include "SimIMUHW.hh"
+#include "SimClockHW.hh"
+#include "MdlSimDriver.hh"
+#include "core/ModuleDefs.hh"
+
+using namespace rtcore;
+
+HARDWARE_IMPL(MotorHW);
+HARDWARE_IMPL(IMUHW);
+HARDWARE_IMPL(ClockHW);
+
+#define DBGPRINT(...) //printf(__VA_ARGS__)
+
+namespace {
+struct SimHWContext {
+  ModuleManager* mgr{nullptr};
+  MdlSimDriver* simdriver{nullptr};
+  ClockHW* clockhw{nullptr};
+  MotorHW* motorhw{nullptr};
+  IMUHW* imuhw{nullptr};
+};
+
+std::mutex g_simhw_mutex;
+std::unordered_map<ModuleManager*, std::unique_ptr<SimHWContext>> g_simhw_ctxs;
+ModuleManager* g_legacy_mgr = nullptr;
+
+SimHWContext* getContextLocked(ModuleManager* mm) {
+  auto it = g_simhw_ctxs.find(mm);
+  if (it == g_simhw_ctxs.end()) {
+    return nullptr;
+  }
+  return it->second.get();
+}
+}  // namespace
+
+MdlSimDriver* simHWGetDriver(ModuleManager* mm) {
+  std::lock_guard<std::mutex> lock(g_simhw_mutex);
+  SimHWContext* ctx = getContextLocked(mm);
+  return ctx ? ctx->simdriver : nullptr;
+}
+
+MotorHW* simHWGetMotorHW(ModuleManager* mm) {
+  std::lock_guard<std::mutex> lock(g_simhw_mutex);
+  SimHWContext* ctx = getContextLocked(mm);
+  return ctx ? ctx->motorhw : nullptr;
+}
+
+IMUHW* simHWGetIMUHW(ModuleManager* mm) {
+  std::lock_guard<std::mutex> lock(g_simhw_mutex);
+  SimHWContext* ctx = getContextLocked(mm);
+  return ctx ? ctx->imuhw : nullptr;
+}
+
+ClockHW* simHWGetClockHW(ModuleManager* mm) {
+  std::lock_guard<std::mutex> lock(g_simhw_mutex);
+  SimHWContext* ctx = getContextLocked(mm);
+  return ctx ? ctx->clockhw : nullptr;
+}
+
+SimForceState simHWGetForceState(MdlSimDriver* driver) {
+  return driver ? driver->forceState() : SimForceState{};
+}
+
+std::array<float, 4> simHWGetFootContactState(MdlSimDriver* driver,
+                                              float min_normal_force) {
+  return driver ? driver->footContactState(min_normal_force)
+                : std::array<float, 4>{};
+}
+
+int simHWGetPenalizedCollisionCount(MdlSimDriver* driver) {
+  return driver ? driver->penalizedCollisionCount() : 0;
+}
+
+rtcore::CLOCK simHWGetStepPeriod(MdlSimDriver* driver) {
+  return driver ? driver->simStepPeriod() : 0;
+}
+
+void simHWSetPeriod(MdlSimDriver* driver, rtcore::CLOCK period) {
+  if (!driver) return;
+  driver->setPeriod(period);
+}
+
+SimRobotState simHWGetRobotState(MdlSimDriver* driver) {
+  return driver ? driver->robotState() : SimRobotState{};
+}
+
+void simHWSetRobotState(MdlSimDriver* driver, const SimRobotState& state) {
+  if (driver) driver->setRobotState(state);
+}
+
+void simHWAddBaseLinearVelocityXY(MdlSimDriver* driver, double vx, double vy) {
+  if (driver) driver->addBaseLinearVelocityXY(vx, vy);
+}
+
+void simHWSetFriction(MdlSimDriver* driver, double mu) {
+  if (driver) driver->setFriction(mu);
+}
+
+double simHWGetGroundFriction(MdlSimDriver* driver) {
+  return driver ? driver->groundFriction() : 0.0;
+}
+
+double simHWGetBaseContactForceNorm(MdlSimDriver* driver) {
+  return driver ? driver->baseContactForceNorm() : 0.0;
+}
+
+void simHWResetSimulation(MdlSimDriver* driver) {
+  if (!driver) return;
+  driver->resetSimulation();
+}
+
+void simHWInvalidateModuleCache(MdlSimDriver* driver) {
+  if (!driver) return;
+  driver->invalidateModuleCache();
+}
+
+void initHardware(ModuleManager* mm) {
+  initHardware(mm, true, true);
+}
+
+void initHardware(ModuleManager* mm, bool register_default) {
+  initHardware(mm, register_default, true);
+}
+
+void initHardware(ModuleManager* mm, bool register_default, bool enable_render) {
+  initHardware(mm, register_default, enable_render, 0);
+}
+
+void initHardware(ModuleManager* mm, bool register_default, bool enable_render,
+                  int env_id) {
+  if (!mm) return;
+
+  std::lock_guard<std::mutex> lock(g_simhw_mutex);
+  if (getContextLocked(mm)) {
+    return;
+  }
+
+  auto ctx = std::make_unique<SimHWContext>();
+  ctx->mgr = mm;
+
+  if (register_default) {
+    g_legacy_mgr = mm;
+  }
+
+  mm->message("initHardware(SIM): Initializing hardware components...");
+
+  // No need for idle time for the simulation. Setting this to nonzero values
+  // results in an additional call to waitPeriod for ClockHW
+  mm->setMinIdleTime(0.0);
+
+  // 1. Create, add and activate modules necessary for what needs to
+  // be done below the hardware layer.
+  // Must precede construction: CREATE_MODULE -> addModule() -> init() ->
+  // _createSimulation() seeds the force RNG, so the driver has to know its
+  // env id before it exists. See MdlSimDriver::setPendingEnvId().
+  MdlSimDriver::setPendingEnvId(env_id);
+  CREATE_MODULE(mm, MdlSimDriver, ctx->simdriver);
+  if (ctx->simdriver) {
+    ctx->simdriver->setAllowVideoRecord(enable_render);
+  }
+  ACTIVATE_MODULE(mm, ctx->simdriver);
+
+  // 2. Create and register specific instances of all hardware classes
+  auto* simclock = new SimClockHW(ctx->simdriver);
+  ctx->clockhw = simclock;
+  if (register_default) {
+    ClockHW::registerInstance(ctx->clockhw);
+  }
+  if (ctx->clockhw) {
+    mm->setClockHW(ctx->clockhw);
+    ConfigTable simConfig;
+    bool hasSimConfig = mm->getConfigTable("simulation", simConfig);
+    if (hasSimConfig) {
+      bool realtime = simConfig.getBool("realtime", false);
+      simclock->setRealtime(realtime);
+      DBGPRINT("SimHW: Setting realtime flag to %s\n", realtime ? "true" : "false");
+    }
+  }
+
+  ctx->motorhw = new SimMotorHW(ctx->simdriver);
+  if (register_default) {
+    MotorHW::registerInstance(ctx->motorhw);
+  }
+  ctx->imuhw = new SimIMUHW(ctx->simdriver);
+  if (register_default) {
+    IMUHW::registerInstance(ctx->imuhw);
+  }
+
+  g_simhw_ctxs.emplace(mm, std::move(ctx));
+}
+
+void cleanupHardware(ModuleManager* mm) {
+  if (!mm) return;
+
+  std::unique_ptr<SimHWContext> ctx;
+  {
+    std::lock_guard<std::mutex> lock(g_simhw_mutex);
+    auto it = g_simhw_ctxs.find(mm);
+    if (it == g_simhw_ctxs.end()) {
+      return;
+    }
+    ctx = std::move(it->second);
+    g_simhw_ctxs.erase(it);
+    if (g_legacy_mgr == mm) {
+      g_legacy_mgr = nullptr;
+    }
+  }
+
+  if (!ctx || !ctx->mgr) return;
+
+  ctx->mgr->message("cleanupHardware(SIM): Cleaning up hardware components...");
+
+  // Deactivate, remove and delele modules.
+  DEACTIVATE_MODULE(ctx->mgr, ctx->simdriver);
+  DESTROY_MODULE(ctx->mgr, ctx->simdriver);
+
+  delete ctx->clockhw;
+  delete ctx->imuhw;
+  delete ctx->motorhw;
+}
+
+void cleanupHardware() {
+  ModuleManager* mgr = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(g_simhw_mutex);
+    mgr = g_legacy_mgr;
+  }
+  cleanupHardware(mgr);
+}

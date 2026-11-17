@@ -1,0 +1,21 @@
+[scenario.wbic_debug]
+groups = [
+  { title = "WBIC Contact", fields = ["MdlWBIC_wbc_contact_est"] },
+  { title = "WBIC Forces", fields = ["MdlWBIC_wbc_Fr_des", "MdlWBIC_wbc_Fr"] },
+  { title = "WBIC Foot Pos", fields = ["MdlWBIC_wbc_foot_pos_cmd", "MdlWBIC_wbc_foot_pos"] },
+  { title = "WBIC Foot Vel", fields = ["MdlWBIC_wbc_foot_vel_cmd", "MdlWBIC_wbc_foot_vel"] },
+  { title = "WBIC Joint Cmd", fields = ["MdlWBIC_wbc_jpos_cmd", "MdlWBIC_wbc_jvel_cmd", "MdlWBIC_wbc_jacc_cmd"] },
+  { title = "WBIC Joint Est", fields = ["MdlWBIC_wbc_jpos", "MdlWBIC_wbc_jvel"] },
+  { title = "MdlStateEstimator", match = "^MdlStateEstimator_" },
+  { title = "MdlSimDriver", match = "^MdlSimDriver_" },
+  { title = "MdlDesiredState", match = "^MdlDesiredState_" }
+]
+
+overlays = [
+  { title = "Body Pos Cmd vs Est", fields = ["MdlWBIC_wbc_body_pos_cmd", "MdlWBIC_wbc_body_pos"] },
+  { title = "Body Vel Cmd vs Est", fields = ["MdlWBIC_wbc_body_vel_cmd", "MdlWBIC_wbc_body_vel"] },
+  { title = "Body Ori Cmd vs Est", fields = ["MdlWBIC_wbc_body_ori_cmd", "MdlWBIC_wbc_body_ori"] },
+  { title = "Body Ang Vel Cmd vs Est", fields = ["MdlWBIC_wbc_body_ang_vel_cmd", "MdlWBIC_wbc_body_ang_vel"] },
+  { title = "Joint Pos Cmd vs Est", fields = ["MdlWBIC_wbc_jpos_cmd", "MdlWBIC_wbc_jpos"] },
+  { title = "Joint Vel Cmd vs Est", fields = ["MdlWBIC_wbc_jvel_cmd", "MdlWBIC_wbc_jvel"] }
+]

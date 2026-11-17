@@ -1,0 +1,39 @@
+# Training overlay for Beta2: Beta1 with the disturbance schedule handed to the
+# adaptive curriculum instead of a fixed magnitude. Inherits everything else
+# from Beta1 (floating_base_weight = 10, force_z_max 250, logserver off).
+%include envpool_train_Beta1.toml
+
+[simulation]
+# Beta1 trained against an effective [12, 12, 21] N: it inherits
+# on/off_duration = 0.2 from envpool.toml (its own comment claims otherwise),
+# so it took the random-mode PULSE branch, and that branch multiplies
+# external_force_max by _curriculum_scale with no _curriculum_enable guard.
+# With the curriculum off the scale froze at curriculum_start = 0.3.
+# See docs/force_curriculum_scale_bug.md.
+#
+# Rather than defeat that multiply, Beta2 enables the curriculum so the scale
+# is what it was always meant to be: adaptive. kUp/kDown (1.02/0.97) hold the
+# scale where the robot survives ~60% of pulses, clamped to [min, 1.0], so
+# external_force_max below is a CEILING the curriculum climbs toward, not a
+# fixed magnitude.
+external_force_curriculum_enable = true
+
+# Ceiling, balanced across axes. At scale 1.0 a pulse carries
+# 200 N x 0.2 s = 40 N.s, comfortably above the ~30 N.s lateral target and
+# above WBIC's 25.2 N.s lateral J50. Balanced deliberately: Beta1's 1.75x
+# vertical bias is why `down` saturates (100% through 60 N.s) while lateral
+# dies at 20 N.s, so equal maxima stop spending capacity on the solved axis.
+external_force_max = [200.0, 200.0, 200.0]
+
+# Warm start: 0.25 x 200 N = 50 N -> a 10 N.s pulse, which Beta1 already
+# survives 100% of the time in every direction. The curriculum should climb
+# from here rather than having to dig out of a collapse.
+external_force_curriculum_start = 0.25
+external_force_curriculum_min = 0.10
+
+# One isolated push per second, not a 50% duty shake. The evaluation applies a
+# single 0.2 s pulse and scores the recovery; 0.2/0.8 matches that structure and
+# leaves 0.8 s to settle. It also clears the curriculum verdict, which lands at
+# on_duration + kCurriculumSettle = 0.7 s, inside the 1.0 s period.
+external_force_on_duration = 0.2
+external_force_off_duration = 0.8

@@ -1,0 +1,61 @@
+# Training overlay for the Z policy: envpool_train_X.toml with three changes --
+# floating_base_weight 10, a vertical training force balanced with XY, and the
+# 56-dim observation. Inherits the shared robot/plant/controller parameters and
+# every RL default from envpool.toml; only training-specific deltas belong below.
+%include envpool.toml
+
+[simulation]
+# Vertical bound 40 N, up from X's 20 N. X's own value was 14% of the 147 N body
+# weight while the sweep probes to 180 N; raising it to 150 N was tried and did
+# nothing, because at the old floating_base_weight the vertical force command
+# reached the robot with a gain of 0.02 and so received no gradient. With that
+# fixed, 40 N keeps the axes balanced rather than betting on magnitude.
+external_force_max = [40.0, 40.0, 40.0]
+# Continuous forcing, not a pulse train: each axis is resampled i.i.d.
+# U(-max, +max) every external_force_interval and never released. Pulses with
+# rest were tried (external_force_on_duration/off_duration) and taught the
+# policy to go soft under a push -- the commanded force moved negative.
+# Continuous forcing is the only structure where it trended positive.
+#
+# Adaptive curriculum, off. It holds the disturbance at whatever magnitude the
+# robot survives ~60% of the time, and it does work -- probed against a 5 M
+# checkpoint the scale converged to 0.74 and the implied failure threshold
+# agreed with an independent evaluation. It just did not raise competence, so
+# it is left off here rather than adding a variable.
+external_force_curriculum_start = 0.3
+external_force_curriculum_min = 0.1
+
+[rl_command_source]
+desired_velocity = [0.8, 0.0, 0.0]
+policy_base_velocity = [0.8, 0.0, 0.0]
+policy_random_vx_min = 0.0
+policy_random_vx_max = 1.0
+policy_random_vy_min = -0.2
+policy_random_vy_max = 0.2
+policy_random_yaw_min = -0.2
+policy_random_yaw_max = 0.2
+# WBIC QP cost on relaxing floating-base acceleration, against W_rf = 1 on
+# deviating from the commanded foot forces. Measured slope from the policy's
+# vertical force command to the realised force:
+#     W=1000 -> 0.02   W=100 -> 0.19   W=10 -> 0.76
+# At the historical 1000 the QP discarded Fr_des outright, so that action head
+# received no gradient and sat at its initialisation through 16 M steps and a
+# 10x learning-rate increase. 10 restores authority while keeping the gait
+# stable (undisturbed 3/3, height jitter 6.5 mm vs 0.3 mm at 1000).
+#
+# (force_z_max itself is unchanged from envpool.toml's default 250.)
+# Lowering it to 150 -- to centre the neutral action (mapRange_ gives
+# force_z_max/2 per leg, x2 stance legs) on the 147 N
+# body weight -- looked principled and was measurably wrong: with the QP now
+# honouring the command, 250 N against 147 N of weight rides the robot at
+# 0.398 m while 150 N rides it at 0.325 m. Against the 0.20 m survival floor
+# that margin is the mechanism, and the change collapsed J50 from (36, 44] to
+# (16, 22]. Every run trained at 150 carries that handicap.
+floating_base_weight = 10.0
+
+[logserver]
+# Off for training. The per-episode client/CSV-writer churn (50 reconnects
+# in 35 min) is needless load across a 20 M-step run, and the force profile
+# is measured from the saved checkpoints instead -- a deterministic response
+# to a controlled push beats one noisy exploring episode.
+enabled = false

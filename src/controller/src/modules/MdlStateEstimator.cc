@@ -1,0 +1,498 @@
+/* 
+ * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
+ *
+ * This file is part of the RoboMETU robot control software library
+ * collection. Unauthorized copying of this file, via any medium is
+ * strictly prohibited.
+ */
+
+#include <random>
+#include "modules/MdlStateEstimator.hh"
+
+#include <algorithm>
+#include <cmath>
+
+#include "modules/MdlControlParams.hh"
+#include "control/ControlMessages.hh"
+#include "rtcore/ClockHW.hh"
+#include "rtcore/ConfigTable.hh"
+#include "rtcore/ModuleManager.hh"
+#include "rtcore/LogServer.hh"
+#include "rtcore/LogMsg.hh"
+
+#define DBGPRINT(...) printf(__VA_ARGS__);
+
+using namespace rtcore;
+
+namespace quadruped {
+
+namespace {
+constexpr const char* kSimDriverModule = "MdlSimDriver";
+}
+
+MdlStateEstimator::MdlStateEstimator()
+    : Module(STATEESTIMATOR_NAME, 0, MULTI_USER) {
+}
+
+MdlStateEstimator::~MdlStateEstimator() = default;
+
+void MdlStateEstimator::init() {
+  _motorhw = MotorHW::instance();
+  _imuhw = IMUHW::instance();
+
+  std::string urdf_path = "/app/src/controller/models/demir_1/demir_1.urdf";
+  rtcore::ConfigTable simConfig;
+  if (_mgr && _mgr->getConfigTable("simulation", simConfig)) {
+    std::string config_path = simConfig.getString("urdf_path");
+    if (!config_path.empty()) {
+      urdf_path = config_path;
+    }
+  }
+  _quadruped_storage = std::make_unique<Quadruped<float>>(
+      ParseURDFtoQuadruped<float>(urdf_path, RobotType::MINI_CHEETAH));
+  _quadruped = _quadruped_storage.get();
+
+  _initializeModel();
+  _loadConfig();
+
+  _logserver = dynamic_cast<LogServer*>(_mgr->findModule(LOGSERVER_NAME, 0));
+  _registerLogs();
+
+  // Initialize estimator data structures
+  _stateEstimate.orientation << 1.0, 0.0, 0.0, 0.0;
+  _stateEstimate.rBody.setIdentity();
+  _cheetahEstimate.orientation << 1.f, 0.f, 0.f, 0.f;
+  _cheetahEstimate.rBody.setIdentity();
+
+  _stateData.result = &_stateEstimate;
+  _stateData.imuMeasurement = &_imuMeasurement;
+  _stateData.legData = _legData;
+  _stateData.contactPhase = &_contactPhase;
+  _stateData.parameters = &_params;
+  _stateData.model = &_model;
+
+  _container = std::make_unique<StateEstimatorContainer<double>>(_stateData);
+  _container->addEstimator<ContactEstimator<double>>();
+  _container->addEstimator<ImuOrientationEstimator<double>>();
+  _container->addEstimator<LinearKFPositionVelocityEstimator<double>>();
+
+}
+
+void MdlStateEstimator::uninit() {
+  _unregisterLogs();
+  _logserver = nullptr;
+  _container.reset();
+  _quadruped = nullptr;
+  _quadruped_storage.reset();
+}
+
+void MdlStateEstimator::activate() {
+  if (!_motorhw || !_imuhw) {
+    DBGPRINT("MdlStateEstimator cannot activate without motor and IMU hardware\n");
+    return;
+  }
+  if (!_logserver) {
+    _logserver = dynamic_cast<LogServer*>(_mgr->findModule(LOGSERVER_NAME, 0));
+    _registerLogs();
+  }
+  _loadConfig();
+  // Nothing to grab; module produces data for others.
+}
+
+void MdlStateEstimator::deactivate() {
+  // Nothing to release.
+}
+
+void MdlStateEstimator::update() {
+  _updateImuMeasurement();
+  _updateLegKinematics();
+  if (_has_contact_override) {
+    // The KF trust logic expects phase in [0,1] with maximum trust near 0.5.
+    // MPC/WBIC contact override is binary (0/1), so map stance(1)->0.5.
+    _contactPhase =
+        (static_cast<double>(0.5) *
+         _cheetahContactOverride.cast<double>()
+             .cwiseMax(0.0)
+             .cwiseMin(1.0));
+  } else {
+    auto* control_params = _mgr
+                                ? dynamic_cast<MdlControlParams*>(
+                                      _mgr->findModule(CONTROL_PARAMS_NAME, 0))
+                                : nullptr;
+    if (control_params) {
+      const auto* params = control_params->controlParams();
+      if (params) {
+        const auto mode = toControlMode(params->control_mode);
+        if (mode == ControlMode::kPassive) {
+          _contactPhase = Vec4<double>::Constant(0.5);
+        }
+      }
+    }
+  }
+  if (_container) _container->run();
+  _applyCheaterState();
+  _updateCheetahEstimate();
+  _updateLogBuffers();
+}
+
+void MdlStateEstimator::_registerLogs() {
+  if (!_logserver) return;
+  if (_logIds[0] != 0) return;
+
+  _updateLogBuffers();
+  const char* module_name = STATEESTIMATOR_NAME;
+  _logIds[0] = _logserver->registerVar(LOG_FLOAT, 3, module_name, "p",
+                                       reinterpret_cast<unsigned char*>(_logPosition));
+  _logIds[1] = _logserver->registerVar(LOG_FLOAT, 3, module_name, "vWorld",
+                                       reinterpret_cast<unsigned char*>(_logVelWorld));
+  _logIds[2] = _logserver->registerVar(LOG_FLOAT, 3, module_name, "vBody",
+                                       reinterpret_cast<unsigned char*>(_logVelBody));
+  _logIds[3] = _logserver->registerVar(LOG_FLOAT, 3, module_name, "rpy",
+                                       reinterpret_cast<unsigned char*>(_logRpy));
+  _logIds[4] = _logserver->registerVar(LOG_FLOAT, 3, module_name, "omegaBody",
+                                       reinterpret_cast<unsigned char*>(_logOmegaBody));
+  _logIds[5] = _logserver->registerVar(LOG_FLOAT, 3, module_name, "omegaWorld",
+                                       reinterpret_cast<unsigned char*>(_logOmegaWorld));
+  _logIds[6] = _logserver->registerVar(LOG_FLOAT, 4, module_name, "quat",
+                                       reinterpret_cast<unsigned char*>(_logQuat));
+  _logIds[8] = _logserver->registerVar(LOG_FLOAT, 3, module_name, "aBody",
+                                       reinterpret_cast<unsigned char*>(_logABody));
+  _logIds[7] = _logserver->registerVar(LOG_FLOAT, 4, module_name, "contact",
+                                       reinterpret_cast<unsigned char*>(_logContact));
+}
+
+void MdlStateEstimator::_unregisterLogs() {
+  if (!_mgr || _mgr->findModule(LOGSERVER_NAME, 0) != _logserver) {
+    _logserver = nullptr;
+  }
+  if (!_logserver) {
+    for (auto& id : _logIds) {
+      id = 0;
+    }
+    return;
+  }
+  for (auto& id : _logIds) {
+    if (id) {
+      _logserver->deleteVar(id);
+      id = 0;
+    }
+  }
+}
+
+void MdlStateEstimator::_updateLogBuffers() {
+  _logPosition[0] = static_cast<float>(_stateEstimate.position(0));
+  _logPosition[1] = static_cast<float>(_stateEstimate.position(1));
+  _logPosition[2] = static_cast<float>(_stateEstimate.position(2));
+
+  _logVelWorld[0] = static_cast<float>(_stateEstimate.vWorld(0));
+  _logVelWorld[1] = static_cast<float>(_stateEstimate.vWorld(1));
+  _logVelWorld[2] = static_cast<float>(_stateEstimate.vWorld(2));
+
+  _logVelBody[0] = static_cast<float>(_stateEstimate.vBody(0));
+  _logVelBody[1] = static_cast<float>(_stateEstimate.vBody(1));
+  _logVelBody[2] = static_cast<float>(_stateEstimate.vBody(2));
+
+  _logRpy[0] = static_cast<float>(_stateEstimate.rpy(0));
+  _logRpy[1] = static_cast<float>(_stateEstimate.rpy(1));
+  _logRpy[2] = static_cast<float>(_stateEstimate.rpy(2));
+
+  _logABody[0] = static_cast<float>(_stateEstimate.aBody(0));
+  _logABody[1] = static_cast<float>(_stateEstimate.aBody(1));
+  _logABody[2] = static_cast<float>(_stateEstimate.aBody(2));
+  _logOmegaBody[0] = static_cast<float>(_stateEstimate.omegaBody(0));
+  _logOmegaBody[1] = static_cast<float>(_stateEstimate.omegaBody(1));
+  _logOmegaBody[2] = static_cast<float>(_stateEstimate.omegaBody(2));
+
+  _logOmegaWorld[0] = static_cast<float>(_stateEstimate.omegaWorld(0));
+  _logOmegaWorld[1] = static_cast<float>(_stateEstimate.omegaWorld(1));
+  _logOmegaWorld[2] = static_cast<float>(_stateEstimate.omegaWorld(2));
+
+  _logQuat[0] = static_cast<float>(_stateEstimate.orientation(0));
+  _logQuat[1] = static_cast<float>(_stateEstimate.orientation(1));
+  _logQuat[2] = static_cast<float>(_stateEstimate.orientation(2));
+  _logQuat[3] = static_cast<float>(_stateEstimate.orientation(3));
+  for (int i = 0; i < 4; ++i) {
+    _logContact[i] = static_cast<float>(_cheetahContactPhase(i));
+  }
+}
+
+double MdlStateEstimator::_truthNoise(double half_width) {
+  if (!(half_width > 0.0)) return 0.0;
+  return std::uniform_real_distribution<double>(-half_width, half_width)(
+      _truth_noise_rng);
+}
+
+void MdlStateEstimator::_applyCheaterState() {
+  using StateSource = RobotControlParameters::StateSource;
+  // kEstimator leaves whatever the KF produced from the real sensor path.
+  if (_params.state_source == StateSource::kEstimator) return;
+  if (!_mgr) return;
+
+  if (!_sim_state_provider) {
+    auto* module = _mgr->findModule(kSimDriverModule, 0);
+    _sim_state_provider = dynamic_cast<SimStateProvider*>(module);
+  }
+  if (!_sim_state_provider) return;
+
+  SimBaseState sim_state;
+  if (!_sim_state_provider->getSimBaseState(sim_state)) return;
+
+  const bool noisy = (_params.state_source == StateSource::kNoisyTruth);
+  const double np = noisy ? _params.truth_noise_position : 0.0;
+  const double no = noisy ? _params.truth_noise_orientation : 0.0;
+  const double nv = noisy ? _params.truth_noise_velocity : 0.0;
+  const double nw = noisy ? _params.truth_noise_angular_velocity : 0.0;
+
+  _stateEstimate.position << sim_state.position[0] + _truthNoise(np),
+      sim_state.position[1] + _truthNoise(np),
+      sim_state.position[2] + _truthNoise(np);
+  _stateEstimate.orientation << sim_state.orientation[0], sim_state.orientation[1],
+      sim_state.orientation[2], sim_state.orientation[3];
+
+  // Orientation noise is applied in RPY and the quaternion rebuilt from it, so
+  // the perturbation is a bounded rotation rather than an off-manifold nudge of
+  // the quaternion components.
+  _stateEstimate.rpy = ori::quatToRPY(_stateEstimate.orientation);
+  if (noisy && no > 0.0) {
+    for (int i = 0; i < 3; ++i) _stateEstimate.rpy[i] += _truthNoise(no);
+    _stateEstimate.orientation = ori::rpyToQuat(_stateEstimate.rpy);
+  }
+  _stateEstimate.rBody = ori::quaternionToRotationMatrix(_stateEstimate.orientation);
+
+  _stateEstimate.vWorld << sim_state.v_world[0] + _truthNoise(nv),
+      sim_state.v_world[1] + _truthNoise(nv),
+      sim_state.v_world[2] + _truthNoise(nv);
+  _stateEstimate.vBody = _stateEstimate.rBody * _stateEstimate.vWorld;
+
+  _stateEstimate.omegaBody << sim_state.omega_body[0] + _truthNoise(nw),
+      sim_state.omega_body[1] + _truthNoise(nw),
+      sim_state.omega_body[2] + _truthNoise(nw);
+  _stateEstimate.omegaWorld = _stateEstimate.rBody.transpose() * _stateEstimate.omegaBody;
+}
+
+void MdlStateEstimator::_loadConfig() {
+  _params.controller_dt = CLOCK_TO_SEC(_mgr->getStepPeriod());
+
+  ConfigTable config;
+  if (_mgr->getConfigTable("state_estimator", config)) {
+    _params.controller_dt = config.getDouble("controller_dt", _params.controller_dt);
+    _params.imu_process_noise_position =
+        config.getDouble("imu_process_noise_position",
+                         _params.imu_process_noise_position);
+    _params.imu_process_noise_velocity =
+        config.getDouble("imu_process_noise_velocity",
+                         _params.imu_process_noise_velocity);
+    _params.foot_process_noise_position =
+        config.getDouble("foot_process_noise_position",
+                         _params.foot_process_noise_position);
+    _params.foot_sensor_noise_position =
+        config.getDouble("foot_sensor_noise_position",
+                         _params.foot_sensor_noise_position);
+    _params.foot_sensor_noise_velocity =
+        config.getDouble("foot_sensor_noise_velocity",
+                         _params.foot_sensor_noise_velocity);
+    _params.foot_height_sensor_noise =
+        config.getDouble("foot_height_sensor_noise",
+                         _params.foot_height_sensor_noise);
+    // `state_source` is authoritative. `cheater_mode` is still read first so
+    // existing configs keep working: true -> kTruth, false -> kEstimator. A
+    // state_source key present in the config overrides whatever it implied.
+    using StateSource = RobotControlParameters::StateSource;
+    const bool cheater = config.getBool("cheater_mode", false);
+    _params.state_source = cheater ? StateSource::kTruth : StateSource::kEstimator;
+    const std::string source = config.getString("state_source", "");
+    if (!source.empty()) {
+      if (source == "estimator") {
+        _params.state_source = StateSource::kEstimator;
+      } else if (source == "noisy_truth") {
+        _params.state_source = StateSource::kNoisyTruth;
+      } else if (source == "truth") {
+        _params.state_source = StateSource::kTruth;
+      } else {
+        const std::string msg = "unknown state_source '" + source +
+                                "'; expected estimator, noisy_truth or truth. "
+                                "Falling back to estimator.";
+        _mgr->warning("MdlStateEstimator", msg.c_str());
+        _params.state_source = StateSource::kEstimator;
+      }
+    }
+    _params.truth_noise_position =
+        config.getDouble("truth_noise_position", _params.truth_noise_position);
+    _params.truth_noise_orientation =
+        config.getDouble("truth_noise_orientation", _params.truth_noise_orientation);
+    _params.truth_noise_velocity =
+        config.getDouble("truth_noise_velocity", _params.truth_noise_velocity);
+    _params.truth_noise_angular_velocity =
+        config.getDouble("truth_noise_angular_velocity",
+                         _params.truth_noise_angular_velocity);
+    _params.truth_noise_seed = static_cast<unsigned int>(config.getInt(
+        "truth_noise_seed", static_cast<int64_t>(_params.truth_noise_seed)));
+    _truth_noise_rng.seed(_params.truth_noise_seed);
+  }
+}
+
+void MdlStateEstimator::_initializeModel() {
+  if (_quadruped) {
+    for (int i = 0; i < kNumLegs; ++i) {
+      const auto hip = _quadruped->getHipLocation(i);
+      _model.hipLocations[i] = Eigen::Vector3d(hip[0], hip[1], hip[2]);
+    }
+  } else if (_mgr) {
+    _mgr->warning("MdlStateEstimator", "Quadruped model unavailable; hip locations remain zero");
+  }
+}
+
+void MdlStateEstimator::_updateImuMeasurement() {
+  if (!_imuhw) return;
+
+  IMUHW::imudata_t reading;
+  if (_imuhw->getLastReading(0, reading)) {
+    _imuMeasurement.accelerometer << reading.acc.v[0], reading.acc.v[1],
+        reading.acc.v[2];
+    _imuMeasurement.gyro << reading.gyro.v[0], reading.gyro.v[1], reading.gyro.v[2];
+    _imuMeasurement.orientation =
+        Eigen::Quaterniond(reading.q.v[0], reading.q.v[1], reading.q.v[2],
+                           reading.q.v[3])
+            .normalized();
+    _haveImuData = true;
+  } else if (!_haveImuData) {
+    // Ensure estimator starts with a valid orientation even if the first read fails.
+    _imuMeasurement.orientation = Eigen::Quaterniond::Identity();
+  }
+}
+
+void MdlStateEstimator::_updateLegKinematics() {
+  if (!_motorhw){
+    printf("ERROR: No motorhw\n");
+    return;
+  }
+  if (!_quadruped) {
+    if (_mgr) {
+      _mgr->warning("MdlStateEstimator", "Quadruped model unavailable; skipping leg kinematics");
+    }
+    return;
+  }
+
+  for (int leg = 0; leg < kNumLegs; ++leg) {
+    Eigen::Vector3d q = Eigen::Vector3d::Zero();
+    Eigen::Vector3d qd = Eigen::Vector3d::Zero();
+
+    for (int j = 0; j < 3; ++j) {
+      int axis = 3 * leg + j;
+      _motorhw->getState(axis, _jointState[axis]);
+      q[j] = _jointState[axis].pos;
+      qd[j] = _jointState[axis].vel;
+    }
+
+    Vec3<float> qf = q.cast<float>();
+    Vec3<float> qdf = qd.cast<float>();
+    Vec3<float> footpos = Vec3<float>::Zero();
+    Mat3<float> J = Mat3<float>::Zero();
+    computeLegJacobianAndPosition<float>(*_quadruped, qf, &J, &footpos, leg);
+    _legData[leg].p = footpos.cast<double>();
+    _legData[leg].v = (J * qdf).cast<double>();
+  }
+}
+
+void MdlStateEstimator::_estimateContactPhase() {
+  // For demir_1 robot: thigh=0.27m, calf=0.288m, standing height ~0.35-0.45m
+  // z_touchdown should be slightly less than standing height
+  // z_lift should be when foot starts lifting
+  const double z_touchdown = 0.30;  // foot considered in contact when z > this
+  const double z_lift = 0.15;       // foot considered lifting when z < this
+
+  for (int leg = 0; leg < kNumLegs; ++leg) {
+    double z = -_legData[leg].p(2);  // positive when foot is below hip
+    // Compute phase: 0.5 when in stable contact (z > z_touchdown)
+    // Goes to 0 when z approaches z_lift
+    double phase;
+    if (z > z_touchdown) {
+      phase = 0.5;  // Stable contact - middle of swing phase = full trust
+    } else if (z < z_lift) {
+      phase = 0.0;  // Foot is lifted
+    } else {
+      // Linear interpolation between z_lift and z_touchdown
+      phase = 0.5 * (z - z_lift) / (z_touchdown - z_lift);
+    }
+    // Blend with velocity magnitude to soften trust near liftoff
+    double vel = _legData[leg].v.norm();
+    if (vel > 1.0) {
+      phase *= std::exp(-(vel - 1.0));
+    }
+    _contactPhase(leg) = phase;
+  }
+}
+
+void MdlStateEstimator::_updateCheetahEstimate() {
+  if (_has_contact_override) {
+    _cheetahContactPhase = _cheetahContactOverride;
+  } else {
+    _cheetahContactPhase = _contactPhase.cast<float>();
+  }
+  _cheetahEstimate.contactEstimate = _cheetahContactPhase;
+  _cheetahEstimate.position = _stateEstimate.position.cast<float>();
+  _cheetahEstimate.vBody = _stateEstimate.vBody.cast<float>();
+  _cheetahEstimate.orientation = _stateEstimate.orientation.cast<float>();
+  _cheetahEstimate.omegaBody = _stateEstimate.omegaBody.cast<float>();
+  _cheetahEstimate.rBody = _stateEstimate.rBody.cast<float>();
+  _cheetahEstimate.rpy = _stateEstimate.rpy.cast<float>();
+  _cheetahEstimate.omegaWorld = _stateEstimate.omegaWorld.cast<float>();
+  _cheetahEstimate.vWorld = _stateEstimate.vWorld.cast<float>();
+  _cheetahEstimate.aBody = _stateEstimate.aBody.cast<float>();
+  _cheetahEstimate.aWorld = _stateEstimate.aWorld.cast<float>();
+}
+
+void MdlStateEstimator::setContactOverride(const Vec4<float>& contact) {
+  _cheetahContactOverride = contact;
+  _has_contact_override = true;
+}
+
+void MdlStateEstimator::clearContactOverride() {
+  _has_contact_override = false;
+}
+
+void MdlStateEstimator::resetEstimatorState() {
+  _has_contact_override = false;
+  _cheetahContactOverride.setZero();
+  _haveImuData = false;
+
+  _stateEstimate = StateEstimate<double>{};
+  _stateEstimate.position.setZero();
+  _stateEstimate.vWorld.setZero();
+  _stateEstimate.vBody.setZero();
+  _stateEstimate.aWorld.setZero();
+  _stateEstimate.aBody.setZero();
+  _stateEstimate.omegaBody.setZero();
+  _stateEstimate.omegaWorld.setZero();
+  _stateEstimate.rpy.setZero();
+  _stateEstimate.orientation << 1.0, 0.0, 0.0, 0.0;
+  _stateEstimate.rBody.setIdentity();
+
+  _imuMeasurement = ImuMeasurement{};
+  _imuMeasurement.orientation = Eigen::Quaterniond::Identity();
+
+  for (int leg = 0; leg < kNumLegs; ++leg) {
+    _legData[leg] = LegEstimate<double>{};
+  }
+  _contactPhase = Vec4<double>::Ones();
+  _cheetahContactPhase = Vec4<float>::Ones();
+  _cheetahEstimate = StateEstimate<float>{};
+
+  _stateData.result = &_stateEstimate;
+  _stateData.imuMeasurement = &_imuMeasurement;
+  _stateData.legData = _legData;
+  _stateData.contactPhase = &_contactPhase;
+  _stateData.parameters = &_params;
+  _stateData.model = &_model;
+
+  _container = std::make_unique<StateEstimatorContainer<double>>(_stateData);
+  _container->addEstimator<ContactEstimator<double>>();
+  _container->addEstimator<ImuOrientationEstimator<double>>();
+  _container->addEstimator<LinearKFPositionVelocityEstimator<double>>();
+
+  _applyCheaterState();
+  _updateCheetahEstimate();
+  _updateLogBuffers();
+}
+
+}  // namespace quadruped

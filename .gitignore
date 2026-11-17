@@ -1,0 +1,21 @@
+# Training output, checkpoints, logs: kept on disk / external storage, not in git.
+/data/
+/evaluation/results/
+/evaluation/logs/
+
+# Build artefacts
+bazel-*
+build/
+/dist/
+*.whl
+*.egg-info/
+__pycache__/
+*.pyc
+MUJOCO_LOG.TXT
+.venv/
+
+# Controller install tree (cmake --install into src/controller)
+/src/controller/bin/
+/src/controller/lib/
+/src/controller/data/current/
+*.mat

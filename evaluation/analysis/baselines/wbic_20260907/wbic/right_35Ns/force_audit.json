@@ -1,0 +1,79 @@
+{
+  "traces": [
+    {
+      "enabled": true,
+      "mode": "fixed",
+      "force_frame": "body_latched_at_onset",
+      "status": "validated",
+      "active_sample_count": 100,
+      "first_active_time_s": 3.824,
+      "last_active_time_s": 4.022,
+      "sample_period_s": 0.0019999999999997797,
+      "measured_duration_s": 0.19999999999997797,
+      "force_norm_min_N": 174.9995131582331,
+      "force_norm_max_N": 174.9995131582331,
+      "component_min_N": [
+        1.50955,
+        -174.979,
+        2.21369
+      ],
+      "component_max_N": [
+        1.50955,
+        -174.979,
+        2.21369
+      ],
+      "integrated_impulse_Ns": 34.99990263164276,
+      "trace": "trace_run01.csv"
+    },
+    {
+      "enabled": true,
+      "mode": "fixed",
+      "force_frame": "body_latched_at_onset",
+      "status": "validated",
+      "active_sample_count": 100,
+      "first_active_time_s": 3.79,
+      "last_active_time_s": 3.988,
+      "sample_period_s": 0.0019999999999997797,
+      "measured_duration_s": 0.19999999999997797,
+      "force_norm_min_N": 174.9995222599211,
+      "force_norm_max_N": 174.9995222599211,
+      "component_min_N": [
+        2.75747,
+        -174.977,
+        0.527846
+      ],
+      "component_max_N": [
+        2.75747,
+        -174.977,
+        0.527846
+      ],
+      "integrated_impulse_Ns": 34.99990445198036,
+      "trace": "trace_run02.csv"
+    },
+    {
+      "enabled": true,
+      "mode": "fixed",
+      "force_frame": "body_latched_at_onset",
+      "status": "validated",
+      "active_sample_count": 100,
+      "first_active_time_s": 3.724,
+      "last_active_time_s": 3.922,
+      "sample_period_s": 0.0019999999999997797,
+      "measured_duration_s": 0.19999999999997797,
+      "force_norm_min_N": 175.00025356384117,
+      "force_norm_max_N": 175.00025356384117,
+      "component_min_N": [
+        2.46285,
+        -174.982,
+        0.568149
+      ],
+      "component_max_N": [
+        2.46285,
+        -174.982,
+        0.568149
+      ],
+      "integrated_impulse_Ns": 35.000050712764384,
+      "trace": "trace_run03.csv"
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+/*
+ * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
+ *
+ * This file is part of the RoboMETU robot control software library
+ * collection. Unauthorized copying of this file, via any medium is
+ * strictly prohibited.
+ */
+
+#ifndef SIMHW_HH
+#define SIMHW_HH
+
+#include <array>
+
+#include "hardware/IMUHW.hh"
+#include "hardware/MotorHW.hh"
+#include "rtcore/ClockHW.hh"
+
+namespace rtcore {
+class ModuleManager;
+}
+
+class MdlSimDriver;
+struct SimForceState {
+  double time = 0.0;
+  double onset = -1.0;
+  double phase = 0.0;
+  double applied[3] = {0.0, 0.0, 0.0};
+  int direction = -1;
+  double requested_impulse = 0.0;
+};
+SimForceState simHWGetForceState(MdlSimDriver* driver);
+std::array<float, 4> simHWGetFootContactState(
+    MdlSimDriver* driver, float min_normal_force = 0.0f);
+int simHWGetPenalizedCollisionCount(MdlSimDriver* driver);
+
+// Ground-truth rigid-body state of the simulated robot, in the controller's
+// joint convention (axis = leg * 3 + joint, legs FR, FL, RR, RL). The base
+// velocities are WORLD-frame, matching Isaac Gym's root-state tensor, which is
+// what legged_gym reads and writes. `tau` is the torque MuJoCo actually applied
+// on the last physics step, i.e. after the actuator force-range clip.
+struct SimRobotState {
+  double base_pos[3] = {0.0, 0.0, 0.0};
+  double base_quat_wxyz[4] = {1.0, 0.0, 0.0, 0.0};
+  double lin_vel_world[3] = {0.0, 0.0, 0.0};
+  double ang_vel_world[3] = {0.0, 0.0, 0.0};
+  double q[12] = {};
+  double qd[12] = {};
+  double tau[12] = {};
+};
+SimRobotState simHWGetRobotState(MdlSimDriver* driver);
+// Overwrite pose and velocities (tau is ignored), then re-run forward
+// kinematics and refresh the driver's sensor caches.
+void simHWSetRobotState(MdlSimDriver* driver, const SimRobotState& state);
+// legged_gym's push: overwrite only the base's world-frame x/y velocity.
+void simHWAddBaseLinearVelocityXY(MdlSimDriver* driver, double vx, double vy);
+// Sliding friction of every geom, floor included. MuJoCo combines a contact
+// pair's friction with max(), so this sets every contact's coefficient.
+void simHWSetFriction(MdlSimDriver* driver, double mu);
+// Sliding friction of the ground plane geom as declared by the MJCF.
+double simHWGetGroundFriction(MdlSimDriver* driver);
+// Per-joint [abad, hip, knee] actuator force range, applied at every physics
+// step by MuJoCo's ctrl clamp.
+// Norm of the net contact force on the floating-base body (world frame).
+double simHWGetBaseContactForceNorm(MdlSimDriver* driver);
+MdlSimDriver* simHWGetDriver(rtcore::ModuleManager* mm);
+MotorHW* simHWGetMotorHW(rtcore::ModuleManager* mm);
+IMUHW* simHWGetIMUHW(rtcore::ModuleManager* mm);
+rtcore::ClockHW* simHWGetClockHW(rtcore::ModuleManager* mm);
+rtcore::CLOCK simHWGetStepPeriod(MdlSimDriver* driver);
+void simHWSetPeriod(MdlSimDriver* driver, rtcore::CLOCK period);
+void simHWResetSimulation(MdlSimDriver* driver);
+// Drop the driver's cached pointers to pipeline control modules. The driver
+// is hardware and outlives them, so every rebuild of those modules leaves it
+// holding freed memory until this is called.
+void simHWInvalidateModuleCache(MdlSimDriver* driver);
+
+void initHardware(rtcore::ModuleManager *mm);
+void initHardware(rtcore::ModuleManager *mm, bool register_default);
+void initHardware(rtcore::ModuleManager *mm, bool register_default,
+                  bool enable_render);
+// env_id: index of this environment within a vectorised (EnvPool) run. It
+// offsets MdlSimDriver's external-force seed so concurrent envs draw different
+// disturbance streams. Defaults to 0 in the overloads above, which reproduces
+// the previous single-environment behaviour exactly.
+void initHardware(rtcore::ModuleManager *mm, bool register_default,
+                  bool enable_render, int env_id);
+void cleanupHardware();
+void cleanupHardware(rtcore::ModuleManager* mm);
+
+#endif  // SIMHW_HH

@@ -1,0 +1,47 @@
+# v3 cardinal phase "b_sparse": phase b ceilings, fewer pulses per episode.
+#
+# WHY CARDINAL: v1 trained against a box, external_force_max = [1,1,0], drawn
+# on all three axes at once. That is wrong for this evaluation in three ways.
+# The eval applies ONE isolated kick along ONE axis, so a three-axis draw
+# trains a different response. The z axis was never trained at all, yet up and
+# down are two of the six evaluated directions. And one shared ceiling cannot
+# fit six very different capabilities -- v1's own measured 50% survival cliffs
+# run from 1.95 m/s (left) to 4.50 m/s (down), so any single value is trivial
+# for down and already past the cliff for left.
+#
+# The cardinal sampler (MdlSimDriver.cc:1988) picks one of the six directions
+# per pulse, draws 75% of magnitudes in the upper half of THAT direction's
+# ceiling and 25% in the lower half, and skips the pulse entirely with
+# probability external_force_noforce_probability. Ceilings here are set to
+# ~1.3x v1's measured cliff per direction, so the dense band straddles each
+# direction's own boundary -- exposure concentrated AT the cliff, which is what
+# Gamma5's header prescribes and what the flat [5,5,5] attempt violated.
+#
+# For external_force_type = "velocity" the drawn magnitude IS the kick in m/s
+# (the on_duration denominator is 1.0), so these are m/s, not N.s.
+#
+# DECLARED DEVIATION: this no longer matches the Rudin arm's push distribution.
+# A model trained here is a wider-envelope arm, not protocol-matched.
+%include envpool_train_v1.toml
+
+[simulation]
+external_force_mode = "random"
+external_force_cardinal = true
+# fwd, back, left, right, up, down
+external_force_impulses = [4.0, 5.0, 2.5, 3.0, 3.2, 5.5]
+external_force_noforce_probability = 0.2
+external_force_on_duration = 0.2
+# 1.4 s off -> a pulse every 1.5999999999999999 s, ~6 per 10 s episode. v1 used 0.6 (12
+# per episode, all three axes at once); Gamma6 used 100.0 (exactly one). This
+# sits between: enough pulses to learn from, each one a single clean axis.
+external_force_off_duration = 3.4
+external_force_curriculum_enable = false
+
+# PULSE DENSITY. Phase b ran a pulse every 1.6 s -- about six per 10 s episode,
+# each drawn near its direction's own cliff. Surviving six near-cliff kicks in
+# a row is close to impossible even for a competent policy, which is why phase
+# b's training fall rate pinned at 0.82 while its LADDER score still improved:
+# the metric was measuring compounding, not incompetence. The evaluation
+# applies exactly ONE kick. At 3.4 s off the episode carries ~2.8 pulses, which
+# keeps the sample rate useful while letting the policy actually recover
+# between them -- closer credit assignment to what the ladder scores.

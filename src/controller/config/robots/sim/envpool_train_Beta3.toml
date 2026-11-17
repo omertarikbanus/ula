@@ -1,0 +1,19 @@
+# Training overlay for Beta3: Beta2 with vertical exposure restored.
+# Everything else - curriculum enabled, 0.2/0.8 pulse structure, ceiling
+# semantics, floating_base_weight 10, force_z_max 250 - inherits unchanged.
+%include envpool_train_Beta2.toml
+
+[simulation]
+# Beta2 balanced the axes at [200, 200, 200] and that cost `down`: J50 fell from
+# Beta1's >80 N.s to 28.3, while lateral rose 18.3 -> 52.5. Beta1 had trained at
+# [40, 40, 70] (1 : 1 : 1.75), and the vertical share is what was buying its
+# down robustness.
+#
+# _curriculum_scale is a single scalar across all three axes, so the curriculum
+# pins TOTAL difficulty at its ~60% survival equilibrium: raising z's share
+# necessarily takes exposure from x and y. There is no config-only way to add
+# vertical robustness without spending some of the lateral gain. 1 : 1 : 1.6 is
+# a deliberate middle between Beta1's 1.75 and Beta2's 1.0, sized against
+# measured weakness (down 28.3, the lone outlier against 42-58 elsewhere)
+# rather than inherited.
+external_force_max = [200.0, 200.0, 320.0]

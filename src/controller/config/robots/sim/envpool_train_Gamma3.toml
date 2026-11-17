@@ -1,0 +1,53 @@
+# Training overlay for Gamma3 -- Gamma1's environment/reward recipe with two
+# deliberate deltas requested directly: a fixed (non-adaptive) 1e-5 learning
+# rate, and Beta1's nominal disturbance ceiling instead of Gamma1's [200,200,200].
+#
+# Everything else is restated from Gamma1, not inherited from a Beta overlay --
+# same reasoning as Gamma1.toml: the Beta chain was tuned against a different
+# observation space (46 vs 54), action space (24 vs 25), reward, and
+# floating_base_weight (10 vs 50 here). Only the two deltas below are new;
+# LR itself is a training-script default (envpool/examples/train.py
+# --adaptive-lr 0), not a quadcontrol config value.
+%include envpool.toml
+
+[simulation]
+# Same pulse structure as Gamma1: one isolated 0.2 s pulse per second, matching
+# the evaluation harness's own single-pulse-per-push design.
+external_force_on_duration = 0.2
+external_force_off_duration = 0.8
+
+# Beta1's NOMINAL written ceiling (40, 40, 70), not the [12,12,21] it actually
+# trained against under the now-fixed curriculum_scale bug (see
+# docs/force_curriculum_scale_bug.md) and not Gamma1's balanced [200,200,200].
+# Requested directly, to see whether Gamma1's height-residual/reward fix holds
+# up against a smaller, Beta1-shaped (vertical-biased) disturbance budget
+# instead of Gamma1's larger balanced one.
+external_force_max = [40.0, 40.0, 70.0]
+
+# Curriculum OFF, same reasoning as Gamma1: a single scalar scale across all
+# three axes makes axis gains zero-sum, and the guard fix means "off" now
+# genuinely means off instead of freezing at curriculum_start.
+external_force_curriculum_enable = false
+
+# Randomised spawn height, unchanged from Gamma1 -- sound now that z and
+# desired_h are both observed (see Gamma1.toml for the full rationale).
+initial_height_noise = 0.03
+
+[rl_command_source]
+# Command distribution, unchanged from Gamma1/Beta line -- not implicated in
+# any failure mode, so restated rather than changed.
+desired_velocity = [0.8, 0.0, 0.0]
+policy_base_velocity = [0.8, 0.0, 0.0]
+policy_random_vx_min = 0.0
+policy_random_vx_max = 1.0
+policy_random_vy_min = -0.2
+policy_random_vy_max = 0.2
+policy_random_yaw_min = -0.2
+policy_random_yaw_max = 0.2
+
+# floating_base_weight NOT set here, same as Gamma1: resolves to
+# control_params.toml's 50.0, the value WBIC and the evaluation harness both
+# use. See Gamma1.toml for the full Beta-line-mismatch rationale.
+
+[logserver]
+enabled = false

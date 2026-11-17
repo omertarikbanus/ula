@@ -1,0 +1,17 @@
+# v2 campaign, width step "w4": external_force_max = [4.0, 4.0, 2.0] m/s.
+#
+# Part of a hand-rolled disturbance curriculum. MdlSimDriver's built-in
+# curriculum drives all three axes from ONE scalar and is mutually exclusive
+# with cardinal mode, so the widening is done here, per cycle, instead.
+#
+# Background: a single jump from v1's [1,1,0] straight to [5,5,5] collapsed the
+# policy outright -- is_fall_mean pinned at 1.000 for 1.7M steps with reward
+# flat at ~137 (data/v2_555_collapsed). All three axes are drawn independently
+# per pulse (MdlSimDriver.cc:2035), so [5,5,5] means a ~5 m/s typical COMBINED
+# kick, 8.7 m/s worst case, ~12 times an episode -- against a v1 policy that
+# died at 5.0 m/s from a single lateral kick. Every pulse was fatal, so there
+# was no gradient to learn from.
+%include envpool_train_v1.toml
+
+[simulation]
+external_force_max = [4.0, 4.0, 2.0]

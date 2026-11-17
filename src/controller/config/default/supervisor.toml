@@ -1,0 +1,75 @@
+[supervisor]
+
+# Time to terminate execution (seconds since start). Use <= 0 to disable. Default: 0
+# Must cover the evaluation harness's latest force onset (forces.ONSET_MAX,
+# 9.024 s) plus the 5.5 s scoring window, or late-onset runs are scored as
+# falls purely because the log ends early.
+exit_time = 15.5
+auto_transitions = true
+auto_standup_time = 0.1
+auto_balance_time = 1.0
+auto_locomotion_time = 2.0
+
+log = {
+  # Enable/disable automatic local logging
+  enable = true
+
+  # Start logging at this time
+  start = 0,
+
+  # Log every nth module manager cycle (default: 1)
+  period = 1
+
+  # List of variables to log
+  vars=["MdlSimDriver_qpos", "MdlSimDriver_qvel", "MdlSimDriver_qacc", "MdlSimDriver_ctrl",
+        "MdlSimDriver_joint_pos_mapped", "MdlSimDriver_joint_vel_mapped", "MdlSimDriver_joint_tau_mapped",
+        "MdlSimDriver_joint_pos_raw_act", "MdlSimDriver_joint_vel_raw_act", "MdlSimDriver_joint_tau_raw_act",
+        "MdlSimDriver_joint_pos_raw_joint", "MdlSimDriver_joint_vel_raw_joint",
+        "MdlSimDriver_external_force_onset_time", "MdlSimDriver_sim_time",
+        "MdlSimDriver_external_force_applied_world",
+        # Simulator truth. REQUIRED: metrics.py scores survival with
+        # common_fall_v1 only when these are present, and silently falls
+        # back to the legacy height band when they are not.
+        "MdlSimDriver_truth_base_pos", "MdlSimDriver_truth_base_rpy",
+        "MdlSimDriver_truth_base_vel_world",
+        "MdlSimDriver_truth_base_contact_force_norm",
+        "MdlSimDriver_external_force_onset_phase",
+        "MdlLegController_q", "MdlLegController_qd", "MdlLegController_tau_cmd",
+        "MdlLegController_q_des", "MdlLegController_qd_des", "MdlLegController_tau_ff",
+        "MdlWBIC_wbc_contact_est", "MdlWBIC_wbc_Fr_des", "MdlWBIC_wbc_Fr",
+        "MdlWBIC_wbc_body_ori_cmd", "MdlWBIC_wbc_body_pos_cmd", "MdlWBIC_wbc_body_vel_cmd",
+        "MdlWBIC_wbc_body_ang_vel_cmd", "MdlWBIC_wbc_body_pos", "MdlWBIC_wbc_body_vel",
+        "MdlWBIC_wbc_body_ori", "MdlWBIC_wbc_body_ang_vel",
+        "MdlWBIC_wbc_foot_pos_cmd", "MdlWBIC_wbc_foot_vel_cmd", "MdlWBIC_wbc_foot_acc_cmd",
+        "MdlWBIC_wbc_foot_acc_numeric", "MdlWBIC_wbc_foot_pos", "MdlWBIC_wbc_foot_vel",
+        "MdlWBIC_wbc_foot_local_pos", "MdlWBIC_wbc_foot_local_vel",
+        "MdlWBIC_wbc_jpos_cmd", "MdlWBIC_wbc_jvel_cmd", "MdlWBIC_wbc_jacc_cmd",
+        "MdlWBIC_wbc_jpos", "MdlWBIC_wbc_jvel", "MdlWBIC_wbc_vision_loc",
+        "supervisor_state", "supervisor_next_state", "supervisor_control_mode", "supervisor_active",
+        "MdlStandUp_standup_active", "MdlStandUp_standup_iter", "MdlStandUp_standup_control_mode",
+        "MdlStandUp_standup_progress", "MdlStandUp_standup_foot_z_des",
+        "MdlConvexMPC_mpc_run", "MdlConvexMPC_mpc_control_mode",
+        "MdlConvexMPC_mpc_body_pos_cmd", "MdlConvexMPC_mpc_body_vel_cmd",
+        "MdlConvexMPC_mpc_body_acc_cmd", "MdlConvexMPC_mpc_body_rpy_cmd",
+        "MdlConvexMPC_mpc_body_ang_vel_cmd", "MdlConvexMPC_mpc_foot_pos_cmd",
+        "MdlConvexMPC_mpc_foot_vel_cmd", "MdlConvexMPC_mpc_foot_acc_cmd",
+        "MdlConvexMPC_mpc_foot_final_pos", "MdlConvexMPC_mpc_Fr_des",
+        "MdlConvexMPC_mpc_contact",
+        "MdlDesiredState_desired_gamepad_left", "MdlDesiredState_desired_gamepad_right",
+        "MdlDesiredState_desired_gamepad_triggers", "MdlDesiredState_desired_trigger_pressed",
+        "MdlDesiredState_desired_rc_mode", "MdlDesiredState_desired_rc_rpy",
+        "MdlDesiredState_desired_rc_height",
+        "MdlStateEstimator_p",
+        "MdlStateEstimator_contact",
+        "MdlStateEstimator_vWorld",
+        "MdlStateEstimator_vBody",
+        "MdlStateEstimator_rpy",
+        "MdlStateEstimator_omegaBody",
+        "MdlStateEstimator_omegaWorld",
+        "MdlStateEstimator_quat"
+        ], 
+
+  # "ascii", "raw", "matlab" or "csv"
+  file_format = "csv",
+  file_name   = "../data/current/logs.csv"
+}

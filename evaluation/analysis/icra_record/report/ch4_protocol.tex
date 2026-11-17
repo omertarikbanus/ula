@@ -1,0 +1,258 @@
+\section{Measurement Protocol}
+\label{sec:protocol}
+
+\subsection{Push injection}
+
+Defined in \pth{evaluations/core/forces.py}, delivered by \pth{MdlSimDriver}
+in the native simulator and by the same code path under EnvPool.
+
+\begin{table}[h]
+\centering
+\caption{Pulse parameters.}
+\begin{tabular}{@{}L{4.6cm}L{5.4cm}L{4.6cm}@{}}
+\toprule
+\textbf{Quantity} & \textbf{Value} & \textbf{Source} \\
+\midrule
+target body & \pth{go2/base\_link\_inertia} & \pth{external\_force\_body} \\
+pulse width & \textbf{0.2\,s} & \pth{forces.py:26} \\
+impulse & $J = F \times 0.2$\Ns & \\
+frame & \pth{body\_latched\_at\_onset} & \pth{forces.py:62} \\
+onset & after 3 whole gait cycles, plus a per-episode phase & \pth{forces.py:49} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Six directions, unit vectors in the latched body frame: fwd $(1,0,0)$, back
+$(-1,0,0)$, left $(0,1,0)$, right $(0,-1,0)$, up $(0,0,1)$, down $(0,0,-1)$.
+\textbf{Note the sign convention: $+Y$ is left.} A negative measured $v_y$
+means the robot is moving right.
+
+\textbf{Why the frame is latched.} \pth{body\_latched\_at\_onset} fixes the
+push direction to the body frame at the instant the pulse begins and holds it.
+Yaw wanders by up to $\approx$0.14\,rad during a run, so a world-frame ``left''
+push would land at a different body-relative angle each episode, and a
+body-continuous push would rotate with the robot as it is being pushed---turning
+a disturbance into a partly self-referential input.
+
+\textbf{Onset phase coverage.} The push lands after 3 complete gait cycles plus
+a per-episode offset drawn from the cell's seed, producing onset times spanning
+3.562\,s to 4.080\,s---a 0.518\,s spread against a 0.4\,s gait period, so the
+full cycle is sampled. Coverage over 128 episodes by octile of gait phase:
+14, 17, 19, 16, 11, 20, 20, 11.
+
+\textbf{Every cell in a given protocol draws the identical onset schedule.}
+Verified by hashing the onset column of six cells spanning four directions and
+both lateral sides: all give \pth{sha1 = 67ba2363031575d4}. Consequently
+episode $i$ of any two cells is pushed at the same gait phase from the same
+initial-condition/disturbance scenario, so cells may be paired by scenario ID
+(McNemar), not only
+marginally (Fisher).
+
+\textbf{Delivery is audited, not assumed.} Every force cell archives an applied
+force trace and writes \pth{force\_audit.json}; \pth{core/runner.py:90} refuses
+to run a force cell with \pth{-{}-trace-runs < 1}, including no-force controls.
+Delivery is exact to four decimal places at every rung with a constant 0.200\,s
+window and constant onset---this is what rules out a force-injection artefact
+as the explanation for the baseline's non-monotone upward curve (\tg{N4}).
+Small off-axis components (e.g.\ $[1.09, 2.14, 214.99]$ for a pure $+Z$ push)
+are the body-frame latch: the body is not exactly level at onset.
+
+\subsection{Survival: the definition}
+\label{sec:survival}
+
+Every headline number is a survival rate, so this is the load-bearing
+methodological choice. Implemented in \pth{evaluations/core/metrics.py:205-228},
+tagged \pth{scoring\_version = "phase\_window\_v2"} in every result's
+provenance.
+
+\begin{align*}
+Z_{\min}, Z_{\max} &= 0.20,\ 0.75 \ \text{m} \quad \text{(healthy band)}\\
+T_{\mathrm{eval}} &= 5.5 \ \text{s} \quad \text{(post-onset window)}\\
+\mathrm{WINDOW\_TOL} &= 0.05 \ \text{s} \quad \text{(one control step)}
+\end{align*}
+
+Let $t_0$ be push onset. Over every logged row with
+$t_0 \le t \le t_0 + 5.5$:
+\[
+\text{survived} \iff Z_{\min} \le z \le Z_{\max} \ \forall\, \text{rows},
+\ \wedge\ t_{\mathrm{last}} \ge t_0 + T_{\mathrm{eval}} - 0.05
+\]
+
+Three consequences a reader must understand:
+
+\begin{enumerate}
+\item \textbf{It is a geometric condition on base height alone.} Not on reward,
+  orientation, or tracking error. A robot ending the window inverted but with
+  its base between 0.20\,m and 0.75\,m scores as survived.
+  Section~\ref{sec:failure_shape} measures how often that actually happens.
+\item \textbf{It is one-strike.} A single row outside the band fails the
+  episode even if the robot recovers immediately. Measured rate: $\approx$7\%
+  of episodes (7 of 96).
+\item \textbf{A truncated log cannot survive.} If the log ends before
+  $t_0 + 5.45$ the episode is a failure regardless of held height.
+\end{enumerate}
+
+If the robot falls before onset the window is empty and the episode scores as
+an immediate failure, not missing data. The upper bound $Z_{\max}$ is not
+vestigial: an upward push can drive the base above it.
+
+\subsubsection{A second rule, and the band's two failure modes}
+
+The Rudin arm additionally carries legged\_gym's own fall rule (base contact,
+$|\mathrm{pitch}| > 1.0$, $|\mathrm{roll}| > 0.8$), evaluated post-hoc over the
+same full window. Having two rules on one set of episodes exposes both ways the
+band can be wrong, and they pull in \textbf{opposite directions}:
+
+\begin{itemize}
+\item \textbf{It can call a dip a fall.} That arm walks at 0.207\,m, 7\,mm
+  above $Z_{\min}$, so a shallow crouch fails the episode with the robot
+  upright and walking. At left 10\Ns{} the band scores 81/128, the fall rule
+  128/128.
+\item \textbf{It can miss a real fall.} The band says nothing about attitude.
+  At up 58\Ns{} the band scores 79/128 and the fall rule 2/128---the robot is
+  tipping with its base still inside the band.
+\end{itemize}
+
+Section~\ref{sec:failure_shape} establishes that neither failure mode occurs at
+a meaningful rate \emph{for the residual arms}. That measurement does not
+transfer to an arm whose stance height differs by 10\,cm. The band remains the
+primary rule for every arm, because changing it would invalidate the
+measurements it already scored.
+
+\subsubsection{What ``J50'' means}
+
+\textbf{J50 is the impulse at which the survival rate crosses 50\%}, obtained
+by linear interpolation between the two ladder rungs bracketing the first
+downward crossing. It is a derived summary, not a measured quantity. Two
+cautions, both of which bit during this study:
+
+\begin{itemize}
+\item \textbf{J50 is undefined when the curve is non-monotone.} The baseline's
+  upward curve rises significantly between 43 and 47\Ns, so its ``J50'' is
+  merely the first crossing (\tg{N4}).
+\item \textbf{J50 is blind to the tail.} Two controllers can share a J50 while
+  one survives a quarter of episodes at an impulse the other never survives.
+  This is exactly what happens forward and is the study's most important single
+  result. \textbf{Report the curve.}
+\end{itemize}
+
+\subsection{Statistics}
+
+\textbf{Sample size.} At $n=32$ a survival estimate near 50\% carries a 95\%
+interval of roughly $\pm$16 percentage points; at $n=128$ roughly $\pm$8. The
+principal ladder uses \textbf{128 episodes per cell} for this reason. Earlier
+32-episode measurements are superseded (Section~\ref{sec:deprecated}) and must
+not be mixed in.
+
+\textbf{Interval estimates.} Wilson score intervals for single proportions,
+chosen over the normal approximation because several cells sit at 0/128 or
+128/128 where the normal interval is degenerate.
+
+\textbf{Bootstrap for J50.} J50 is a nonlinear function of seven correlated
+cell estimates, so its interval is obtained by resampling: for each of 4000
+replicates, redraw every cell as $\mathrm{Binomial}(n,\hat p)/n$, re-interpolate
+the first downward 50\% crossing, and take the 2.5th and 97.5th percentiles.
+Replicates with no crossing are discarded. Seed 7.
+\textbf{These intervals do not propagate ladder placement}---they express
+sampling error at fixed rungs (limitation~\tg{L2}).
+
+\textbf{Hypothesis tests.} Fisher's exact test for marginal comparison of two
+cells (\pth{scipy 1.11.4}), exact rather than chi-squared because several cells
+have expected counts below 5. McNemar's test for paired comparisons---available
+because every cell shares an identical onset schedule, so episode $i$ of one
+cell and episode $i$ of another share the same initial-condition/disturbance
+scenario at the same
+gait phase. It is substantially more sensitive at this $n$ because it
+conditions on discordant pairs.
+
+\textbf{Multiplicity, stated plainly.} The principal ladder contains 42 force
+cells $\times$ 3 controllers; the tail analysis performs 10 Fisher tests and
+the monotonicity analysis 72. \textbf{No multiplicity correction is applied
+anywhere in the principal record.} This is defensible for large effects
+($p < 10^{-9}$ survives any reasonable correction) and \textbf{not} defensible
+for marginal ones: \pth{right 42\,N$\cdot$s} at $p = 0.0064$ would not survive
+Bonferroni across 10 tests. Treat every $p$ between 0.001 and 0.05 as
+exploratory. The three-arm cell tests (Section~\ref{sec:rudin_ladder}) are the
+exception---they are Holm-corrected over 42 cells.
+
+\subsection{Comparability: which runs may be compared with which}
+\label{sec:comparability}
+
+The single largest source of error in this study has been comparing cells
+measured under different protocols. Two cells are comparable only if
+\textbf{all} of these match: \pth{randomize\_init} (nominal),
+\pth{force\_frame} (\pth{body\_latched\_at\_onset}), \pth{onset\_cycle} (3),
+\pth{scoring\_version} (\pth{phase\_window\_v2}), commanded speed (0.8\,m/s),
+seed (42), episodes per cell (128), and \pth{terminate\_when\_unhealthy}.
+
+\subsubsection{The initialisation trap}
+
+The preserved baseline was measured with \pth{randomize\_init = True}; the
+principal ladder uses nominal. For four directions this matters little;
+\textbf{for the lateral axis it matters a great deal} (left moves 41\%, nothing
+else by more than 6\%). An early version of this record claimed a
+2.16$\times$ lateral improvement by dividing a nominal-init policy J50 by a
+randomised-init baseline J50. The correct matched figure is 1.55$\times$.
+Full table in Section~\ref{sec:wbic_baseline}.
+
+\subsubsection{\pth{survival\_only} is not a confound}
+
+RL cells run with \pth{-{}-survival-only}, which scores survival and skips the
+tracking, torque and effort metric families. This changes \emph{which columns
+are written}, not how survival is computed---\pth{metrics.py} applies the
+identical rule in both cases. The asymmetry exists for throughput: RL cells run
+vectorised ($\approx$19\,s per 32-episode cell) while the baseline runs
+strictly serially ($\approx$270\,s), roughly 14$\times$.
+
+\subsubsection{\pth{terminate\_when\_unhealthy}: a real asymmetry}
+
+Under EnvPool the residual arm's episode ends the instant $z$ leaves the band;
+the native baseline log always runs the full window. For scoring this is
+harmless---a one-strike rule gives the same verdict---but the logs are
+\textbf{not} comparable in shape after the first boundary crossing. This blocks
+any claim about \emph{how} a controller fails unless the flag is overridden.
+\pth{-{}-run-past-unhealthy} exists for this and was used for
+Section~\ref{sec:failure_shape}.
+
+\subsubsection{The mirror-symmetry check was never run}
+
+\pth{core/results.py:332} defines \pth{mirror\_pair\_report}, whose purpose is
+verifying that a left/right pair is a true mirror counterfactual. \textbf{It is
+never called anywhere in the codebase}, its docstring references a constant
+that does not exist, and its default half-period disagrees with the actual
+0.2\,s. In this study that is harmless: its concern applies to \emph{fixed-phase}
+pushes, and these pushes are phase-swept across the full gait cycle with left
+and right sharing an identical onset schedule. Recorded because the
+verification itself was never performed.
+
+\subsubsection{The Rudin arm: comparable in protocol, not in plant}
+
+Every axis in the table above matches for the Rudin arm. \textbf{Two things
+outside that table do not}, and both must be declared:
+
+\begin{table}[h]
+\centering
+\caption{Where the third arm departs from the other two.}
+\begin{tabular}{@{}L{5.0cm}L{2.8cm}L{3.2cm}L{4.6cm}@{}}
+\toprule
+\textbf{Axis} & \textbf{Kim / Ours} & \textbf{Rudin} & \textbf{Consequence} \\
+\midrule
+calf torque limit & 45.43\Nm & \textbf{35.55\Nm} & a different robot, not a different controller \\
+\pth{terminate\_when\_unhealthy} at eval & \pth{True} & \pth{False} (hardcoded) & no z-band verdict changes; log shapes differ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The torque limit is the one that matters. \pth{quadruped\_pd.h:380} overwrites
+MuJoCo's actuator force range with the Go2 URDF efforts in that environment
+only, so this arm runs a 22\% weaker knee than the two it is compared against.
+That is faithful to the recipe and unfaithful to the comparison
+(limitation~\tg{L12}).
+
+\textbf{Training-side differences are expected and are not confounds to be
+fixed.} This arm is a \emph{different method}, so 50\,Hz control, observation
+noise, \pth{push\_robots}, friction randomisation and flat terrain are
+properties of the baseline being compared, not protocol errors. The distinction
+to hold onto: differences in \emph{how an arm was trained} are part of what is
+being compared; differences in \emph{the robot it runs on} or \emph{how it is
+scored} are not.

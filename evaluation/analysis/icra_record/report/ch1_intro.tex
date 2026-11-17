@@ -1,0 +1,110 @@
+\section{Introduction and How to Read This Record}
+
+This document is the evidence, the method, and an explicit statement of what
+the evidence does and does not support. It is written for someone who has not
+seen the codebase.
+
+\subsection{Authority of the claim ledger}
+
+Section~\ref{sec:claims} is the claim ledger. \textbf{Where it disagrees with
+any other part of this report, or with any document in the wider repository,
+the ledger wins.} Several conclusions reversed between the preliminary
+32-episode measurements and the 128-episode ones, and older documents still
+carry the superseded versions. Section~\ref{sec:deprecated} lists those
+explicitly so a reader who encounters them elsewhere knows they were withdrawn.
+
+\subsection{The study in one paragraph}
+
+A learned policy outputs a 25-dimensional \emph{residual} on top of a working
+WBIC\,+\,convex-MPC quadruped controller---velocity commands, per-leg foot
+forces, footstep offsets, body height and gait rate---and the model-based stack
+still computes the joint torques. Three arms are compared on one impulse
+ladder: the model-based controller alone, the residual policy, and an
+end-to-end RL policy that outputs joint positions directly. Each is subjected
+to a 0.2\,s impulsive push at the trunk in each of six body-frame directions,
+across a ladder of impulse magnitudes, 128 episodes per cell. The outcome
+measure is survival: the base stays within a height band for 5.5\,s after
+onset. The question is where, and by how much, the residual extends the
+baseline's push resistance---and whether an end-to-end policy would have
+achieved it anyway.
+
+\subsection{Headline outcome}
+
+The residual raises the 50\%-survival impulse (J50) by $\approx$1.7$\times$ on
+both lateral axes and 1.11$\times$ downward; it is a tie upward and a marginal
+loss forward and backward. The more consequential result is that
+forward---where the 50\% threshold barely moves---the residual converts the
+baseline's hard capability cliff into graded degradation: at 64\Ns{} the
+baseline fails all 128 episodes and the policy survives 31 of them. The
+end-to-end baseline does not reproduce the lateral result (\tg{S9}), but beats
+both arms backward and upward, bounded hard by \tg{N7} and \tg{N8}.
+
+\subsection{The three arms, named}
+
+\begin{table}[h]
+\centering
+\caption{The three compared arms. Naming is load-bearing: ``the baseline''
+unqualified always means Kim et al.}
+\begin{tabular}{@{}lL{7.2cm}L{4.6cm}@{}}
+\toprule
+\textbf{Arm} & \textbf{What it is} & \textbf{Role} \\
+\midrule
+Kim et al. & MPC\,+\,WBIC, model-based & the baseline \\
+Ours & residual RL on top of it (\pth{gamma5@4M}) & \textbf{the method}; every headline number \\
+Rudin et al. & end-to-end RL, \pth{unitree\_rl\_gym} Go2 recipe reproduced exactly & the ``would this have happened anyway?'' control \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{gamma7 and Delta are variants of Ours, not further arms}---a second
+seed (\tg{S7}) and a privileged-critic ablation (\tg{S8}). They must not be
+presented as a leaderboard of five controllers.
+
+\textbf{Every headline number is \pth{gamma5@4M}, and only \pth{gamma5@4M}.}
+Three residual policies were measured on this ladder. Taking each direction's
+best across them would inflate the lateral figure to 1.77$\times$ and the
+downward figure to 1.16$\times$. That is a selection artifact---a
+per-direction maximum over models is a property of no model---and an earlier
+version of this record did exactly that. It has been corrected.
+
+\subsection{Five things a paper draft is most likely to get wrong}
+
+\begin{enumerate}
+\item \textbf{The residual policy does not output torques.} It modifies the
+  \emph{inputs} of a model-based controller that still does the work
+  (Section~\ref{sec:residual}). The end-to-end arm \emph{does} output joint
+  positions directly---the two must not be described the same way.
+
+\item \textbf{The end-to-end arm runs on a weaker robot.} Its recipe sets a
+  35.55\Nm{} calf torque limit against the 45.43\Nm{} the other two arms use.
+  Forward and downward---where it collapses---are the knee-dominated
+  directions, so method and actuator limit are confounded (\tg{N8},
+  limitation~\tg{L12}).
+
+\item \textbf{J50 and the survival curve disagree forward, and the curve is
+  right.} Reporting only J50 would invert the study's most interesting
+  conclusion (\tg{S3}). Three of the end-to-end arm's six J50 values do not
+  exist at all: the ladder does not bracket it (\tg{N7}).
+
+\item \textbf{The survival band is a specific choice and it mismeasures a
+  controller standing near its edge.} The end-to-end arm walks at 0.207\,m,
+  7\,mm above the 0.20\,m floor (\tg{S10}).
+
+\item \textbf{The environment identifiers were renamed after measurement.}
+  Results were produced under \pth{Humanoid-v4} in \pth{humanoid.h}---an
+  inherited upstream name for a quadruped task---which is why
+  \pth{cell\_meta.json} still records it. Current identifiers are
+  \pth{QuadrupedWBC-v0/-v1} and \pth{QuadrupedPD-v1} in
+  \pth{quadruped\_wbc.h}. This is not a humanoid task.
+\end{enumerate}
+
+\subsection{Report structure}
+
+Section~\ref{sec:system} describes the platform, the baseline controller and
+the residual formulation. Section~\ref{sec:training} covers training for all
+arms. Section~\ref{sec:protocol} defines the measurement protocol---push
+injection, the survival rule, statistics, and the comparability constraints
+that govern which cells may be compared. Section~\ref{sec:results} reports the
+six measurement campaigns. Section~\ref{sec:claims} is the claim ledger and
+Section~\ref{sec:limitations} the limitations. Section~\ref{sec:deprecated}
+records withdrawn results, and the appendix covers reproduction.

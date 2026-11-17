@@ -1,0 +1,33 @@
+{
+  "valid": true,
+  "left_summary": "/home/tarik/quadruped_ws/quadcontrol/evaluations/results/20260907-234054_wbic_baseline_phaseonset/wbic/left_15Ns/summary.csv",
+  "right_summary": "/home/tarik/quadruped_ws/quadcontrol/evaluations/results/20260907-234054_wbic_baseline_phaseonset/wbic/right_15Ns/summary.csv",
+  "pair_count": 50,
+  "mismatches": [],
+  "paired_outcomes": {
+    "both_survive": 17,
+    "left_only_survives": 15,
+    "right_only_survives": 18,
+    "both_fail": 0
+  },
+  "survival": {
+    "left": {
+      "count": 32,
+      "rate": 0.64,
+      "wilson_95": [
+        0.5014101687611269,
+        0.7586125034815326
+      ]
+    },
+    "right": {
+      "count": 35,
+      "rate": 0.7,
+      "wilson_95": [
+        0.562496495355466,
+        0.8089644649911906
+      ]
+    },
+    "left_minus_right_rate": -0.06
+  },
+  "mcnemar_exact_p": 0.7283324808813632
+}

@@ -1,0 +1,9 @@
+[submodule "third-party/envpool"]
+	path = third-party/envpool
+	url = https://github.com/sail-sg/envpool.git
+[submodule "third-party/rtrobot"]
+	path = third-party/rtrobot
+	url = git@github.com:omertarikbanus/rtrobot.git
+[submodule "third-party/rsl_rl"]
+	path = third-party/rsl_rl
+	url = https://github.com/leggedrobotics/rsl_rl.git

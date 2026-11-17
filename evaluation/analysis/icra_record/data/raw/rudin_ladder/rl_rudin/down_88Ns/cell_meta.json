@@ -1,0 +1,51 @@
+{
+  "cell": "down_88Ns",
+  "controller_tag": "rl_rudin",
+  "enabled": true,
+  "mode": "fixed",
+  "direction": "down",
+  "force_frame": "body_latched_at_onset",
+  "impulse_Ns": 88.0,
+  "force_N": 440.0,
+  "force_vector_N": [
+    0.0,
+    0.0,
+    -440.0
+  ],
+  "force_vector_frame": "body_latched_at_onset",
+  "configured_force_vector_N": [
+    0.0,
+    0.0,
+    -440.0
+  ],
+  "applied_world_force_columns": [
+    "MdlSimDriver_external_force_applied_world[0]",
+    "MdlSimDriver_external_force_applied_world[1]",
+    "MdlSimDriver_external_force_applied_world[2]"
+  ],
+  "nominal_applied_world_force_N": null,
+  "on_duration_s": 0.2,
+  "off_duration_s": 100.0,
+  "onset_phase": null,
+  "onset_cycle": 3,
+  "force_seed_base": 42,
+  "random_force_max_N": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "extra_force_config": {},
+  "body": "go2/base_link_inertia",
+  "controller_artifact": {
+    "kind": "rl_model",
+    "model_path": "/app/envpool/data/rudin_unitree/trial1_seed1/model_1500.pt.zip",
+    "model_sha256": null,
+    "vecnormalize_path": null,
+    "vecnormalize_sha256": null
+  },
+  "randomize_init": false,
+  "scoring_version": "phase_window_v2",
+  "survival_only": true,
+  "run_past_unhealthy": false,
+  "observation_dim": null
+}

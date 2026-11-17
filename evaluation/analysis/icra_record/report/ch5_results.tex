@@ -1,0 +1,559 @@
+\section{Results}
+\label{sec:results}
+
+Six measurement campaigns. The principal result
+(Section~\ref{sec:j50_ladder}) and the three-arm extension
+(Section~\ref{sec:rudin_ladder}) carry the headline claims; the remaining four
+are controls and ablations.
+
+\subsection{Principal result: the shared impulse ladder}
+\label{sec:j50_ladder}
+
+\textbf{Run:} \pth{results/20260909\_j50\_ladder}, 2026-09-08 to 09,
+\textbf{14.1\,h}. 127 cells (42 force cells $\times$ 3 controllers, $+$ 1
+no-force control), \textbf{every cell at exactly 128 episodes}, zero cell
+failures, 6 simulator timeouts across $\approx$16{,}250 episodes (retried).
+
+Three controllers measured on \textbf{one shared ladder per direction}, so
+survival curves overlay directly and cell-by-cell tests are possible. Prior
+runs gave each controller its own ladder, permitting only interpolated
+comparison. The no-force control scored \textbf{128/128} for the baseline,
+confirming nominal locomotion is not itself marginal at this protocol.
+
+\textbf{A design defect, recorded.} The left and right ladders are
+\textbf{disjoint} (left 10--46\Ns, right 12--48\Ns), so no lateral cell is
+shared between the two directions and left-versus-right statements from this
+run rest on interpolation only. Addressed by the separate run in
+Section~\ref{sec:lr_symmetry}.
+
+\begin{longtable}{@{}llrrrrr@{}}
+\caption{Survival counts, of 128 episodes per cell. Columns 3--5 are the
+principal ladder; columns 6--7 add the end-to-end arm measured on the identical
+ladder (Section~\ref{sec:rudin_ladder}), under the shared z-band rule and under
+legged\_gym's own fall rule.}\\
+\toprule
+\textbf{Dir} & \textbf{N$\cdot$s} & \textbf{Kim} & \textbf{Ours} &
+\textbf{gamma7} & \textbf{Rudin} & \textbf{Rudin fall} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Dir} & \textbf{N$\cdot$s} & \textbf{Kim} & \textbf{Ours} &
+\textbf{gamma7} & \textbf{Rudin} & \textbf{Rudin fall} \\
+\midrule
+\endhead
+fwd & 30 & 128 & 128 & 119 & 0 & 4 \\
+fwd & 38 & 93 & 90 & 67 & 0 & 0 \\
+fwd & 44 & 72 & 95 & 54 & 0 & 0 \\
+fwd & 47 & 62 & 51 & 45 & 0 & 0 \\
+fwd & 51 & 42 & 28 & 46 & 0 & 0 \\
+fwd & 57 & 7 & 24 & 32 & 0 & 0 \\
+fwd & 64 & \textbf{0} & \textbf{31} & 15 & 0 & \textbf{51} \\
+\midrule
+back & 45 & 116 & 120 & 87 & 128 & 128 \\
+back & 55 & 104 & 104 & 68 & 128 & 128 \\
+back & 62 & 98 & 76 & 27 & 122 & 128 \\
+back & 66 & 67 & 49 & 9 & 115 & 128 \\
+back & 71 & 35 & 27 & 13 & 77 & 128 \\
+back & 78 & 28 & 6 & 5 & 38 & 117 \\
+back & 88 & 1 & 1 & 1 & 2 & 83 \\
+\midrule
+left & 10 & 128 & 128 & 128 & 81 & 128 \\
+left & 16 & 88 & 128 & 128 & 82 & 128 \\
+left & 22 & 77 & 116 & 128 & 108 & 128 \\
+left & 28 & 46 & 106 & 109 & 112 & 128 \\
+left & 34 & 40 & 95 & 68 & 48 & 56 \\
+left & 40 & 24 & 48 & 0 & 34 & 43 \\
+left & 46 & 7 & 1 & 0 & 17 & 27 \\
+\midrule
+right & 12 & 125 & 128 & 128 & 107 & 128 \\
+right & 18 & 94 & 111 & 128 & 96 & 128 \\
+right & 24 & 41 & 90 & 128 & 69 & 128 \\
+right & 30 & 45 & 84 & 113 & 18 & 29 \\
+right & 36 & 14 & 67 & 85 & 0 & 0 \\
+right & 42 & 10 & 26 & 16 & 0 & 0 \\
+right & 48 & 11 & 0 & 0 & 0 & 0 \\
+\midrule
+up & 30 & 123 & 128 & 128 & 117 & 128 \\
+up & 35 & 94 & 118 & 125 & 128 & 128 \\
+up & 39 & 76 & 87 & 91 & 128 & 128 \\
+up & 43 & \textbf{25} & 39 & 33 & \textbf{128} & 128 \\
+up & 47 & \textbf{58} & 9 & 5 & 106 & 121 \\
+up & 52 & 9 & 1 & 0 & 114 & 66 \\
+up & 58 & 1 & 0 & 0 & \textbf{79} & \textbf{2} \\
+\midrule
+down & 70 & 128 & 128 & 128 & \textbf{0} & 0 \\
+down & 80 & 119 & 128 & 128 & 0 & 0 \\
+down & 88 & 85 & 128 & 128 & 0 & 0 \\
+down & 96 & 37 & 105 & 128 & 0 & 0 \\
+down & 104 & \textbf{3} & \textbf{50} & 72 & 0 & 0 \\
+down & 112 & 0 & 10 & 34 & 0 & 0 \\
+down & 122 & 0 & 0 & 0 & 0 & 0 \\
+\bottomrule
+\end{longtable}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{03_results/j50_ladder/plots/survival_curves.pdf}
+\caption{Survival vs.\ impulse, principal ladder, 128 episodes per cell, 95\%
+Wilson intervals. The forward panel is the study's key figure: the baseline
+cliffs to zero while the residual policy flattens.}
+\label{fig:survival_curves}
+\end{figure}
+
+\subsubsection{J50 with bootstrap intervals}
+
+\begin{table}[h]
+\centering
+\caption{J50 (N$\cdot$s), first downward 50\% crossing, 4000-replicate
+bootstrap. \textbf{The gamma5@4M ratio is the reported one}; the gamma7 column
+is a second seed, not an alternative headline.}
+\begin{tabular}{@{}lllclc@{}}
+\toprule
+\textbf{Dir} & \textbf{Kim (WBIC)} & \textbf{Ours (gamma5@4M)} &
+\textbf{Ratio} & \textbf{gamma7} & \textbf{(ratio)} \\
+\midrule
+left & 24.52 [22.52, 26.12] & \textbf{37.96} [37.00, 39.16] & \textbf{1.55$\times$} & 34.35 [33.21, 35.14] & 1.40$\times$ \\
+right & 21.40 [20.62, 22.29] & \textbf{36.44} [34.12, 37.64] & \textbf{1.70$\times$} & 37.83 [37.07, 38.43] & 1.77$\times$ \\
+down & 91.50 [90.09, 92.73] & \textbf{101.96} [100.88, 103.41] & \textbf{1.11$\times$} & 105.68 [103.64, 107.33] & 1.16$\times$ \\
+up & 39.94 [39.16, 40.55] & \textbf{40.92} [40.25, 41.53] & \textbf{1.02$\times$} & 40.86 [40.33, 41.34] & 1.02$\times$ \\
+fwd & 46.40 [43.49, 48.25] & \textbf{46.11} [45.63, 46.81] & \textbf{0.99$\times$} & 39.38 [36.97, 44.00] & 0.85$\times$ \\
+back & 66.47 [65.23, 67.74] & \textbf{63.78} [62.29, 65.09] & \textbf{0.96$\times$} & 55.68 [52.50, 57.09] & 0.84$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The left ratio here is 1.55$\times$; the shared lateral ladder gives
+1.75$\times$ for the same policy on the same underlying curve, because the
+\emph{baseline's} left J50 moves with rung placement
+(Section~\ref{sec:lr_symmetry}, limitation~\tg{L2}). \textbf{The upward J50 for
+the baseline is not a valid summary}---that curve is non-monotone, so 39.9 is
+merely the first crossing (\tg{N4}).
+
+\subsubsection{The tail result: where J50 is misleading}
+
+At impulses where the baseline is at or below 10\% survival, the policies are
+frequently far from dead.
+
+\begin{table}[h]
+\centering
+\caption{Tail cells, Fisher's exact test, no multiplicity correction.}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+\textbf{Dir} & \textbf{Impulse} & \textbf{Kim} & \textbf{Policy} & \textbf{$p$} \\
+\midrule
+fwd & 64\Ns & \textbf{0/128} & Ours 31/128 (24\%) & 1.2e-10 \\
+fwd & 64\Ns & \textbf{0/128} & gamma7 15/128 (12\%) & 4.0e-05 \\
+fwd & 57\Ns & 7/128 (5\%) & gamma7 32/128 (25\%) & 1.7e-05 \\
+fwd & 57\Ns & 7/128 (5\%) & Ours 24/128 (19\%) & 1.8e-03 \\
+down & 104\Ns & 3/128 (2\%) & gamma7 72/128 (56\%) & 6.5e-24 \\
+down & 104\Ns & 3/128 (2\%) & Ours 50/128 (39\%) & 2.6e-14 \\
+down & 112\Ns & \textbf{0/128} & gamma7 34/128 (27\%) & 9.3e-12 \\
+down & 112\Ns & \textbf{0/128} & Ours 10/128 (8\%) & 1.6e-03 \\
+right & 42\Ns & 10/128 (8\%) & Ours 26/128 (20\%) & 6.4e-03 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The forward direction is the important case.} Ours' forward J50 is
+statistically indistinguishable from the baseline's---46.11 against
+46.40---yet at 64\Ns{} the baseline fails all 128 episodes and the policy
+survives 31 of them. The forward curve does not translate, it \emph{flattens}:
+the policy holds 22\%, 19\%, 24\% across 51--64\Ns{} while the baseline falls
+33\% $\rightarrow$ 5\% $\rightarrow$ 0\%. \pth{right 42} at $p=0.0064$ would
+not survive Bonferroni over these 10 tests and is suggestive only.
+
+\subsubsection{Monotonicity}
+
+Survival must fall as impulse rises. Testing every adjacent rung for a rise:
+WBIC 3 of 36 upward steps, \textbf{1 significant}; Ours 2 of 36, none
+significant; gamma7 2 of 36, none significant. The one significant reversal is
+\textbf{WBIC, up, 43 $\rightarrow$ 47\Ns: 25/128 $\rightarrow$ 58/128,
+$p < 10^{-4}$}.
+
+Ruled out: \emph{force delivery} (audit exact at both rungs---215.0000\,N and
+235.0000\,N, identical 0.200\,s duration and 3.824\,s onset) and \emph{state
+accumulation} (each baseline episode runs in a freshly spawned process). What
+does change is the failure mode---median absolute peak roll among failures runs
+1.75, 1.37, \textbf{0.31}, \textbf{0.46}, 1.12\,rad across 35/39/43/47/52\Ns.
+Roll-dominated tip-overs at low and high impulse, something structurally
+different in between. Working hypothesis in \tg{O2}; not established.
+
+\subsection{The end-to-end arm on the same ladder}
+\label{sec:rudin_ladder}
+
+\textbf{Run:} \pth{results/20260911\_rudin\_ladder}, 2026-09-11,
+\textbf{34.6\,min}, 43 cells (42 force $+$ 1 no-force), 128 episodes each, zero
+failures. \textbf{Control gate:} 128/128 with no applied force. Counts are in
+the table of Section~\ref{sec:j50_ladder}; the figure is
+Fig.~\ref{fig:three_arm}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{03_results/rudin_ladder/plots/survival_three_arm.pdf}
+\caption{Three arms on the shared ladder, 128 episodes per cell, 95\% Wilson
+intervals. Dotted orange is the end-to-end arm re-scored under legged\_gym's
+own fall rule; where it separates from the solid orange line, the two rules
+disagree.}
+\label{fig:three_arm}
+\end{figure}
+
+\subsubsection{Two scoring rules, disagreeing in both directions}
+
+The arm is scored two ways over the same episodes: the shared \textbf{z-band}
+(the primary result, applied to every arm) and legged\_gym's \textbf{fall rule}
+evaluated post-hoc over the same window. Both rules observe every episode to
+the end---this arm's environment is built with
+\pth{terminate\_when\_unhealthy=False} unconditionally, so no episode ever ends
+early---so the pair is a clean sensitivity check, not a censored one.
+
+They disagree in \emph{opposite directions on different axes}, which is why
+neither alone is a safe summary:
+
+\begin{table}[h]
+\centering
+\caption{Where the two rules diverge.}
+\begin{tabular}{@{}L{3.4cm}L{5.4cm}L{6.4cm}@{}}
+\toprule
+\textbf{Axis} & \textbf{Disagreement} & \textbf{Reading} \\
+\midrule
+left/right, low impulse & z-band \textbf{under}-credits (left 10\Ns: 81 vs 128) &
+the arm walks 7\,mm above the floor, so a dip scores as a failure without a fall \\
+up, high impulse & z-band \textbf{over}-credits (up 58\Ns: 79 vs 2) &
+an upward push tips the robot while its base stays inside the band \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Report both rules for this arm, or the upward result is wrong by 77
+episodes.}
+
+\subsubsection{J50, and why three of six directions have none}
+
+\begin{table}[h]
+\centering
+\caption{Three-arm J50 (N$\cdot$s). Bracketed entries are censoring bounds, not
+estimates.}
+\begin{tabular}{@{}llll l@{}}
+\toprule
+\textbf{Dir} & \textbf{Kim} & \textbf{Ours} & \textbf{Rudin (z-band)} & \textbf{Rudin (fall rule)} \\
+\midrule
+fwd & 46.40 [43.49, 48.25] & 46.11 [45.63, 46.81] & \textbf{$<$30} & \textbf{$<$30} \\
+back & 66.47 [65.22, 67.76] & 63.78 [62.25, 64.95] & \textbf{73.33} [71.42, 74.71] & \textbf{$>$88} \\
+left & 24.52 [22.57, 26.07] & \textbf{37.96} [37.00, 39.16] & 32.50 [31.83, 33.43] & 33.33 [32.63, 34.77] \\
+right & 21.40 [20.59, 22.30] & \textbf{36.44} [34.12, 37.69] & 24.59 [23.00, 25.56] & 27.88 [27.56, 28.31] \\
+up & 39.94 [39.08, 40.52] & 40.92 [40.28, 41.55] & \textbf{$>$58} & 52.19 [51.32, 53.04] \\
+down & 91.50 [90.12, 92.75] & \textbf{101.96} [100.92, 103.48] & \textbf{$<$70} & \textbf{$<$70} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The ladder was placed to bracket Kim and Ours, not this arm.} Forward
+and downward it is already below 50\% at the lowest rung; upward it is still
+above 50\% at the highest. Those three entries are censoring bounds and
+\textbf{no J50 ratio may be computed for them} (\tg{N7}). Extending the three
+ladders costs $\approx$15\,min.
+
+\textbf{Estimator validity.} These numbers come from
+\pth{scripts/rudin\_analyze.py}, which reproduces the published Kim and Ours
+values exactly and \emph{asserts} this on every run, so estimator or data drift
+fails loudly. \textbf{Do not use \pth{evaluations/j50.py}}: its Firth-logistic
+fitter does not converge on this data, and
+\pth{evaluations/analysis/j50\_table.csv}---regenerated 2026-09-11 with this arm
+included---disagrees with the record on \emph{both} other arms as well (Kim left
+25.98 vs 24.52, Kim right 24.45 vs 21.40, Ours right 32.92 vs 36.44, Ours down
+17.77 with a CI of [15.93, 102.91] vs 101.96). That file and its figures are a
+competing, wrong table sitting in the repository.
+
+\subsubsection{Per-cell tests}
+
+Fisher exact, \textbf{Holm-corrected over the 42 cells} of each comparison---a
+stricter standard than the rest of the record applies.
+
+\begin{table}[h]
+\centering
+\caption{Cells where the end-to-end arm is significantly better / worse / not
+significant, of 7 per direction.}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Direction} & \textbf{vs Kim et al.} & \textbf{vs Ours} \\
+\midrule
+fwd & 0 / 5 / 2 & 0 / 7 / 0 \\
+back & \textbf{5} / 0 / 2 & \textbf{5} / 0 / 2 \\
+left & 2 / 1 / 4 & 1 / 3 / 3 \\
+right & 1 / 5 / 1 & 0 / 4 / 3 \\
+up & \textbf{6} / 0 / 1 & \textbf{6} / 1 / 0 \\
+down & 0 / 4 / 3 & 0 / 6 / 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{What this arm shows}
+
+\textbf{It is not a weak policy}---mean episode length 1001 of 1000, 0.957 of
+maximum tracking. Its ladder result is a statement about push recovery, not
+about failed training.
+
+\textbf{It is strongest backward and upward, and collapses forward and
+downward.} Backward it beats both other arms at 5 of 7 rungs; upward it
+survives 128/128 at 43\Ns{} where Kim takes 25 and Ours 39---though the fall
+rule shows much of the upward advantage is the band failing to see a tip-over.
+Forward it survives no episode at any rung, and downward not one at 70\Ns{}
+where both other arms are at 128/128.
+
+\textbf{The forward and downward collapse is confounded} with the 22\% weaker
+knee (\tg{N8}). It is also the direction in which the arm is furthest
+off-distribution: it trained against \pth{push\_robots} velocity kicks, never
+against impulses of this size.
+
+\textbf{Ours beats it where the paper's claim lives.} Laterally, Ours leads
+37.96/36.44 against 32.50/24.59 and is significantly better in 7 of 14 lateral
+cells. The residual method is not merely reproducing what an end-to-end policy
+would have done.
+
+\subsubsection{Open: the forward fall-rule reversal}
+
+Under the fall rule, forward survival runs \textbf{4, 0, 0, 0, 0, 0, 51} of 128
+across 30 $\rightarrow$ 64\Ns. Survival rising from 0 to 51 episodes under a
+push twice as large is not physical, and it is not a truncation artifact---all
+128 episodes in both cells ran the full window. Every one of those 51 also
+failed the z-band, so the primary result is unaffected. Hypothesis, untested: a
+large forward push produces a ballistic phase and a recovery, while a moderate
+one produces a stumble ending in base contact. Do not report that column until
+this is explained (\tg{O5}).
+
+\subsection{Failure shape: are non-survivals falls?}
+\label{sec:failure_shape}
+
+\textbf{Why measured.} The survival definition cannot on its own distinguish a
+robot that collapses from one that dips a few centimetres below 0.20\,m and
+walks on. If failures were mostly the second kind, the directions that never
+improved during training would be at the scoring band's edge, not at a physical
+limit.
+
+\textbf{Method.} Ours @ 4M, 24 episodes per cell at the impulse where it sits
+near 50\% survival, run with \pth{-{}-run-past-unhealthy} so the trace continues
+past the boundary. Traces classified as survived / recovered (left the band,
+returned, held $\ge$1.0\,s) / falling; \emph{tipped} counts falling episodes
+with final tilt $>$ 0.70\,rad (40$^\circ$).
+
+\begin{table}[h]
+\centering
+\caption{Failure classification, 96 episodes.}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Cell} & \textbf{Surv.} & \textbf{Recov.} & \textbf{Falling} &
+\textbf{Tipped} & \textbf{Median dip} & \textbf{Median lowest $z$} \\
+\midrule
+fwd 47\Ns & 8 & 3 & 13 & 10 & 0.084\,m & 0.116\,m \\
+back 62\Ns & 11 & 0 & 13 & 11 & 0.079\,m & 0.121\,m \\
+left 38\Ns & 7 & 2 & 15 & 12 & 0.104\,m & 0.096\,m \\
+right 40\Ns & 8 & 2 & 14 & 12 & 0.089\,m & 0.111\,m \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Failures are genuine falls.} 45 of 55 non-recovering failures end
+tilted past 40$^\circ$, and the median failing episode reaches $\approx$0.11\,m
+---roughly a third of standing height and 0.09\,m below the band edge rather
+than grazing it.
+
+\textbf{The scoring band costs about 7\% of episodes, evenly.} Seven of 96
+dipped out and recovered (3 fwd, 2 left, 2 right, 0 back). Far too small and
+too uniform to explain why forward alone failed to improve. \textbf{Open
+question \tg{O1} is closed with a negative answer.}
+
+\subsection{Left/right symmetry on a shared ladder}
+\label{sec:lr_symmetry}
+
+\textbf{Run:} \pth{results/20260909\_lr\_symmetry}, \textbf{3.21\,h}, left and
+right on one identical ladder (18, 24, 30, 36, 42\Ns), 128 episodes per cell,
+all three residual-study controllers, 31 cells.
+
+\subsubsection{Result 1: the pipeline is bit-for-bit deterministic}
+
+All five right-direction rungs had already been run in the principal ladder.
+Across \textbf{15 cells and 1920 episodes}, the re-run reproduced the original
+\textbf{episode by episode}---the same per-episode outcome vector, not merely
+the same totals. This covers the native serial baseline path and the vectorised
+RL path alike, and it establishes that the 6 simulator timeouts in the
+principal ladder perturbed no outcome (\tg{S6}).
+
+\subsubsection{Result 2: the baseline is laterally symmetric at the median}
+
+WBIC J50 left 22.0 vs right 21.4 (ratio 1.03); Ours 38.6 vs 36.4 (1.06);
+gamma7 34.6 vs 37.8 (0.91). \textbf{The baseline's apparent 14\% lateral
+asymmetry from the principal ladder largely disappears}---on identical rungs
+the gap is 3\%. Both runs measure the same underlying curve (the re-run proves
+it is identical); they differ only in where the rungs sit relative to the
+crossing. This is limitation~\tg{L2} made concrete: budget
+\textbf{$\approx\pm$2\Ns{} from ladder placement alone}.
+
+\subsubsection{Result 3: the baseline's asymmetry is in the tail}
+
+\begin{table}[h]
+\centering
+\caption{Baseline left vs right, paired McNemar. $^*$ marks $p<0.05$.}
+\begin{tabular}{@{}lrrlr@{}}
+\toprule
+\textbf{Impulse} & \textbf{left} & \textbf{right} &
+\textbf{discordant (L-only, R-only)} & \textbf{$p$} \\
+\midrule
+18\Ns & 82/128 & 94/128 & 80 (34, 46) & 0.219 \\
+24\Ns & 55/128 & 41/128 & 42 (28, 14) & 0.044$^*$ \\
+30\Ns & 50/128 & 45/128 & 47 (26, 21) & 0.560 \\
+36\Ns & 31/128 & 14/128 & 41 (29, 12) & \textbf{0.012}$^*$ \\
+42\Ns & 20/128 & 10/128 & 30 (20, 10) & 0.099 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The curves \textbf{cross}: right is marginally better at the lowest rung, left
+better from 24\Ns{} upward. Consistent with the measured pre-push rightward
+drift of $-0.041$\,m/s mattering most where margin is thinnest. Note the
+discordance: at 18\Ns, 80 of 128 paired episodes disagree between directions
+even though marginal rates are close---marginal comparison would have missed
+how much structure is present.
+
+\subsubsection{Result 4: the two policies have opposite asymmetries}
+
+Ours is significantly better to the \emph{left} at four of five rungs
+($p$ down to 0.0001); gamma7 significantly better to the \emph{right} at two,
+including 0/128 against 16/128 at 42\Ns. Same robot, same protocol, same
+episodes---opposite biases. \textbf{A fixed platform property cannot produce
+opposite asymmetries in two policies}; these are learned, policy-specific
+idiosyncrasies. Consequence: any per-direction claim about a \emph{single}
+policy carries an unquantified idiosyncratic component. The
+baseline-versus-policy comparison is unaffected, being measured against the
+same baseline on both sides (\tg{O3}).
+
+\subsection{The baseline and its protocol sensitivity}
+\label{sec:wbic_baseline}
+
+Two independent measurements of the same controller exist. They agree on five
+directions and disagree sharply on one.
+
+\begin{table}[h]
+\centering
+\caption{Preserved baseline (8 rungs, 50 episodes/cell, 400 per direction,
+\emph{randomised} init) against the matched re-measurement (7 rungs, 128
+episodes/cell, \emph{nominal} init).}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Direction} & \textbf{Preserved} & \textbf{Matched} & \textbf{Change} \\
+\midrule
+fwd & 47.46 & 46.4 & $-2\%$ \\
+back & 62.61 & 66.5 & $+6\%$ \\
+\textbf{left} & \textbf{17.43} & \textbf{24.5} & \textbf{$+41\%$} \\
+right & 20.30 & 21.4 & $+5\%$ \\
+up & 40.85 & 39.9 & $-2\%$ \\
+down & 88.30 & 91.5 & $+4\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The preserved baseline is protocol-robust on five of six axes and is
+not on the sixth.} Randomised initialisation perturbs the state the robot is in
+when the push lands, and lateral pushes are far more sensitive to that
+perturbation---plausibly because the baseline's lateral margin is the smallest
+of the six. That mechanism is a conjecture; the sensitivity is measured.
+
+\textbf{Which to use.} For any comparison against a learned policy, use the
+matched measurement. Mixing them produced the withdrawn 2.16$\times$ lateral
+claim.
+
+\subsection{Capability across training}
+\label{sec:ckpttraj}
+
+32 checkpoints (20 gamma5, 12 gamma7), each scored on 6 directions $\times$ 2
+rungs $\times$ 32 episodes $= $ \textbf{384 episodes per checkpoint}. The two
+rungs per direction bracket the \emph{policy} reference J50, so this is a valid
+\emph{relative} comparison between checkpoints and an \textbf{invalid absolute
+measure}---report the shape, not the number.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.86\linewidth]{01_training/plots/capability_vs_steps.pdf}
+\caption{Pooled survival on fixed rungs across training checkpoints. The
+gamma7 $x$-axis uses the manifest's block index $\times$ 2\,M and is unreliable
+for blocks 11--12 (see below).}
+\label{fig:ckpttraj}
+\end{figure}
+
+\textbf{gamma5 improves then plateaus}---38.5\% at 2\,M rising to a flat 47.7\%
+across 32--36\,M, easing to 45.6\% at 40\,M. Stage 1 (20\,M at lr 1e-5) is
+nearly flat at 38--42\%; almost all the gain arrives in stages 2 and 3 at lr
+1e-6. \textbf{The low-learning-rate stages, not the long high-rate stage, are
+where this recipe earns its capability.}
+
+\textbf{gamma7 was still improving when training stopped}---monotone from block
+3 onward, best checkpoint its last (43.8\%). Its comparison against gamma5 is
+therefore a comparison against an \emph{unconverged} model, strengthening
+\tg{L7} and \tg{N5}. It also gets worse before it gets better (37.2\%
+$\rightarrow$ 33.6\% over blocks 1--4, exactly the blocks where the ceiling
+ramps), consistent with the ramp outpacing adaptation; not established at
+$\pm$5 points per measurement.
+
+\textbf{Bearing on selection bias (\tg{L3}).} The evaluated checkpoint is
+\textbf{tied at 47.7\% with the checkpoints 2\,M before and after it}---183/384
+in all three cases. The selection picked one of three equal members of a flat
+plateau, not a lucky spike. That materially weakens the selection-bias concern,
+though it also means nothing distinguishes this checkpoint from its neighbours.
+
+\textbf{Recorded defect.} The manifest assigns gamma7 blocks a uniform 2\,M
+steps each; blocks 11 and 12 are actually 5\,M each, so true cumulative totals
+are 25\,M and 30\,M. The \pth{msteps} field is unreliable for gamma7 and
+correct for gamma5. Ordering is unaffected.
+
+\subsection{Delta: a privileged critic}
+\label{sec:delta}
+
+\textbf{Run:} \pth{results/20260910\_delta\_ladder}, \textbf{37.9\,min}, 43
+cells, 128 episodes each. Delta is an \textbf{architecture variant of Ours, not
+the paper's controller}.
+
+Same environment, dynamics, rewards, commands and controller stack as gamma5.
+The single change is an \textbf{asymmetric actor-critic}: the critic
+additionally receives seven simulator-truth values---applied world force (3)
+and MuJoCo foot contacts (4)---raising the observation to 61. The actor still
+receives the same 54 and is structurally incapable of reading the rest.
+\textbf{This is not test-time cheating}: the privileged values feed the critic
+during training only, and at evaluation the critic is not run. Delta survives
+\textbf{128/128} with no applied force.
+
+\begin{table}[h]
+\centering
+\caption{Delta against Ours, identical ladder, paired.}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Dir} & \textbf{Kim} & \textbf{Ours} & \textbf{Delta} &
+\textbf{$\Delta$/Kim} & \textbf{$\Delta$/Ours} \\
+\midrule
+fwd & 46.4 & 46.1 & \textbf{49.0} & 1.06 & 1.06 \\
+back & 66.5 & 63.8 & \textbf{67.0} & 1.01 & 1.05 \\
+left & 24.5 & \textbf{38.0} & 33.7 & 1.38 & 0.89 \\
+right & 21.4 & \textbf{36.4} & 34.0 & 1.59 & 0.93 \\
+up & 39.9 & 40.9 & 41.2 & 1.03 & 1.01 \\
+down & 91.5 & 102.0 & \textbf{104.9} & 1.15 & 1.03 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The two are not ordered; they exchange capability along an axis.} Delta
+is better sagittally (fwd 49.0 vs 46.1, back 67.0 vs 63.8); Ours is better
+laterally, and the tails are not close---at left 40\Ns{} Ours takes 48/128 and
+\textbf{Delta 0} ($p = 7.1$e-15); at right 42\Ns{} Ours 26/128 and
+\textbf{Delta 0} ($p = 3.0$e-08). Of 42 paired cells, 19 differ
+significantly---10 to Delta, 9 to Ours. The two policies fail in different
+places.
+
+Delta also produces the \textbf{largest single effect in the study}: downward
+at 104\Ns, 70/128 against the baseline's 3/128, $p = 6.0$e-23. But laterally it
+is the only controller significantly \emph{worse} than the baseline in a tail
+cell (left 46\Ns{} 0/128 vs 7/128, $p = 0.014$). Delta does not degrade
+gracefully laterally---it cliffs, which is exactly the baseline failure mode
+the study criticises.
+
+\textbf{Delta revises claim \tg{S4}} by exhibiting its own significant
+reversal: left 22 $\rightarrow$ 28\Ns, 101/128 $\rightarrow$ 124/128,
+$p<10^{-4}$. Non-monotonicity is therefore not a property of model-based
+control that learning removes.

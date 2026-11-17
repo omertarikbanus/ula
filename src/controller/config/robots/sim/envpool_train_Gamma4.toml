@@ -1,0 +1,60 @@
+# Training overlay for Gamma4 -- a CONTINUATION of Gamma3 (warm-started from
+# its final weights, not from scratch), with two deltas requested directly:
+# a much wider disturbance ceiling and more frequent exposure. Everything not
+# called out below is restated from Gamma3, not inherited via %include from
+# it -- same reasoning as Gamma1/Gamma3.toml.
+%include envpool.toml
+
+[simulation]
+# More frequent than Gamma1/Gamma3's 0.2/0.8 (one pulse per 1.0 s): halving
+# the rest to 0.2/0.3 doubles pulse frequency to one per 0.5 s. Requested
+# directly. It also cuts against the specific failure Beta1's history warns
+# about -- "pulses with rest... taught the policy to go soft under a push,"
+# with continuous (no rest at all) the only regime that trended positive --
+# by shrinking the reward available for going passive between pulses instead
+# of lengthening it. Not moved all the way to continuous: this also changes
+# force magnitude in the same run, and two simultaneous regime changes at the
+# extreme end of both makes a bad outcome hard to attribute to either one.
+external_force_on_duration = 0.2
+external_force_off_duration = 0.3
+
+# Requested directly: impulses up to 100 N.s on every axis. J = F * 0.2 s, so
+# F = J / 0.2 = 5 * J -> 500 N per axis for a 100 N.s ceiling.
+#
+# Worth flagging, not blocking: this ceiling is uniform across axes, but
+# survivability is not -- the fine-cliff sweep on Gamma3 puts WBIC's own J50
+# at roughly down=93, back=75, fwd=(40,50], up=(30,40], lateral=27. A uniform
+# 100 N.s ceiling means most of the upper half of the draw range is a
+# guaranteed fall on every axis except down, i.e. exposure well past the
+# survivable boundary rather than concentrated at it. Kept uniform anyway,
+# per Gamma1's own precedent (docs in that file): a per-axis tilt bakes in
+# today's asymmetry as a training bias, and Gamma4 warm-starts from an
+# already-competent policy rather than cold-starting, so it still gets
+# plenty of low/moderate-impulse exposure near each axis's real boundary
+# without a curriculum -- unlike a from-scratch run hitting max difficulty
+# immediately.
+external_force_max = [500.0, 500.0, 500.0]
+
+# Curriculum OFF, same reasoning as Gamma1/Gamma3: a single scalar scale
+# across all three axes makes axis gains zero-sum.
+external_force_curriculum_enable = false
+
+# Randomised spawn height, unchanged from Gamma1/Gamma3.
+initial_height_noise = 0.03
+
+[rl_command_source]
+# Command distribution, unchanged from Gamma1/Gamma3/Beta line.
+desired_velocity = [0.8, 0.0, 0.0]
+policy_base_velocity = [0.8, 0.0, 0.0]
+policy_random_vx_min = 0.0
+policy_random_vx_max = 1.0
+policy_random_vy_min = -0.2
+policy_random_vy_max = 0.2
+policy_random_yaw_min = -0.2
+policy_random_yaw_max = 0.2
+
+# floating_base_weight NOT set here, same as Gamma1/Gamma3: resolves to
+# control_params.toml's 50.0.
+
+[logserver]
+enabled = false

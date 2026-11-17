@@ -1,0 +1,5 @@
+# Delta changes only the learning interface: the critic receives simulator
+# force and physical contact observations that are hidden from the actor.
+# Dynamics, commands, disturbances, and rewards intentionally match Gamma5 so
+# the completed Gamma5_stage2 evaluation remains the direct comparison.
+%include envpool_train_Gamma5.toml

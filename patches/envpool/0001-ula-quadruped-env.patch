@@ -1,0 +1,1279 @@
+diff --git a/.bazelrc b/.bazelrc
+index 2584bd4..801946e 100644
+--- a/.bazelrc
++++ b/.bazelrc
+@@ -4,9 +4,23 @@ build --action_env=CUDA_DIR=/usr/local/cuda
+ build --action_env=LD_LIBRARY_PATH=/usr/local/lib:/usr/lib/nvidia
+ build --incompatible_strict_action_env --cxxopt=-std=c++17 --host_cxxopt=-std=c++17 --client_env=BAZEL_CXXOPTS=-std=c++17
+ build:debug --cxxopt=-DENVPOOL_TEST --compilation_mode=dbg -s
+-build:test --cxxopt=-DENVPOOL_TEST --copt=-g0 --copt=-O3 --copt=-DNDEBUG --copt=-msse --copt=-msse2 --copt=-mmmx
+-build:release --copt=-g0 --copt=-O3 --copt=-DNDEBUG --copt=-msse --copt=-msse2 --copt=-mmmx
+ 
++# # x86 specific configurations
++# build:x86 --copt=-g0 --copt=-O3 --copt=-DNDEBUG --copt=-msse --copt=-msse2 --copt=-mmmx
++# build:test-x86 --config=x86 --cxxopt=-DENVPOOL_TEST
++# build:release-x86 --config=x86
++
++# # ARM specific configurations
++# build:arm --copt=-g0 --copt=-O3 --copt=-DNDEBUG --copt=-DEIGEN_DONT_VECTORIZE --copt=-DEIGEN_DONT_ALIGN
++# build:arm --linkopt=-lc  # Add this line to explicitly link with libc
++# build:test-arm --config=arm --cxxopt=-DENVPOOL_TEST
++# build:release-arm --config=arm
++
++# Legacy configs that auto-detect architecture
++build:test --cxxopt=-DENVPOOL_TEST --copt=-g0 --copt=-O3 --copt=-DNDEBUG
++build:release --copt=-g0 --copt=-O3 --copt=-DNDEBUG
++
++# Clang tidy configuration
+ build:clang-tidy --aspects @bazel_clang_tidy//clang_tidy:clang_tidy.bzl%clang_tidy_aspect
+ build:clang-tidy --@bazel_clang_tidy//:clang_tidy_config=//:clang_tidy_config
+-build:clang-tidy --output_groups=report
++build:clang-tidy --output_groups=report
+\ No newline at end of file
+diff --git a/BUILD b/BUILD
+index 8050ac2..7252730 100644
+--- a/BUILD
++++ b/BUILD
+@@ -18,7 +18,6 @@ py_binary(
+     main = "setup.py",
+     python_version = "PY3",
+     deps = [
+-        requirement("setuptools"),
+         requirement("wheel"),
+     ],
+ )
+diff --git a/WORKSPACE b/WORKSPACE
+index bb0ab8e..e6fa55b 100644
+--- a/WORKSPACE
++++ b/WORKSPACE
+@@ -1,5 +1,173 @@
+ workspace(name = "envpool")
+ 
++# ULA: MuJoCo 2.3.7 built from source inside the dev image.
++new_local_repository(
++    name = "mujoco",
++    path = "/root/mujoco",
++    build_file = "//third_party/mujoco:mujoco.BUILD",
++)
++
++# ULA: quadcontrol's vendored QP solvers now live in <ula>/third-party
++# (paths are relative to this workspace root, <ula>/third-party/envpool).
++new_local_repository(
++    name = "quadcontrol_vendor",
++    path = "..",
++    build_file_content = """
++package(default_visibility = ["//visibility:public"])
++
++# The Goldfarb sources are compiled inside @quadcontrol//:quadcontrol_rl, as in
++# the original build: compiling them in this separate library changed the
++# QuadrupedWBC rollouts numerically (not bitwise identical to the old wheel).
++exports_files([
++    "Goldfarb_Optimizer/Array.cc",
++    "Goldfarb_Optimizer/QuadProg++.cc",
++])
++
++cc_library(
++    name = "qp_solvers",
++    hdrs = glob([
++        "Goldfarb_Optimizer/*.h",
++        "Goldfarb_Optimizer/*.hh",
++        "JCQP/*.h",
++        "JCQP/*.hh",
++        "JCQP/amd/include/*.h",
++    ]),
++    includes = ["."],
++)
++""",
++)
++
++# ULA: controller sources live in <ula>/src/controller.
++new_local_repository(
++    name = "quadcontrol",
++    path = "../../src/controller",
++    build_file_content = """
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "quadcontrol_rl",
++    srcs = [
++        "src/controllers/LegController.cpp",
++        "src/controllers/FootSwingTrajectory.cpp",
++        "src/controllers/wbc/ContactSet/SingleContact.cpp",
++        "src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp",
++        "src/controllers/wbc/TaskSet/BodyPosTask.cpp",
++        "src/controllers/wbc/TaskSet/BodyOriTask.cpp",
++        "src/controllers/wbc/TaskSet/LinkPosTask.cpp",
++        "src/controllers/wbc/WBIC/KinWBC.cpp",
++        "src/controllers/wbc/WBIC/WBIC.cpp",
++        "src/controllers/wbc/WBC_Ctrl.cpp",
++        "src/dynamics/QuadrupedSingleton.cc",
++        "src/dynamics/Quadruped.cpp",
++        "src/dynamics/FloatingBaseModel.cpp",
++        "src/dynamics/QuadrupedKinematics.cc",
++        "src/estimators/StateEstimators.cc",
++        "src/core/RLPipelineRuntime.cc",
++        "src/hardware/mujocohw/MdlSimDriver.cc",
++        "src/hardware/mujocohw/SimClockHW.cc",
++        "src/hardware/mujocohw/SimHW.cc",
++        "src/hardware/mujocohw/SimIMUHW.cc",
++        "src/hardware/mujocohw/SimMotorHW.cc",
++        "src/modules/MdlControlParams.cc",
++        "src/modules/MdlCtGaitScheduler.cc",
++        "src/modules/MdlFootstepPlanner.cc",
++        "src/modules/MdlLegController.cc",
++        "src/modules/MdlRLCommandSource.cc",
++        "src/modules/MdlRLLocomotionState.cc",
++        "src/modules/MdlRLJointPD.cc",
++        "src/modules/MdlStateEstimator.cc",
++        "src/modules/MdlWBIC.cc",
++        "src/supervisor/SupervisorStates.cc",
++        "src/utilities/Utilities_print.cpp",
++        "src/utilities/utilities.cpp",
++        "@quadcontrol_vendor//:Goldfarb_Optimizer/Array.cc",
++        "@quadcontrol_vendor//:Goldfarb_Optimizer/QuadProg++.cc",
++    ],
++    hdrs = glob([
++        "include/**/*.h",
++        "include/**/*.hh",
++        "include/**/*.hpp",
++        "src/hardware/mujocohw/*.hh",
++    ]),
++    includes = [
++        "include",
++        "src/hardware/mujocohw",
++    ],
++    copts = [
++        "-DMDL_SIM_OSMESA=1",
++    ],
++    linkopts = [
++        "-lOSMesa",
++        "-lGL",
++        "-ldl",
++        "-lm",
++    ],
++    deps = [
++        "@eigen//:eigen",
++        "@quadcontrol_vendor//:qp_solvers",
++        "@mujoco//:mujoco_lib",
++        "@rtrobot//:rtcore",
++        "@rtrobot//:rtclient",
++    ],
++)
++""",
++)
++
++new_local_repository(
++    name = "rtrobot",
++    path = "../rtrobot",
++    build_file_content = """
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "rtcore",
++    srcs = [
++        "src/rtcore/ModuleManager.cc",
++        "src/rtcore/Module.cc",
++        "src/rtcore/ThreadUtil.cc",
++        "src/rtcore/ThreadedLoop.cc",
++        "src/rtcore/toml.c",
++        "src/rtcore/ConfigTable.cc",
++        "src/rtcore/ConfigInput.cc",
++        "src/rtcore/LogJob.cc",
++        "src/rtcore/LogServer.cc",
++        "src/rtcore/Profiler.cc",
++    ],
++    hdrs = glob([
++        "include/**/*.h",
++        "include/**/*.hh",
++    ]),
++    includes = [
++        "include",
++    ],
++)
++
++cc_library(
++    name = "rtclient",
++    srcs = [
++        "src/rtclient/LogClient.cc",
++        "src/rtclient/WriteASCII.cc",
++        "src/rtclient/WriteRaw.cc",
++        "src/rtclient/WriteML.cc",
++        "src/rtclient/WriteCSV.cc",
++    ],
++    hdrs = glob([
++        "include/**/*.h",
++        "include/**/*.hh",
++    ]),
++    includes = [
++        "include",
++    ],
++    deps = [
++        ":rtcore",
++    ],
++    linkopts = [
++        "-lpthread",
++    ],
++)
++""",
++)
++
+ load("//envpool:workspace0.bzl", workspace0 = "workspace")
+ 
+ workspace0()
+@@ -18,6 +186,26 @@ new_local_repository(
+     path = local_qt_path(),
+ )
+ 
++new_local_repository(
++    name = "eigen",
++    path = "/usr/include/eigen3",
++    build_file_content = """
++package(default_visibility = ["//visibility:public"])
++
++cc_library(
++    name = "eigen",
++    hdrs = glob([
++        "Eigen/**",
++        "unsupported/**",
++    ]),
++    includes = [
++        ".",
++    ],
++)
++""",
++)
++
++
+ load("@com_justbuchanan_rules_qt//tools:qt_toolchain.bzl", "register_qt_toolchains")
+ 
+ register_qt_toolchains()
+diff --git a/envpool/BUILD b/envpool/BUILD
+index 93a7fc6..39d62e9 100644
+--- a/envpool/BUILD
++++ b/envpool/BUILD
+@@ -37,7 +37,7 @@ py_library(
+         "//envpool/mujoco:mujoco_gym_registration",
+         "//envpool/procgen:procgen_registration",
+         "//envpool/toy_text:toy_text_registration",
+-        "//envpool/vizdoom:vizdoom_registration",
++        # "//envpool/vizdoom:vizdoom_registration",
+     ],
+ )
+ 
+@@ -55,7 +55,7 @@ py_library(
+         "//envpool/procgen",
+         "//envpool/python",
+         "//envpool/toy_text",
+-        "//envpool/vizdoom",
++        # "//envpool/vizdoom",
+     ],
+ )
+ 
+diff --git a/envpool/core/py_envpool.h b/envpool/core/py_envpool.h
+index 35a33e4..aba7b53 100644
+--- a/envpool/core/py_envpool.h
++++ b/envpool/core/py_envpool.h
+@@ -44,7 +44,18 @@ struct ArrayToNumpyHelper {
+     auto capsule = py::capsule(ptr, [](void* ptr) {
+       delete reinterpret_cast<std::shared_ptr<char>*>(ptr);
+     });
+-    return py::array(a.Shape(), reinterpret_cast<dtype*>(a.Data()), capsule);
++    
++    // Calculate strides explicitly to ensure correct memory layout
++    std::vector<py::ssize_t> strides(a.Shape().size());
++    if (!strides.empty()) {
++      strides[strides.size() - 1] = sizeof(dtype);
++      for (int i = strides.size() - 2; i >= 0; --i) {
++        strides[i] = strides[i + 1] * a.Shape()[i + 1];
++      }
++    }
++    
++    return py::array(py::dtype::of<dtype>(), a.Shape(), strides, 
++                     reinterpret_cast<dtype*>(a.Data()), capsule);
+   }
+ };
+ 
+diff --git a/envpool/entry.py b/envpool/entry.py
+index eed70a2..25d2fb6 100644
+--- a/envpool/entry.py
++++ b/envpool/entry.py
+@@ -33,10 +33,8 @@ try:
+ except ImportError:
+   pass
+ 
+-try:
+-  import envpool.mujoco.gym.registration  # noqa: F401
+-except ImportError:
+-  pass
++import envpool.mujoco.gym.registration  # noqa: F401
++
+ 
+ try:
+   import envpool.procgen.registration  # noqa: F401
+diff --git a/envpool/mujoco/BUILD b/envpool/mujoco/BUILD
+index fe92bd6..80a16d0 100644
+--- a/envpool/mujoco/BUILD
++++ b/envpool/mujoco/BUILD
+@@ -14,6 +14,7 @@
+ 
+ load("@pip_requirements//:requirements.bzl", "requirement")
+ load("@pybind11_bazel//:build_defs.bzl", "pybind_extension")
++load("@rules_python//python:defs.bzl", "py_library", "py_test")
+ 
+ package(default_visibility = ["//visibility:public"])
+ 
+@@ -34,17 +35,93 @@ genrule(
+ genrule(
+     name = "gen_mujoco_so",
+     srcs = ["@mujoco//:mujoco_so"],
+-    outs = ["libmujoco.so.2.2.1"],
++    outs = ["libmujoco.so"],
+     cmd = "cp $< $@",
+ )
++# cc_import(
++#   name = "qpOASES",
++#   hdrs = glob(["legged-sim/third-party/qpOASES/include/qpOASES.hpp"]),
++#   shared_library = "legged-sim/build/third-party/qpOASES/libs/libqpOASES.so",
++# )
++# cc_import(
++#   name = "ParamHandler",
++#   hdrs = glob([
++#     "envpool/mujoco/legged-sim/third-party/ParamHandler/**/*.hpp",
++#     "envpool/mujoco/legged-sim/third-party/ParamHandler/**/*.h",
++#   ]),
++#   shared_library = "legged-sim/build/third-party/ParamHandler/libdynacore_param_handler.so",
++# )
+ 
++# cc_import(
++#   name = "JCQP",
++#   hdrs = glob([
++#     "envpool/mujoco/legged-sim/third-party/JCQP/**/*.hpp",
++#     "envpool/mujoco/legged-sim/third-party/JCQP/**/*.h",
++#   ]),
++#   shared_library = "legged-sim/build/third-party/JCQP/libJCQP.so",
++# )
++
++# # cc_import(
++# #   name = "osqp",
++# #   hdrs = glob([
++# #     "legged-sim/third-party/osqp/**/*.hpp",
++# #     "legged-sim/third-party/osqp/include/osqp.h",
++# #   ]),
++# #   includes = [
++# #         "legged-sim/third-party/osqp/include",
++# #         "legged-sim/third-party/osqp/tests",
++# #         "legged-sim/third-party/osqp/lin_sys",
++# #         "legged-sim/third-party/osqp/lin_sys/direct/qdldl/qdldl_sources/include",
++# #         ],
++# #   shared_library = "legged-sim/build/third-party/osqp/out/libosqp.so",
++# # )
++# cc_import(
++#   name = "osqp",
++#   hdrs = glob([
++#     "legged-sim/third-party/osqp/include/osqp.h",  # Specific header file
++#     "legged-sim/third-party/osqp/**/*.h",
++#   ]),
++#   includes = [
++#     "legged-sim/third-party/osqp/tests",
++#     "legged-sim/third-party/osqp/lin_sys",
++#     "legged-sim/third-party/osqp/lin_sys/direct/qdldl",
++#     "legged-sim/third-party/osqp/lin_sys/direct/pardiso",
++#     "legged-sim/third-party/osqp/lin_sys/direct/qdldl/qdldl_sources/include",
++#     "legged-sim/third-party/osqp/include",
++#   ],
++#   shared_library = "legged-sim/build/third-party/osqp/out/libosqp.so",
++# )
++# cc_import(
++#   name = "JCQP",
++#   hdrs = glob([
++#         "legged-sim/third-party/JCQP",
++#         "legged-sim/third-party/JCQP/amd/include",
++#   ]),
++#   includes = [
++#         "legged-sim/third-party/JCQP",
++#         "legged-sim/third-party/JCQP/amd/include",
++#   ],
++#   shared_library = "legged-sim/build/third-party/JCQP/libJCQP.so",
++# )
++# cc_import(
++#   name = "qpOASES",
++#   hdrs = glob([
++#         "legged-sim/third-party/qpOASES/include",
++#   ]),
++#   includes = [
++#         "legged-sim/third-party/qpOASES/include",
++#   ],
++#   shared_library = "envpool/mujoco/legged-sim/build/third-party/qpOASES/libs/libqpOASES.so",
++# )
+ cc_library(
+     name = "mujoco_gym_env",
+     hdrs = [
+         "gym/ant.h",
+         "gym/half_cheetah.h",
+         "gym/hopper.h",
+-        "gym/humanoid.h",
++        "gym/quadruped_domain_rand.h",
++        "gym/quadruped_pd.h",
++        "gym/quadruped_wbc.h",
+         "gym/humanoid_standup.h",
+         "gym/inverted_double_pendulum.h",
+         "gym/inverted_pendulum.h",
+@@ -54,15 +131,25 @@ cc_library(
+         "gym/swimmer.h",
+         "gym/walker2d.h",
+     ],
++    srcs = [],
++    includes = [
++        ".",
++    ],
+     data = [
+         ":gen_mujoco_gym_xml",
+     ],
+     deps = [
+         "//envpool/core:async_envpool",
+         "@mujoco//:mujoco_lib",
++        "@quadcontrol//:quadcontrol_rl",
++        "@rtrobot//:rtcore",
++        "@rtrobot//:rtclient",
++
+     ],
++    linkopts = ["-ltinyxml2 -lpthread -lOSMesa -lGL -ldl -lm -lEGL -lglfw "],
++    copts = [" --debug -g -O3 -ggdb -w  -D__NO_COPYRIGHT__ -Wno-error  -Wall -pedantic -Wfloat-equal -Wshadow -DLINUX -finline-functions"],
+ )
+-
++# -no-pie 
+ pybind_extension(
+     name = "mujoco_gym_envpool",
+     srcs = [
+diff --git a/envpool/mujoco/gym/__init__.py b/envpool/mujoco/gym/__init__.py
+index a60cd2e..bbcc800 100644
+--- a/envpool/mujoco/gym/__init__.py
++++ b/envpool/mujoco/gym/__init__.py
+@@ -20,8 +20,6 @@ from envpool.mujoco.mujoco_gym_envpool import (
+   _GymHalfCheetahEnvSpec,
+   _GymHopperEnvPool,
+   _GymHopperEnvSpec,
+-  _GymHumanoidEnvPool,
+-  _GymHumanoidEnvSpec,
+   _GymHumanoidStandupEnvPool,
+   _GymHumanoidStandupEnvSpec,
+   _GymInvertedDoublePendulumEnvPool,
+@@ -30,6 +28,10 @@ from envpool.mujoco.mujoco_gym_envpool import (
+   _GymInvertedPendulumEnvSpec,
+   _GymPusherEnvPool,
+   _GymPusherEnvSpec,
++  _GymQuadrupedPDEnvPool,
++  _GymQuadrupedPDEnvSpec,
++  _GymQuadrupedWBCEnvPool,
++  _GymQuadrupedWBCEnvSpec,
+   _GymReacherEnvPool,
+   _GymReacherEnvSpec,
+   _GymSwimmerEnvPool,
+@@ -51,10 +53,6 @@ from envpool.python.api import py_env
+   GymHopperEnvSpec, GymHopperDMEnvPool, GymHopperGymEnvPool,
+   GymHopperGymnasiumEnvPool
+ ) = py_env(_GymHopperEnvSpec, _GymHopperEnvPool)
+-(
+-  GymHumanoidEnvSpec, GymHumanoidDMEnvPool, GymHumanoidGymEnvPool,
+-  GymHumanoidGymnasiumEnvPool
+-) = py_env(_GymHumanoidEnvSpec, _GymHumanoidEnvPool)
+ (
+   GymHumanoidStandupEnvSpec,
+   GymHumanoidStandupDMEnvPool,
+@@ -79,6 +77,19 @@ from envpool.python.api import py_env
+   GymPusherEnvSpec, GymPusherDMEnvPool, GymPusherGymEnvPool,
+   GymPusherGymnasiumEnvPool
+ ) = py_env(_GymPusherEnvSpec, _GymPusherEnvPool)
++(
++  GymQuadrupedWBCEnvSpec,
++  GymQuadrupedWBCDMEnvPool,
++  GymQuadrupedWBCGymEnvPool,
++  GymQuadrupedWBCGymnasiumEnvPool,
++) = py_env(_GymQuadrupedWBCEnvSpec, _GymQuadrupedWBCEnvPool)
++
++(
++  GymQuadrupedPDEnvSpec,
++  GymQuadrupedPDDMEnvPool,
++  GymQuadrupedPDGymEnvPool,
++  GymQuadrupedPDGymnasiumEnvPool,
++) = py_env(_GymQuadrupedPDEnvSpec, _GymQuadrupedPDEnvPool)
+ (
+   GymReacherEnvSpec, GymReacherDMEnvPool, GymReacherGymEnvPool,
+   GymReacherGymnasiumEnvPool
+@@ -105,14 +116,18 @@ __all__ = [
+   "GymHopperDMEnvPool",
+   "GymHopperGymEnvPool",
+   "GymHopperGymnasiumEnvPool",
+-  "GymHumanoidEnvSpec",
+-  "GymHumanoidDMEnvPool",
+-  "GymHumanoidGymEnvPool",
+-  "GymHumanoidGymnasiumEnvPool",
+   "GymHumanoidStandupEnvSpec",
+   "GymHumanoidStandupDMEnvPool",
+   "GymHumanoidStandupGymEnvPool",
+   "GymHumanoidStandupGymnasiumEnvPool",
++  "GymQuadrupedWBCEnvSpec",
++  "GymQuadrupedWBCDMEnvPool",
++  "GymQuadrupedWBCGymEnvPool",
++  "GymQuadrupedWBCGymnasiumEnvPool",
++  "GymQuadrupedPDEnvSpec",
++  "GymQuadrupedPDDMEnvPool",
++  "GymQuadrupedPDGymEnvPool",
++  "GymQuadrupedPDGymnasiumEnvPool",
+   "GymInvertedDoublePendulumEnvSpec",
+   "GymInvertedDoublePendulumDMEnvPool",
+   "GymInvertedDoublePendulumGymEnvPool",
+diff --git a/envpool/mujoco/gym/mujoco_env.h b/envpool/mujoco/gym/mujoco_env.h
+index 03db2b6..31d0ad9 100644
+--- a/envpool/mujoco/gym/mujoco_env.h
++++ b/envpool/mujoco/gym/mujoco_env.h
+@@ -16,82 +16,445 @@
+ 
+ #ifndef ENVPOOL_MUJOCO_GYM_MUJOCO_ENV_H_
+ #define ENVPOOL_MUJOCO_GYM_MUJOCO_ENV_H_
+-
++#include <GL/osmesa.h>
+ #include <mjxmacro.h>
+ #include <mujoco.h>
+ 
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstdio>   // FILE*
++#include <cstring>  // std::memcpy
++#include <iostream>
++#include <limits>
++#include <random>
++#include <stdexcept>
+ #include <string>
++#include <vector>
++
++static OSMesaContext ctx;
++static unsigned char fb[1920 * 1080 * 4];  // off‑screen framebuffer
+ 
+ namespace mujoco_gym {
+ 
++static void write_all(FILE* pipe, const unsigned char* buf, size_t nbytes) {
++  while (nbytes) {
++    size_t n = fwrite(buf, 1, nbytes, pipe);
++    if (n != 1920)  // pipe closed or broken
++      std::cerr << "fwrite to ffmpeg pipe failed" << std::endl;
++    buf += n;
++    nbytes -= n;
++  }
++}
+ class MujocoEnv {
+  private:
+-  std::array<char, 1000> error_;
++  std::array<char, 1000> error_{};
+ 
+  protected:
+   mjModel* model_;
+   mjData* data_;
++  mjModel* model_backup_;
++  mjData* data_backup_;
+   mjtNum *init_qpos_, *init_qvel_;
+ #ifdef ENVPOOL_TEST
+-  mjtNum *qpos0_, *qvel0_;  // for align check
++  mjtNum *qpos0_{}, *qvel0_{};  // for align check
+ #endif
+-  int frame_skip_;
+-  bool post_constraint_;
+-  int max_episode_steps_, elapsed_step_;
++  int frame_skip_{};
++  bool post_constraint_{};
++  int max_episode_steps_{};
++  int elapsed_step_ = 0;
++
+   bool done_{true};
+ 
++  // -------- headless rendering (zero cost until enabled) --------
++  bool render_enabled_ = false;
++  int render_w_ = 640, render_h_ = 360, fps_ = 24;
++  mjvScene scn_;
++  mjvCamera cam_;
++  mjrContext con_;
++  std::vector<unsigned char> rgb_;
++  mjvOption opt_;
++  mjvPerturb pert_;
++  FILE* ffmpeg_pipe_ = nullptr;
++  struct PendingSphere {
++    std::array<mjtNum, 3> pos;
++    mjtNum radius;
++    std::array<float, 4> rgba;
++  };
++  struct PendingArrow {
++    std::array<mjtNum, 3> pos;
++    std::array<mjtNum, 3> dir;
++    mjtNum length;
++    mjtNum radius;
++    mjtNum head_radius;
++    std::array<float, 4> rgba;
++  };
++  std::vector<PendingSphere> pending_spheres_;
++  std::vector<PendingArrow> pending_arrows_;
++
++  void AppendPendingSpheres();
++  void QueueSphere(const std::array<mjtNum, 3>& pos, mjtNum radius,
++                   const std::array<float, 4>& rgba);
++  void QueueArrow(const std::array<mjtNum, 3>& pos,
++                  const std::array<mjtNum, 3>& dir, mjtNum length,
++                  mjtNum radius, mjtNum head_radius,
++                  const std::array<float, 4>& rgba);
++
++  void RenderInit();
++  void RenderFrame();
++  void RenderClose();
++
+  public:
+   MujocoEnv(const std::string& xml, int frame_skip, bool post_constraint,
+-            int max_episode_steps)
+-      : model_(mj_loadXML(xml.c_str(), nullptr, error_.begin(), 1000)),
+-        data_(mj_makeData(model_)),
+-        init_qpos_(new mjtNum[model_->nq]),
+-        init_qvel_(new mjtNum[model_->nv]),
++            int max_episode_steps);
++  ~MujocoEnv();
++  void setIC();
++
++  // -------- core --------
++  void MujocoReset();
++  virtual void MujocoResetModel();
++  void MujocoStep(const mjtNum* action);
++
++  // enable/disable rendering after construction
++  void EnableRender(bool on = true);
++
++  void addSpheres(
++      const std::array<mjtNum, 3>& body_pos,
++      const std::vector<std::array<mjtNum, 3>>& joint_positions,
++      const std::vector<std::array<mjtNum, 3>>& foot_positions,
++      mjtNum body_radius = 0.04, mjtNum joint_radius = 0.025,
++      mjtNum foot_radius = 0.02);
++  void addArrow(const std::array<mjtNum, 3>& pos,
++                const std::array<mjtNum, 3>& dir, mjtNum length,
++                mjtNum radius = 0.01,
++                const std::array<float, 4>& rgba = {0.1f, 0.6f, 1.0f, 0.9f});
++};
++
++// ========================================================================
++//                            IMPLEMENTATION
++// ========================================================================
++inline MujocoEnv::MujocoEnv(const std::string& xml, int frame_skip,
++                            bool post_constraint, int max_episode_steps)
++    : model_(mj_loadXML(xml.c_str(), nullptr, error_.data(), error_.size())),
++      data_(mj_makeData(model_)),
++      init_qpos_(new mjtNum[model_->nq]),
++      init_qvel_(new mjtNum[model_->nv]),
+ #ifdef ENVPOOL_TEST
+-        qpos0_(new mjtNum[model_->nq]),
+-        qvel0_(new mjtNum[model_->nv]),
++      qpos0_(new mjtNum[model_->nq]),
++      qvel0_(new mjtNum[model_->nv]),
+ #endif
+-        frame_skip_(frame_skip),
+-        post_constraint_(post_constraint),
+-        max_episode_steps_(max_episode_steps),
+-        elapsed_step_(max_episode_steps + 1) {
+-    std::memcpy(init_qpos_, data_->qpos, sizeof(mjtNum) * model_->nq);
+-    std::memcpy(init_qvel_, data_->qvel, sizeof(mjtNum) * model_->nv);
+-  }
++      frame_skip_(frame_skip),
++      post_constraint_(post_constraint),
++      max_episode_steps_(max_episode_steps),
++      elapsed_step_(max_episode_steps + 1) {
++  if (!model_)
++    throw std::runtime_error("MuJoCo loadXML failed: " +
++                             std::string(error_.data()));
++
++  std::memcpy(init_qpos_, data_->qpos, sizeof(mjtNum) * model_->nq);
++  std::memcpy(init_qvel_, data_->qvel, sizeof(mjtNum) * model_->nv);
++  if (render_enabled_) RenderInit();
++}
+ 
+-  ~MujocoEnv() {
+-    mj_deleteData(data_);
+-    mj_deleteModel(model_);
+-    delete[] init_qpos_;
+-    delete[] init_qvel_;
++inline MujocoEnv::~MujocoEnv() {
++  if (render_enabled_) RenderClose();
++  mj_deleteData(data_);
++  mj_deleteModel(model_);
++  delete[] init_qpos_;
++  delete[] init_qvel_;
+ #ifdef ENVPOOL_TEST
+-    delete[] qpos0_;
+-    delete[] qvel0_;
++  delete[] qpos0_;
++  delete[] qvel0_;
+ #endif
++}
++void MujocoEnv::setIC() {
++    int kSideSign_[4] = {-1, 1, -1, 1};
++
++    model_->opt.timestep = 0.002;
++    const double minHeight = 0.24;  // minimum height
++    const double maxHeight = 0.25;  // maximum height
++    static std::random_device rd;
++    static std::mt19937 gen(rd());
++    std::uniform_real_distribution<double> distribution(minHeight, maxHeight);
++    data_->qpos[2] = distribution(gen);  // Set height to a value sampled uniformly between minHeight and maxHeight
++
++    for (int leg = 0; leg < 4; leg++) {
++      data_->qpos[(leg) * 3 + 0 + 7] =
++          10 * (M_PI / 180) *
++          kSideSign_[leg];  // Add 7 to skip the first 7 dofs from body.
++                            // (Position + Quaternion)
++      data_->qpos[(leg) * 3 + 1 + 7] = -80 * (M_PI / 180);  //*kDirSign_[leg];
++      data_->qpos[(leg) * 3 + 2 + 7] = 130 * (M_PI / 180);  
++    }
++    }
++inline void MujocoEnv::MujocoReset() {
++  elapsed_step_ = 0;
++  done_ = false;
++  mj_resetData(model_, data_);
++  MujocoResetModel();
++  // mj_forward(model_, data_);
++}
++
++inline void MujocoEnv::MujocoResetModel() {
++  throw std::runtime_error("reset_model not implemented");
++}
++
++inline void MujocoEnv::MujocoStep(const mjtNum* action) {
++  for (int i = 0; i < model_->nu; ++i) {
++    data_->ctrl[i] = action[i];
+   }
++  mj_step(model_, data_);
+ 
+-  void MujocoReset() {
+-    mj_resetData(model_, data_);
+-    MujocoResetModel();
+-    mj_forward(model_, data_);
++  if (post_constraint_) mj_rnePostConstraint(model_, data_);
++
++  if (render_enabled_) {
++    // Render every N simulation steps to achieve target fps
++    int render_every =
++        std::max(1, static_cast<int>(1.0 / (fps_ * model_->opt.timestep)));
++    if (elapsed_step_ % render_every == 0) {
++      RenderFrame();
++    }
+   }
++  ++elapsed_step_;
++}
++
++inline void MujocoEnv::QueueSphere(const std::array<mjtNum, 3>& pos,
++                                   mjtNum radius,
++                                   const std::array<float, 4>& rgba) {
++  PendingSphere sphere;
++  sphere.pos = pos;
++  sphere.radius = std::max<mjtNum>(1e-4, radius);
++  sphere.rgba = rgba;
++  pending_spheres_.push_back(sphere);
++}
++
++inline void MujocoEnv::QueueArrow(const std::array<mjtNum, 3>& pos,
++                                  const std::array<mjtNum, 3>& dir,
++                                  mjtNum length, mjtNum radius,
++                                  mjtNum head_radius,
++                                  const std::array<float, 4>& rgba) {
++  PendingArrow arrow;
++  arrow.pos = pos;
++  arrow.dir = dir;
++  arrow.length = std::max<mjtNum>(1e-6, length);
++  arrow.radius = std::max<mjtNum>(1e-4, radius);
++  arrow.head_radius = std::max<mjtNum>(arrow.radius * 1.2, head_radius);
++  arrow.rgba = rgba;
++  pending_arrows_.push_back(arrow);
++}
+ 
+-  virtual void MujocoResetModel() {
+-    throw std::runtime_error("reset_model not implemented");
++inline void MujocoEnv::addSpheres(
++    const std::array<mjtNum, 3>& body_pos,
++    const std::vector<std::array<mjtNum, 3>>& joint_positions,
++    const std::vector<std::array<mjtNum, 3>>& foot_positions,
++    mjtNum body_radius, mjtNum joint_radius, mjtNum foot_radius) {
++  pending_spheres_.clear();
++  auto is_valid = [](const std::array<mjtNum, 3>& p) {
++    return std::isfinite(p[0]) && std::isfinite(p[1]) &&
++           std::isfinite(p[2]);
++  };
++
++  const std::array<float, 4> body_color{1.f, 0.2f, 0.2f, 0.85f};
++  const std::array<float, 4> joint_color{1.f, 0.8f, 0.2f, 0.75f};
++  const std::array<float, 4> foot_color{0.1f, 0.6f, .2f, 0.85f};
++
++  if (is_valid(body_pos)) {
++    QueueSphere(body_pos, body_radius, body_color);
+   }
+ 
+-  void MujocoStep(const mjtNum* action) {
+-    for (int i = 0; i < model_->nu; ++i) {
+-      data_->ctrl[i] = action[i];
++  for (const auto& joint : joint_positions) {
++    if (is_valid(joint)) {
++      QueueSphere(joint, joint_radius, joint_color);
+     }
+-    for (int i = 0; i < frame_skip_; ++i) {
+-      mj_step(model_, data_);
++  }
++
++  for (const auto& foot : foot_positions) {
++    if (is_valid(foot)) {
++      QueueSphere(foot, foot_radius, foot_color);
+     }
+-    if (post_constraint_) {
+-      mj_rnePostConstraint(model_, data_);
++  }
++
++}
++
++inline void MujocoEnv::addArrow(const std::array<mjtNum, 3>& pos,
++                                const std::array<mjtNum, 3>& dir,
++                                mjtNum length, mjtNum radius,
++                                const std::array<float, 4>& rgba) {
++  // Robust handling: treat `dir` as a force-like vector (can include magnitude).
++  // If `length` <= 0, derive arrow length from |dir| using a visual scale.
++  // If `radius` <= 0, derive thickness from the final length.
++  if (!std::isfinite(dir[0]) || !std::isfinite(dir[1]) || !std::isfinite(dir[2])) {
++    return;
++  }
++
++  const mjtNum n = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
++  if (n < std::numeric_limits<mjtNum>::epsilon()) {
++    return;  // no direction
++  }
++
++  // Default visual scales (tuned for typical MuJoCo units / forces)
++  // Feel free to tweak if arrows look too small/large in practice.
++  const mjtNum kLenScale = static_cast<mjtNum>(0.02);   // meters per Newton
++  const mjtNum kMinLen   = static_cast<mjtNum>(1e-4);
++  const mjtNum kMinRad   = static_cast<mjtNum>(1e-4);
++
++  // If caller didn't provide a positive length, compute one from |dir|.
++  mjtNum final_len = length;
++  if (!(final_len > std::numeric_limits<mjtNum>::epsilon())) {
++    final_len = std::max(kMinLen, n * kLenScale);
++  }
++
++  // If caller provides non-positive radius, derive from final length.
++  mjtNum final_rad = radius;
++  if (!(final_rad > kMinRad)) {
++    // Make radius scale gently with length for visibility.
++    final_rad = std::max(kMinRad, final_len * static_cast<mjtNum>(0.06));
++  }
++
++  // Slightly larger head radius for readability.
++  const mjtNum head_radius = std::max(final_rad * static_cast<mjtNum>(1.6), final_len * static_cast<mjtNum>(0.04));
++
++  // Pass through; orientation is computed in AppendPendingSpheres().
++  QueueArrow(pos, dir, final_len, final_rad, head_radius, rgba);
++}
++
++inline void MujocoEnv::AppendPendingSpheres() {
++  if (pending_spheres_.empty() && pending_arrows_.empty()) return;
++
++  for (const auto& sphere : pending_spheres_) {
++    if (scn_.ngeom >= scn_.maxgeom) {
++      break;
+     }
++    mjvGeom* geom = scn_.geoms + scn_.ngeom++;
++    mjtNum size[3] = {sphere.radius, sphere.radius, sphere.radius};
++    mjv_initGeom(geom, mjGEOM_SPHERE, size, sphere.pos.data(), nullptr,
++                 sphere.rgba.data());
++    geom->emission = 0.8f;
+   }
+-};
++  auto normalize_dir = [](const std::array<mjtNum, 3>& d,
++                          std::array<mjtNum, 3>& e1_out) {
++    const mjtNum n =
++        std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
++    if (n < std::numeric_limits<mjtNum>::epsilon()) {
++      e1_out = {1, 0, 0};
++      return static_cast<mjtNum>(1.0);
++    }
++    e1_out = {d[0] / n, d[1] / n, d[2] / n};
++    return n;
++  };
++
++  for (const auto& arrow : pending_arrows_) {
++    if (scn_.ngeom >= scn_.maxgeom) {
++      break;
++    }
++    std::array<mjtNum, 3> e1{};
++    normalize_dir(arrow.dir, e1);
++
++    mjvGeom* geom = scn_.geoms + scn_.ngeom++;
++    mjtNum size[3] = {arrow.radius, arrow.head_radius, arrow.length};
++    std::array<mjtNum, 3> tail = arrow.pos;
++    std::array<mjtNum, 3> tip{
++        tail[0] + arrow.length * e1[0],
++        tail[1] + arrow.length * e1[1],
++        tail[2] + arrow.length * e1[2]};
++    mjv_initGeom(geom, mjGEOM_ARROW, size, tail.data(), nullptr,
++                 arrow.rgba.data());
++    mjv_makeConnector(geom, mjGEOM_ARROW, arrow.radius, tail[0], tail[1],
++                      tail[2], tip[0], tip[1], tip[2]);
++    geom->size[0] = arrow.radius;
++    geom->size[1] = arrow.head_radius;
++    geom->size[2] = arrow.length;
++    geom->emission = 0.8f;
++  }
++  pending_spheres_.clear();
++  pending_arrows_.clear();
++}
++
++// --------------------- Rendering helpers ----------------------
++inline void MujocoEnv::RenderInit() {
++  setenv("MUJOCO_GL", "osmesa", 1);
++  ctx = OSMesaCreateContextExt(OSMESA_RGBA, /*depthBits=*/16, 0, 0, nullptr);
++  if (!ctx) throw std::runtime_error("OSMesaCreateContextExt failed");
++  if (!OSMesaMakeCurrent(ctx, fb, GL_UNSIGNED_BYTE, render_w_, render_h_))
++    throw std::runtime_error("OSMesaMakeCurrent failed");
++
++  mjv_defaultScene(&scn_);
++  mjv_defaultCamera(&cam_);
++  cam_.type = mjCAMERA_FREE;
++  cam_.distance = 1.5;
++  // Side view: place camera at (2, 0, 0) looking toward origin.
++  cam_.azimuth = 90.0;
++  cam_.elevation = -10.0;
++  cam_.lookat[0] = data_->qpos[0];
++  cam_.lookat[1] = data_->qpos[1];
++  cam_.lookat[2] = data_->qpos[2];
++  mjr_defaultContext(&con_);
++  mjv_defaultOption(&opt_);
++  mjv_defaultPerturb(&pert_);
++
++  mjv_makeScene(model_, &scn_, 1000);
++  mjr_makeContext(model_, &con_, mjFONTSCALE_150);
++
++  rgb_.resize(static_cast<size_t>(render_w_ * render_h_ * 3));
++  // Launch ffmpeg process to pipe frames into a video file
++  // video file is named data/current/mujoco_env<env_id>_<timestamp>.mp4
++  std::string cmd =
++      "ffmpeg -loglevel warning -y -f rawvideo -vcodec rawvideo "
++      "-pix_fmt rgb24 -s " +
++      std::to_string(render_w_) + "x" + std::to_string(render_h_) + " -r " +
++      std::to_string(fps_) +
++      " -i - -an -vcodec libx264 -preset ultrafast -tune zerolatency "
++      "-crf 18 -pix_fmt yuv420p "
++      "data/current/mujoco_render" + ".mp4";
++  ffmpeg_pipe_ = popen(cmd.c_str(), "w");
++  if (!ffmpeg_pipe_) throw std::runtime_error("Cannot open ffmpeg pipe");
++}
++
++inline void MujocoEnv::RenderFrame() {
++  opt_.flags[15] = 1;  // mjVIS_CONSTRAINT Visualize Contact Force
++  // opt_.flags[10] = 1;  // mjVIS_CONSTRAINT Visualize Inertia
++  cam_.azimuth += 0.5;  // slowly rotate camera
++  cam_.lookat[0] = data_->qpos[0];
++  cam_.lookat[1] = data_->qpos[1];
++  cam_.lookat[2] = data_->qpos[2];
++  if (!OSMesaMakeCurrent(ctx, fb, GL_UNSIGNED_BYTE, render_w_, render_h_))
++    throw std::runtime_error("OSMesaMakeCurrent failed");
++
++  mjrRect vp{0, 0, render_w_, render_h_};
++  mjv_updateScene(model_, data_, &opt_, &pert_, &cam_, mjCAT_ALL, &scn_);
++  AppendPendingSpheres();
++  mjr_render(vp, &scn_, &con_);
++  mjr_readPixels(rgb_.data(), nullptr, vp, &con_);
++
++  // Flip vertically because OpenGL's origin is bottom‑left
++  for (int y = render_h_ - 1; y >= 0; --y) {
++    write_all(ffmpeg_pipe_,
++              rgb_.data() + static_cast<size_t>(y) * render_w_ * 3,
++              static_cast<size_t>(render_w_) * 3);
++  }
++  fflush(ffmpeg_pipe_);
++}
++
++inline void MujocoEnv::RenderClose() {
++  std::cout << "MujocoEnv::RenderClose" << std::endl;
++  if (ffmpeg_pipe_) pclose(ffmpeg_pipe_);
++  mjr_freeContext(&con_);
++  mjv_freeScene(&scn_);
++  if (ctx) {
++    OSMesaDestroyContext(ctx);
++    ctx = nullptr;
++  }
++}
++
++inline void MujocoEnv::EnableRender(bool on) {
++  if (on && !render_enabled_) {
++    render_enabled_ = true;
++    RenderInit();
++  } else if (!on && render_enabled_) {
++    RenderClose();
++    render_enabled_ = false;
++  }
++}
+ 
+ }  // namespace mujoco_gym
+ 
+diff --git a/envpool/mujoco/gym/mujoco_envpool.cc b/envpool/mujoco/gym/mujoco_envpool.cc
+index 1c8450b..e5cfc5c 100644
+--- a/envpool/mujoco/gym/mujoco_envpool.cc
++++ b/envpool/mujoco/gym/mujoco_envpool.cc
+@@ -16,11 +16,12 @@
+ #include "envpool/mujoco/gym/ant.h"
+ #include "envpool/mujoco/gym/half_cheetah.h"
+ #include "envpool/mujoco/gym/hopper.h"
+-#include "envpool/mujoco/gym/humanoid.h"
+ #include "envpool/mujoco/gym/humanoid_standup.h"
+ #include "envpool/mujoco/gym/inverted_double_pendulum.h"
+ #include "envpool/mujoco/gym/inverted_pendulum.h"
+ #include "envpool/mujoco/gym/pusher.h"
++#include "envpool/mujoco/gym/quadruped_pd.h"
++#include "envpool/mujoco/gym/quadruped_wbc.h"
+ #include "envpool/mujoco/gym/reacher.h"
+ #include "envpool/mujoco/gym/swimmer.h"
+ #include "envpool/mujoco/gym/walker2d.h"
+@@ -34,9 +35,6 @@ using GymHalfCheetahEnvPool = PyEnvPool<mujoco_gym::HalfCheetahEnvPool>;
+ using GymHopperEnvSpec = PyEnvSpec<mujoco_gym::HopperEnvSpec>;
+ using GymHopperEnvPool = PyEnvPool<mujoco_gym::HopperEnvPool>;
+ 
+-using GymHumanoidEnvSpec = PyEnvSpec<mujoco_gym::HumanoidEnvSpec>;
+-using GymHumanoidEnvPool = PyEnvPool<mujoco_gym::HumanoidEnvPool>;
+-
+ using GymHumanoidStandupEnvSpec = PyEnvSpec<mujoco_gym::HumanoidStandupEnvSpec>;
+ using GymHumanoidStandupEnvPool = PyEnvPool<mujoco_gym::HumanoidStandupEnvPool>;
+ 
+@@ -53,6 +51,12 @@ using GymInvertedPendulumEnvPool =
+ using GymPusherEnvSpec = PyEnvSpec<mujoco_gym::PusherEnvSpec>;
+ using GymPusherEnvPool = PyEnvPool<mujoco_gym::PusherEnvPool>;
+ 
++using GymQuadrupedPDEnvSpec = PyEnvSpec<mujoco_gym::QuadrupedPDEnvSpec>;
++using GymQuadrupedPDEnvPool = PyEnvPool<mujoco_gym::QuadrupedPDEnvPool>;
++
++using GymQuadrupedWBCEnvSpec = PyEnvSpec<mujoco_gym::QuadrupedWBCEnvSpec>;
++using GymQuadrupedWBCEnvPool = PyEnvPool<mujoco_gym::QuadrupedWBCEnvPool>;
++
+ using GymReacherEnvSpec = PyEnvSpec<mujoco_gym::ReacherEnvSpec>;
+ using GymReacherEnvPool = PyEnvPool<mujoco_gym::ReacherEnvPool>;
+ 
+@@ -66,12 +70,13 @@ PYBIND11_MODULE(mujoco_gym_envpool, m) {
+   REGISTER(m, GymAntEnvSpec, GymAntEnvPool)
+   REGISTER(m, GymHalfCheetahEnvSpec, GymHalfCheetahEnvPool)
+   REGISTER(m, GymHopperEnvSpec, GymHopperEnvPool)
+-  REGISTER(m, GymHumanoidEnvSpec, GymHumanoidEnvPool)
+   REGISTER(m, GymHumanoidStandupEnvSpec, GymHumanoidStandupEnvPool)
+   REGISTER(m, GymInvertedDoublePendulumEnvSpec,
+            GymInvertedDoublePendulumEnvPool)
+   REGISTER(m, GymInvertedPendulumEnvSpec, GymInvertedPendulumEnvPool)
+   REGISTER(m, GymPusherEnvSpec, GymPusherEnvPool)
++  REGISTER(m, GymQuadrupedPDEnvSpec, GymQuadrupedPDEnvPool)
++  REGISTER(m, GymQuadrupedWBCEnvSpec, GymQuadrupedWBCEnvPool)
+   REGISTER(m, GymReacherEnvSpec, GymReacherEnvPool)
+   REGISTER(m, GymSwimmerEnvSpec, GymSwimmerEnvPool)
+   REGISTER(m, GymWalker2dEnvSpec, GymWalker2dEnvPool)
+diff --git a/envpool/mujoco/gym/registration.py b/envpool/mujoco/gym/registration.py
+index 25364c5..81ca2d7 100644
+--- a/envpool/mujoco/gym/registration.py
++++ b/envpool/mujoco/gym/registration.py
+@@ -22,10 +22,8 @@ gym_mujoco_envs = [
+   ("HalfCheetah", "v4", True, 1000),
+   ("Hopper", "v3", False, 1000),
+   ("Hopper", "v4", True, 1000),
+-  ("Humanoid", "v3", False, 1000),
+-  ("Humanoid", "v4", True, 1000),
+   ("HumanoidStandup", "v2", False, 1000),
+-  ("HumanoidStandup", "v4", True, 1000),
++  ("HumanoidStandup", "v4", True, 100000),
+   ("InvertedDoublePendulum", "v2", False, 1000),
+   ("InvertedDoublePendulum", "v4", True, 1000),
+   ("InvertedPendulum", "v2", False, 1000),
+@@ -42,7 +40,7 @@ gym_mujoco_envs = [
+ 
+ for task, version, post_constraint, max_episode_steps in gym_mujoco_envs:
+   extra_args = {}
+-  if task in ["Ant", "Humanoid"] and version == "v3":
++  if task == "Ant" and version == "v3":
+     extra_args["use_contact_force"] = True
+   register(
+     task_id=f"{task}-{version}",
+@@ -55,3 +53,46 @@ for task, version, post_constraint, max_episode_steps in gym_mujoco_envs:
+     max_episode_steps=max_episode_steps,
+     **extra_args,
+   )
++
++# The quadruped WBIC environment. Both task ids are the same C++ env; they
++# differ only in observation width, exactly as Ant-v3/v4 differ only by
++# use_contact_force.
++#
++#   v0  54 obs, symmetric            -- the Gamma line, incl. gamma5_stage3
++#   v1  61 obs, privileged tail      -- the Delta line's asymmetric critic
++#
++# v0 is v1 with the trailing 7 simulator-truth values withheld; see
++# quadruped_wbc.h.
++for version, privileged in [("v0", False), ("v1", True)]:
++  register(
++    task_id=f"QuadrupedWBC-{version}",
++    import_path="envpool.mujoco.gym",
++    spec_cls="GymQuadrupedWBCEnvSpec",
++    dm_cls="GymQuadrupedWBCDMEnvPool",
++    gym_cls="GymQuadrupedWBCGymEnvPool",
++    gymnasium_cls="GymQuadrupedWBCGymnasiumEnvPool",
++    post_constraint=True,
++    max_episode_steps=1000,
++    privileged_observations=privileged,
++  )
++
++# End-to-end joint-position PD task: an exact recreation of unitree_rl_gym's
++# Go2 recipe (see quadruped_pd.h). v1, not v0: v0 was an
++# earlier partial port at 100 Hz whose dev checkpoints (data/rudin_*) must not
++# load into these semantics.
++#
++#   frame_skip 10 control ticks x 2 ms = 0.02 s, the recipe's policy dt
++#   (sim.dt 0.005 x decimation 4). The env refuses any other product.
++#   max_episode_steps 1001: legged_gym times out when episode_length_buf >
++#   max_episode_length (1000). The env reports timeouts in info["time_out"].
++register(
++  task_id="QuadrupedPD-v1",
++  import_path="envpool.mujoco.gym",
++  spec_cls="GymQuadrupedPDEnvSpec",
++  dm_cls="GymQuadrupedPDDMEnvPool",
++  gym_cls="GymQuadrupedPDGymEnvPool",
++  gymnasium_cls="GymQuadrupedPDGymnasiumEnvPool",
++  post_constraint=True,
++  frame_skip=10,
++  max_episode_steps=1001,
++)
+diff --git a/envpool/workspace0.bzl b/envpool/workspace0.bzl
+index 2618ca9..cc3279a 100644
+--- a/envpool/workspace0.bzl
++++ b/envpool/workspace0.bzl
+@@ -176,6 +176,7 @@ def workspace():
+         strip_prefix = "opencv-4.8.1",
+         urls = [
+             "https://github.com/opencv/opencv/archive/refs/tags/4.8.1.tar.gz",
++            "https://codeload.github.com/opencv/opencv/tar.gz/refs/tags/4.8.1",
+             "https://ml.cs.tsinghua.edu.cn/~jiayi/envpool/opencv/opencv/4.8.1.tar.gz",
+         ],
+         build_file = "//third_party/opencv:opencv.BUILD",
+@@ -328,18 +329,31 @@ def workspace():
+         build_file = "//third_party/vizdoom_extra_maps:vizdoom_extra_maps.BUILD",
+     )
+ 
+-    maybe(
+-        http_archive,
+-        name = "mujoco",
+-        sha256 = "d1cb3a720546240d894cd315b7fd358a2b96013a1f59b6d718036eca6f6edac2",
+-        strip_prefix = "mujoco-2.2.1",
+-        urls = [
+-            "https://github.com/deepmind/mujoco/releases/download/2.2.1/mujoco-2.2.1-linux-x86_64.tar.gz",
+-            "https://ml.cs.tsinghua.edu.cn/~jiayi/envpool/deepmind/mujoco/mujoco-2.2.1-linux-x86_64.tar.gz",
+-        ],
+-        build_file = "//third_party/mujoco:mujoco.BUILD",
+-    )
+-
++    
++    # maybe(
++    #     http_archive,
++    #     name = "mujoco",
++    #     sha256 = "d1cb3a720546240d894cd315b7fd358a2b96013a1f59b6d718036eca6f6edac2",
++    #     strip_prefix = "mujoco-2.2.1",
++    #     urls = [
++    #         "https://github.com/deepmind/mujoco/releases/download/2.2.1/mujoco-2.2.1-linux-x86_64.tar.gz",
++    #         "https://ml.cs.tsinghua.edu.cn/~jiayi/envpool/deepmind/mujoco/mujoco-2.2.1-linux-x86_64.tar.gz",
++    #     ],
++    #     build_file = "//third_party/mujoco:mujoco.BUILD",
++    # )
++    # this is for arm64, which is not supported by mujoco
++    # maybe(
++    #     http_archive,
++    #     name = "mujoco",
++    #     sha256 = "d5c9fb84325e00e8a46a6ad4ed53e940c6282f3e35171e8064c3e802bafc0849",
++    #     strip_prefix = "mujoco-2.2.1",
++    #     urls = [
++    #         "https://github.com/google-deepmind/mujoco/releases/download/2.2.1/mujoco-2.2.1-linux-aarch64.tar.gz",
++    #         "https://ml.cs.tsinghua.edu.cn/~jiayi/envpool/deepmind/mujoco/mujoco-2.2.1-linux-x86_64.tar.gz",
++    #     ],
++    #     build_file = "//third_party/mujoco:mujoco.BUILD",
++    # )
++    
+     maybe(
+         http_archive,
+         name = "mujoco_gym_xml",
+@@ -359,6 +373,7 @@ def workspace():
+         strip_prefix = "dm_control-1.0.9/dm_control",
+         urls = [
+             "https://github.com/deepmind/dm_control/archive/refs/tags/1.0.9.tar.gz",
++            "https://codeload.github.com/deepmind/dm_control/tar.gz/refs/tags/1.0.9",
+             "https://ml.cs.tsinghua.edu.cn/~jiayi/envpool/deepmind/dm_control/1.0.9.tar.gz",
+         ],
+         build_file = "//third_party/mujoco_dmc_xml:mujoco_dmc_xml.BUILD",
+diff --git a/setup.cfg b/setup.cfg
+index 0480e60..bf930bd 100644
+--- a/setup.cfg
++++ b/setup.cfg
+@@ -43,8 +43,7 @@ envpool =
+     mujoco/*.so.*
+     mujoco/assets*/**/*.xml
+     procgen/assets/**/*.png
+-    vizdoom/bin/*
+-    vizdoom/maps/*
++
+ 
+ [yapf]
+ based_on_style = yapf
+diff --git a/third_party/mujoco/mujoco.BUILD b/third_party/mujoco/mujoco.BUILD
+index e000bcc..7e6fcf3 100644
+--- a/third_party/mujoco/mujoco.BUILD
++++ b/third_party/mujoco/mujoco.BUILD
+@@ -2,7 +2,7 @@ package(default_visibility = ["//visibility:public"])
+ 
+ cc_library(
+     name = "mujoco_lib",
+-    srcs = glob(["lib/*"]),
++    srcs = ["build/lib/libmujoco.so"],
+     hdrs = glob(["include/mujoco/*.h"]),
+     includes = [
+         "include",
+@@ -14,5 +14,5 @@ cc_library(
+ 
+ filegroup(
+     name = "mujoco_so",
+-    srcs = ["lib/libmujoco.so.2.2.1"],
++    srcs = ["build/lib/libmujoco.so"],
+ )
+diff --git a/third_party/pip_requirements/requirements-dev.txt b/third_party/pip_requirements/requirements-dev.txt
+index 7096668..a5bd111 100644
+--- a/third_party/pip_requirements/requirements-dev.txt
++++ b/third_party/pip_requirements/requirements-dev.txt
+@@ -1,4 +1,4 @@
+-setuptools
++setuptools==59.6.0
+ wheel
+ numpy
+ dm-env
+@@ -6,16 +6,4 @@ gym>=0.26
+ gymnasium>=0.26,!=0.27.0
+ optree>=0.6.0
+ jax[cpu]
+-absl-py
+ packaging
+-tqdm
+-protobuf<=4.20.0
+-torch!=2.0.0,!=2.0.1
+-tianshou>=0.4.10,<1.0.0
+-opencv-python-headless
+-box2d-py
+-dm-control>=1.0.5
+-mujoco>=2.2.1,<2.3
+-mujoco_py>=2.1.2.14
+-pygame
+-minigrid
+diff --git a/third_party/pip_requirements/requirements-release.txt b/third_party/pip_requirements/requirements-release.txt
+index a5cdfdd..a5bd111 100644
+--- a/third_party/pip_requirements/requirements-release.txt
++++ b/third_party/pip_requirements/requirements-release.txt
+@@ -1,4 +1,4 @@
+-setuptools
++setuptools==59.6.0
+ wheel
+ numpy
+ dm-env

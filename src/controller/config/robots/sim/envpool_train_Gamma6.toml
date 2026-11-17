@@ -1,0 +1,25 @@
+# Six-direction recovery continuation. Per-direction impulse ceilings and
+# force RNG seed are supplied by the training run's stub, saved with its model.
+%include envpool_train_Gamma5.toml
+
+[simulation]
+external_force_mode = "random"
+external_force_cardinal = true
+external_force_impulses = [20.0, 25.0, 10.0, 15.0, 20.0, 40.0]
+external_force_noforce_probability = 0.2
+external_force_frame = "body_latched_at_onset"
+external_force_on_duration = 0.2
+external_force_off_duration = 100.0
+external_force_onset_phase = -1.0
+external_force_onset_cycle = 3
+external_force_curriculum_enable = false
+external_force_seed = 1000
+
+[rl_command_source]
+desired_velocity = [0.8, 0.0, 0.0]
+policy_base_velocity = [0.8, 0.0, 0.0]
+policy_random_velocity_enabled = false
+policy_random_seed = 1000
+
+[logserver]
+enabled = false

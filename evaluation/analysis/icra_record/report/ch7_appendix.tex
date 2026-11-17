@@ -1,0 +1,171 @@
+\section{Superseded Results}
+\label{sec:deprecated}
+
+Nothing in this section should be used. It is kept so that a reader who
+encounters these numbers elsewhere in the repository knows they were withdrawn,
+and why.
+
+\textbf{\tg{D1} --- The ``2.16$\times$ lateral improvement''.} \emph{Withdrawn.}
+Computed as $37.7 / 17.43$---a \textbf{nominal-init} policy J50 divided by a
+\textbf{randomised-init} baseline J50. Matched-protocol measurement gives
+$24.5 \rightarrow 38.0$, i.e.\ \textbf{1.55$\times$}.
+
+\textbf{\tg{D2} --- The threshold test.} \emph{Withdrawn as structurally
+invalid.} It scored survival at each direction's \emph{baseline} J50, so the bar
+was a coin flip by construction and the test could not distinguish controllers
+no matter how many episodes it ran. Replaced by the impulse ladder.
+
+\textbf{\tg{D3} --- \pth{FORCE\_SWEEP\_6DIR.md}, the WBIC column.}
+\emph{Withdrawn.} Measured under a protocol that does not match the RL columns
+in the same table.
+
+\textbf{\tg{D4} --- \pth{PUSH\_TRAINING\_COMPARISON.md}, the ``gamma7 forward
+collapse'' claim.} \emph{Withdrawn as unproven at the time it was made}---
+asserted from 32-episode cells where the interval is $\pm$16 points. The
+128-episode measurement does show gamma7 weaker forward (0.85$\times$), so the
+claim turned out to point the right way; it was still not supported by the
+evidence offered for it.
+
+\textbf{\tg{D5} --- All 32-episode cell measurements.} \emph{Superseded}, not
+necessarily wrong. Conclusions that \textbf{changed} between $n=32$ and
+$n=128$:
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}L{7.0cm}L{7.4cm}@{}}
+\toprule
+\textbf{At $n=32$} & \textbf{At $n=128$} \\
+\midrule
+forward and backward are ties & both are marginal \emph{losses} in J50 \\
+upward inconclusive & upward is a clear tie (1.02$\times$) \\
+lateral 2.16$\times$ / 1.77$\times$ & lateral 1.55$\times$ / 1.77$\times$ \\
+no tail effect identified & \textbf{large tail effects}, the study's main finding \\
+baseline curves assumed monotone & one significant reversal \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The 32-episode data remain valid for what they were used for: placing the
+ladder rungs.
+
+\textbf{\tg{D6} --- ``Gains only where the baseline has slack''.}
+\emph{Withdrawn.} Refuted by the forward tail result: at 64\Ns{} the baseline
+fails all 128 episodes---no slack whatever---and the policy survives 31.
+
+\section{Reproduction}
+
+\subsection{Environment}
+
+The container is launched with \pth{make docker-run} from \pth{envpool/};
+EnvPool is built and installed inside it with \pth{make run}. Evaluations are
+driven through \pth{quadcontrol/evaluations/run.py}.
+
+\textbf{Baseline evaluation is strictly serial.} The baseline and the serial RL
+path both bind LogServer UDP 5500, and \pth{quadcontrol/simulator\_lock.py} is
+a \textbf{non-blocking} advisory lock, so overlapping runs do not queue---the
+second one dies. Budget roughly 19\,minutes per 128-episode baseline cell
+against seconds for a vectorised RL cell.
+
+\subsection{Scripts}
+
+\begin{table}[h]
+\centering
+\caption{Drivers and analyses, all under \pth{icra\_record/scripts/}.}
+\begin{tabular}{@{}lL{9.6cm}@{}}
+\toprule
+\textbf{Script} & \textbf{Purpose} \\
+\midrule
+\pth{task1.py} & principal shared ladder \\
+\pth{lr\_sym.py} / \pth{lr\_analyze.py} & lateral shared ladder and its analysis \\
+\pth{delta\_ladder.py} / \pth{delta\_analyze.py} & Delta on the same ladder \\
+\pth{rudin\_ladder.py} & the end-to-end arm on the same ladder \\
+\pth{rudin\_analyze.py} & three-arm J50, cell tests, $n{=}100$ tables, figure \\
+\pth{gen\_results.py} & principal-ladder CSVs (J50, tails, monotonicity) \\
+\pth{make\_plots.py} & survival curves and capability figures \\
+\pth{make\_manifest.py} & regenerates \pth{MANIFEST.json}; run after any change \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\pth{rudin\_analyze.py} asserts that it reproduces the published Kim and Ours
+J50 values before writing anything, so an estimator or data drift fails loudly
+rather than silently republishing.
+
+\textbf{Do not use \pth{evaluations/j50.py}} to regenerate any J50 in this
+record. Its Firth fitter does not converge on this data and
+\pth{evaluations/analysis/j50\_table.csv} disagrees with this record on both
+residual and baseline arms, including an Ours downward estimate of 17.77\Ns{}
+against the correct 101.96\Ns.
+
+\subsection{Data files}
+
+\begin{table}[h]
+\centering
+\caption{Machine-readable data, all under \pth{icra\_record/data/}.}
+\begin{tabular}{@{}lL{9.4cm}@{}}
+\toprule
+\textbf{File} & \textbf{Contents} \\
+\midrule
+\pth{survival\_cells.csv} & every principal-ladder cell with Wilson intervals \\
+\pth{j50.csv} & J50 per direction and controller, with ratios \\
+\pth{tail\_tests.csv} & Fisher tests where the baseline is $\le$10\% \\
+\pth{monotonicity\_violations.csv} & every upward step with its Fisher $p$ \\
+\pth{three\_arm\_cells.csv} & all three arms per cell, plus the fall rule \\
+\pth{three\_arm\_j50.csv} & three-arm J50 with censoring flags \\
+\pth{three\_arm\_cell\_tests.csv} & Rudin vs Kim and vs Ours, Holm-corrected \\
+\pth{three\_arm\_*\_n100.csv} & the same at $n{=}100$ \\
+\pth{delta\_cells.csv}, \pth{delta\_analysis.txt} & Delta's 42 cells and analysis \\
+\pth{raw/} & \textbf{per-episode} summaries, force audits and provenance \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{A note on the $n{=}100$ tables}
+
+These are \textbf{derived, not re-run}: the first 100 episodes by index of each
+128-episode cell. Episode $i$ is seeded by its index alone, so the first 100
+rows of a 128-episode cell are exactly what a 100-episode run would have
+written. The property is structural, and \pth{rudin\_analyze.py} asserts the
+episode indices are contiguous before taking the prefix.
+
+\textbf{$n{=}100$ is not the record's reporting basis}---the record reports
+$n{=}128$ throughout ($\pm$8 percentage points at 50\% survival, against
+$\pm$9 at $n{=}100$). Every $n{=}100$ J50 agrees with its $n{=}128$ value to
+within 0.6\Ns, well inside the $\pm$2\Ns{} ladder-placement uncertainty of
+\tg{L2}.
+
+\subsection{Checkpoint portability}
+
+\textbf{A checkpoint is only as portable as its observation space.} Loading the
+residual checkpoints requires the EnvPool build matching the 54-dimensional
+observation layout. The \pth{delta-privileged-critic} merge raised the
+observation dimension from 54 to 61, appending seven privileged values. Nothing
+in the load path handles the difference---both \pth{VecNormalize.load} and
+\pth{PPO.load} fail on shape rather than degrading quietly, which is the good
+outcome. Re-running the 54-dimensional checkpoints therefore requires either an
+EnvPool built from before that merge, observation slicing, or loading through
+the asymmetric policy class.
+
+\textbf{The Rudin checkpoint has no normaliser.} It is an \pth{rsl\_rl} v1.0.2
+state dict, not an SB3 zip, and that recipe does not normalise observations---it
+scales them by fixed constants inside the environment.
+\pth{evaluations/core/\_rl\_eval.py} dispatches on the \pth{.pt} suffix and
+handles this automatically.
+
+\subsection{Outstanding work}
+
+Two short re-runs would materially strengthen the record:
+
+\begin{enumerate}
+\item \textbf{Torque parity for the third arm} ($\approx$35\,min). Re-run it at
+  45.43\Nm{} and report both. This removes the confound behind \tg{N8} and
+  \tg{L12}, which is the most serious threat to the three-arm comparison.
+\item \textbf{Extend three ladders} ($\approx$15\,min). Forward below 30\Ns,
+  downward below 70\Ns, upward above 58\Ns, so the third arm has a J50 in all
+  six directions rather than three (\tg{N7}, \tg{L13}).
+\end{enumerate}
+
+Two further items are known defects rather than missing measurements: the
+\pth{.pt} provenance bug in \pth{\_controller\_artifact} (\tg{L14}), and the
+stale, non-converging \pth{j50.py} output committed in
+\pth{evaluations/analysis/}.

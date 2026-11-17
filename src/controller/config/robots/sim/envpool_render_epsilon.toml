@@ -1,0 +1,24 @@
+# Render config for watching an Epsilon checkpoint: identical task, video on.
+#
+# Includes the training config so what you watch is exactly what the policy was
+# trained against -- the cardinal sampler at the ramp's current ceiling, same
+# cadence, same command distribution. Only the recording keys differ.
+#
+# headless + OSMesa rather than a window: the container has no display, so the
+# rollout is written to an mp4 instead of shown live. camera_track follows the
+# base so the robot stays in frame through a recovery.
+#
+# NOTE: use with --num-envs 1. Every env writes to video_path, so more than one
+# environment means several writers racing for the same file.
+%include envpool_train_ramp123.toml
+
+[simulation]
+headless = true
+video_record = true
+video_path = "/app/data/epsilon_s0/epsilon_50M_render.mp4"
+video_width = 1280
+video_height = 720
+video_fps = 50.0
+camera_track = true
+camera_track_body = "go2/base_link_inertia"
+camera_track_offset = [0.0, 0.0, 0.2]

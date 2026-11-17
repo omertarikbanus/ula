@@ -1,0 +1,37 @@
+# MATCHED-ENVELOPE CONTROL: ceiling pinned at 1.0 m/s for the whole run.
+#
+# This is the control arm for the deviation docs/OURS_ARM_TRAINING.md lists as
+# open item 4. The ours arm trains on cardinal kicks up to 3.0 m/s while the
+# Rudin arm trains on legged_gym's max_push_vel_xy = 1.0, and the three-arm
+# comparison currently reports the result without carrying that difference. A
+# reviewer is entitled to ask whether ours wins because the method is better or
+# because it saw a wider disturbance envelope, and as things stand the paper
+# cannot answer.
+#
+# Training this alongside envpool_train_ramp123.toml answers it. Everything is
+# identical -- same sampler, same cadence, same steps, same seeds, same
+# hyperparameters, same ramp code path -- except that all three ramp levels are
+# 1.0, so the ceiling never rises above Rudin's.
+#
+# Kept as a ramp with three equal levels rather than a flat config on purpose:
+# an identical code path removes "the control took a different branch" as an
+# explanation for any difference measured between the two.
+#
+# For external_force_type = "velocity" the drawn magnitude IS the kick in m/s.
+%include envpool_train_v1.toml
+
+[simulation]
+external_force_mode = "random"
+external_force_cardinal = true
+external_force_impulses = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+
+external_force_ramp_enable = true
+external_force_ramp_ceilings = [1.0, 1.0, 1.0]
+external_force_ramp_fractions = [0.15, 0.45]
+# OVERWRITTEN by run_ramp123.sh; see envpool_train_ramp123.toml.
+external_force_ramp_total_steps = 210938
+
+external_force_noforce_probability = 0.2
+external_force_on_duration = 0.2
+external_force_off_duration = 1.4
+external_force_curriculum_enable = false

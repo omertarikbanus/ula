@@ -1,0 +1,140 @@
+# simulation.toml - MuJoCo simulation configuration for sim robot
+#
+# This file contains configuration parameters for the MdlSimDriver module
+# that controls the MuJoCo physics simulation environment.
+
+[simulation]
+
+# Path to the model file
+model_path = "../models/go2/scene.xml"
+# Path to the URDF used for building the control model
+urdf_path = "../models/go2/go2.urdf"
+
+# Initial robot body position [x, y, z] in world coordinates (m), default: [0.0, 0.0, 0.5]
+initial_position = [0,0,0.05]
+
+# Initial Roll (deg): rotation around X-axis (positive = right side down)
+# Initial Pitch (deg): rotation around Y-axis (positive = nose down)  
+# Initial Yaw (deg): rotation around Z-axis (positive = counterclockwise from above)
+initial_roll = 0.0
+initial_pitch = 0.0
+initial_yaw = 0.0
+
+# Optional MuJoCo keyframe to initialize the model state.
+# Use name or index. If both are provided, name takes priority.
+# initial_keyframe = "stand"
+# initial_keyframe_id = 0
+# If true, the initial_position/orientation below overrides the keyframe pose.
+# override_keyframe_pose = false
+
+# Optional full qpos override (length must match model nq).
+# initial_qpos = []
+
+# Optional per-joint overrides (hinge/slide only). Names and positions must align.
+# initial_joint_names = []
+# initial_joint_positions = []
+
+# Optional per-leg joint angles in degrees: [abad, hip, knee].
+# Uses a fixed side sign pattern (-, +, -, +) for abad.
+initial_leg_joint_deg = [10.0, -80.0, 150.0]
+
+# Gravity vector, default: [0.0, 0.0, -9.81]
+gravity = [0.0, 0.0, -9.81]
+
+# Rendering framerate (frames per second), default: 30.0 fps
+framerate = 50.0
+
+
+# Headless mode (no visualization window). Default: false (show visualization)
+headless = false
+
+# Step-by-step mode (ENTER = 1 step, number = N steps). Default: false
+step_mode = false   
+# Optional initial step count when step_mode is enabled. Default: 1
+step_steps = 100
+
+# Use preset camera settings (free camera looking at base).
+camera_use_preset = true
+
+
+camera_track = true
+camera_track_body = "go2/base_link_inertia"
+camera_track_offset = [0.0, 0.0, 0.1]
+# Visualization (state-estimate overlay)
+viz_enable = true
+viz_show_body = true
+viz_show_joints = true
+viz_show_contacts = true
+viz_show_foot_cmd = true
+viz_body_radius = 0.04
+viz_joint_radius = 0.025
+viz_contact_radius = 0.02
+viz_foot_cmd_radius = 0.02
+viz_body_rgba = [1.0, 0.2, 0.2, 0.85]
+viz_joint_rgba = [1.0, 0.8, 0.2, 0.75]
+viz_contact_rgba = [0.1, 0.6, 0.2, 0.85]
+viz_foot_cmd_rgba = [0.1, 0.8, 0.9, 0.85]
+viz_force_rgba = [0.1, 0.6, 1.0, 0.9]
+viz_force_scale = 0.02
+
+# Video recording (requires ffmpeg in PATH)
+# In headless mode, OSMesa is used when available.
+video_record = false
+video_path = "../data/current/mujoco_sim.mp4"
+video_width = 480
+video_height = 240
+video_fps = 20.0
+
+# External force injection (optional; no keyboard controls)
+external_force_enable = false
+external_force_mode = "off"  # fixed | random | off
+external_force_body = "go2/base_link_inertia"
+# world | body_latched_at_onset | body_continuous
+external_force_frame = "body_latched_at_onset"
+external_force = [0.0, 0.0, 0.0]
+external_force_max = [20.0, 20.0, 20.0]
+external_force_interval = 0.2
+external_force_onset_min = 6.864  # force onset sampled uniformly from [min, max]
+external_force_onset_max = 9.024
+external_force_seed = 42
+
+# Real-time simulation. Slows down simulation if faster than realtime. Default: false
+realtime = false
+# Common controller-facing sensor corruption. Values are uniform half-widths
+# and match the corresponding unscaled unitree_rl_gym observation-noise bands.
+# MuJoCo truth is retained separately for evaluator-only scoring.
+sensor_noise_enable = true
+sensor_noise_seed = 1001
+sensor_joint_position_noise = 0.01
+sensor_joint_velocity_noise = 1.5
+sensor_imu_orientation_noise = 0.05
+sensor_imu_gyro_noise = 0.2
+sensor_imu_accel_noise = 0.1
+# < 0 preserves the MJCF contact parameters. Robustness cells set a positive
+# value through their runtime overlay; it is shared by every controller.
+evaluation_friction = -1.0
+[state_estimator]
+# Where the controller's base state comes from:
+#   "estimator"   - the quadcontrol KF estimate from the (possibly corrupted)
+#                   sensors. The honest setting. CURRENTLY BROKEN: 0/10 no-push
+#                   survival even with perfectly clean sensors, because the KF
+#                   velocity estimate is wrong-signed during stance.
+#   "noisy_truth" - simulator truth perturbed by truth_noise_* half-widths.
+#                   The controller sees a bounded, declared error with no filter
+#                   dynamics behind it.
+#   "truth"       - simulator truth, unperturbed (the old cheater_mode = true).
+state_source = "noisy_truth"
+# Bounded, declared state error in place of ground truth, while the KF's
+# stance-velocity defect is unfixed. Magnitudes are representative of a good
+# quadruped estimator: orientation matches the configured IMU band
+# (sensor_imu_orientation_noise 0.05 rad ~ 2.9 deg); velocity is the order the
+# KF itself achieves (~0.1 m/s) but tightened to 0.05; position is 1 cm.
+# Rudin's legged_gym noise_scales, verified in quadruped_pd.h:
+#   lin_vel 0.1, ang_vel 0.2, gravity (~orientation) 0.05.
+# legged_gym's policy never observes base position, so there is no Rudin band
+# for it and it is left unperturbed.
+truth_noise_position = 0.0
+truth_noise_orientation = 0.05
+truth_noise_velocity = 0.1
+truth_noise_angular_velocity = 0.2
+truth_noise_seed = 314

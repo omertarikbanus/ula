@@ -1,0 +1,8 @@
+# Diagnostic: training config with logging on, to observe where the adaptive
+# curriculum scale settles for a given policy. The scale persists across
+# episodes inside one process, so running many episodes reveals the policy's
+# competence boundary in force units without touching the training run.
+%include envpool_train_Z.toml
+
+[logserver]
+enabled = true

@@ -1,0 +1,15 @@
+# v1 protocol training config for the "ours" (learned-GRF + WBIC) arm.
+#
+# Inherits the whole Gamma5 recipe and changes ONE thing: the disturbance type.
+# Gamma5 itself is left untouched because its identity is tied to the archival
+# results; this file is what rerun_protocol_v1 trains against.
+#
+# Disturbance: legged_gym's instantaneous base-velocity kick, matching the Rudin
+# arm's domain_rand.max_push_vel_xy = 1.0 m/s. external_force_max is therefore
+# in m/s, NOT Newtons, and the z component is unused (the kick is x/y only).
+%include envpool_train_Gamma5.toml
+
+[simulation]
+external_force_type = "velocity"
+external_push_semantics = "add"
+external_force_max = [1.0, 1.0, 0.0]

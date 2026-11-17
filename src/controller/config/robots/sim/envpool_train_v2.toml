@@ -1,0 +1,28 @@
+# v2 training config for the "ours" (learned-GRF + WBIC) arm.
+#
+# Inherits v1 (and through it Gamma5) and widens ONE thing: the disturbance
+# ceiling. v1 is left untouched because its identity is tied to the archival
+# 20260913_ours_add_v1_n30/n100 ladders.
+#
+# WHY: the v1 ceiling was [1.0, 1.0, 0.0] m/s, chosen to match the Rudin arm's
+# domain_rand.max_push_vel_xy = 1.0. The evaluation ladder runs 0.5 -> 7.0 m/s
+# in six directions, so six of seven base rungs and every extension rung sat
+# outside the training envelope, and the z axis -- two of the six evaluated
+# directions -- was never trained at all. The v1 policy's training fall rate
+# flatlined at ~0.05 while its reward kept climbing: the training task was
+# solved and no longer produced gradient toward the measured task.
+#
+# DEVIATION, DELIBERATE AND DECLARED: this no longer matches the Rudin arm's
+# push distribution. A model trained against this config must NOT be reported
+# as protocol-matched to the Rudin baseline; it is a wider-envelope arm.
+#
+# SAMPLING NOTE: with external_force_curriculum_enable = false and
+# external_force_cardinal unset, MdlSimDriver draws all THREE axes
+# independently per pulse, each U(-max, +max) (MdlSimDriver.cc:2035). At
+# [5,5,5] the expected combined kick is ~5 m/s and the worst case is 8.7 m/s,
+# against a v1 policy that dies at 5.0 m/s laterally and 6.0 m/s forward. This
+# is a much harder task than the axis ceiling alone suggests.
+%include envpool_train_v1.toml
+
+[simulation]
+external_force_max = [5.0, 5.0, 5.0]

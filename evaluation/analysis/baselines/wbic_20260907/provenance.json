@@ -1,0 +1,44 @@
+{
+  "baseline_id": "wbic_20260907",
+  "source_run": "results/20260907-234054_wbic_baseline_phaseonset",
+  "measured_utc_date": "2026-09-07",
+  "controller": {
+    "kind": "wbic_binary",
+    "path": "/home/tarik/quadruped_ws/quadcontrol/bin/simulation",
+    "sha256": "7a5c8690b8f5b32c8d2a86caa3a7ab2c2c3aa04d9d28860c02870faff93b801b"
+  },
+  "runs_per_cell": 50,
+  "directions": 6,
+  "impulse_rungs_Ns": [
+    15,
+    25,
+    35,
+    45,
+    55,
+    70,
+    85,
+    100
+  ],
+  "total_pushes": 2400,
+  "noforce_control": "50/50",
+  "push": {
+    "on_duration_s": 0.2,
+    "frame": "body_latched_at_onset",
+    "body": "go2/base_link_inertia",
+    "force_seed_base": 42,
+    "randomize_init": true
+  },
+  "mirror_pairs_valid": {
+    "100Ns": true,
+    "15Ns": true,
+    "25Ns": true,
+    "35Ns": true,
+    "45Ns": true,
+    "55Ns": true,
+    "70Ns": true,
+    "85Ns": true
+  },
+  "j50_fit": "j50.py, Firth-penalised logistic over all 8 rungs, 1000-draw stratified bootstrap; all 6 directions converged",
+  "traces_omitted": "283MB of trace_run*.csv left in the source run dir; summaries/meta/audits preserved here",
+  "harness_caveat": "measured ~90 min AFTER the 2026-09-07 22:13 refactor that removed the gait-period/mirror-shift machinery, so it should reflect the current harness -- inferred from timestamps, not verified. Re-check before mixing with pre-refactor numbers."
+}

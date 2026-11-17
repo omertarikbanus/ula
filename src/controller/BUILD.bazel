@@ -1,0 +1,36 @@
+package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "quadcontrol_ctrl",
+    srcs = [
+        "src/controllers/LegController.cpp",
+        "src/controllers/FootSwingTrajectory.cpp",
+        "src/estimators/StateEstimators.cc",
+    ] + glob([
+        "src/controllers/wbc/**/*.cpp",
+        "src/dynamics/*.cpp",
+        "src/dynamics/*.cc",
+        "src/utilities/*.cpp",
+        "third-party/Goldfarb_Optimizer/*.cc",
+    ]),
+    hdrs = glob([
+        "include/control/**/*.h",
+        "include/control/**/*.hh",
+        "include/controllers/**/*.h",
+        "include/controllers/**/*.hpp",
+        "include/dynamics/**/*.h",
+        "include/dynamics/**/*.hh",
+        "include/estimators/**/*.hh",
+        "include/input/**/*.h",
+        "include/input/**/*.hh",
+        "include/math/**/*.h",
+        "include/parameters/**/*.h",
+        "include/types/**/*.h",
+        "include/utilities/**/*.h",
+        "third-party/Goldfarb_Optimizer/*.hh",
+    ]),
+    includes = [
+        "include",
+        "third-party",
+    ],
+)

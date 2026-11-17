@@ -1,0 +1,905 @@
+{
+  "scoring": "phase_window_v2",
+  "score_window_s": 5.5,
+  "initialization": "nominal",
+  "speed_mps": 0.8,
+  "integration": "100 Hz rectangular magnitude integral; allow one sample tolerance",
+  "episodes": [
+    {
+      "episode": 1,
+      "onset_time": 1.5120000000000011,
+      "end_time": 2.3619999999999615,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 2,
+      "onset_time": 1.260000000000001,
+      "end_time": 2.0619999999999945,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 3,
+      "onset_time": 1.452000000000001,
+      "end_time": 3.01199999999989,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 4,
+      "onset_time": 1.368000000000001,
+      "end_time": 2.0619999999999945,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 5,
+      "onset_time": 1.5660000000000012,
+      "end_time": 2.231999999999976,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 6,
+      "onset_time": 1.5300000000000011,
+      "end_time": 4.811999999999692,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 7,
+      "onset_time": 1.478000000000001,
+      "end_time": 2.3319999999999648,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 8,
+      "onset_time": 1.278000000000001,
+      "end_time": 2.002000000000001,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 9,
+      "onset_time": 1.444000000000001,
+      "end_time": 2.1419999999999857,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 10,
+      "onset_time": 1.5760000000000012,
+      "end_time": 2.2419999999999747,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 11,
+      "onset_time": 1.370000000000001,
+      "end_time": 2.0519999999999956,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 12,
+      "onset_time": 1.2140000000000009,
+      "end_time": 2.8319999999999097,
+      "delivered_impulse_Ns": 52.000000000000064,
+      "survived": false
+    },
+    {
+      "episode": 13,
+      "onset_time": 1.5960000000000012,
+      "end_time": 6.021999999999559,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 14,
+      "onset_time": 1.300000000000001,
+      "end_time": 2.002000000000001,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 15,
+      "onset_time": 1.366000000000001,
+      "end_time": 2.0519999999999956,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 16,
+      "onset_time": 1.5880000000000012,
+      "end_time": 2.521999999999944,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 17,
+      "onset_time": 1.5840000000000012,
+      "end_time": 2.301999999999968,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 18,
+      "onset_time": 1.5900000000000012,
+      "end_time": 2.4819999999999482,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 19,
+      "onset_time": 1.452000000000001,
+      "end_time": 3.01199999999989,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 20,
+      "onset_time": 1.416000000000001,
+      "end_time": 2.10199999999999,
+      "delivered_impulse_Ns": 52.000000000000064,
+      "survived": false
+    },
+    {
+      "episode": 21,
+      "onset_time": 1.382000000000001,
+      "end_time": 2.0619999999999945,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 22,
+      "onset_time": 1.2300000000000009,
+      "end_time": 2.2719999999999714,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 23,
+      "onset_time": 1.5460000000000012,
+      "end_time": 2.201999999999979,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 24,
+      "onset_time": 1.352000000000001,
+      "end_time": 2.021999999999999,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 25,
+      "onset_time": 1.300000000000001,
+      "end_time": 2.002000000000001,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 26,
+      "onset_time": 1.448000000000001,
+      "end_time": 2.2719999999999714,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 27,
+      "onset_time": 1.260000000000001,
+      "end_time": 2.0619999999999945,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 28,
+      "onset_time": 1.266000000000001,
+      "end_time": 2.0419999999999967,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 29,
+      "onset_time": 1.2500000000000009,
+      "end_time": 2.021999999999999,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 30,
+      "onset_time": 1.486000000000001,
+      "end_time": 2.3519999999999626,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 31,
+      "onset_time": 1.2280000000000009,
+      "end_time": 2.2819999999999703,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 32,
+      "onset_time": 1.270000000000001,
+      "end_time": 2.021999999999999,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 33,
+      "onset_time": 1.2440000000000009,
+      "end_time": 2.511999999999945,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 34,
+      "onset_time": 1.332000000000001,
+      "end_time": 2.012,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 35,
+      "onset_time": 1.486000000000001,
+      "end_time": 2.3519999999999626,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 36,
+      "onset_time": 1.2160000000000009,
+      "end_time": 2.7519999999999185,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 37,
+      "onset_time": 1.438000000000001,
+      "end_time": 2.131999999999987,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 38,
+      "onset_time": 1.5260000000000011,
+      "end_time": 3.471999999999839,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 39,
+      "onset_time": 1.262000000000001,
+      "end_time": 2.10199999999999,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 40,
+      "onset_time": 1.466000000000001,
+      "end_time": 2.291999999999969,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 41,
+      "onset_time": 1.5140000000000011,
+      "end_time": 2.421999999999955,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 42,
+      "onset_time": 1.5620000000000012,
+      "end_time": 2.221999999999977,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 43,
+      "onset_time": 1.328000000000001,
+      "end_time": 2.002000000000001,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 44,
+      "onset_time": 1.2200000000000009,
+      "end_time": 2.421999999999955,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 45,
+      "onset_time": 1.2460000000000009,
+      "end_time": 2.5719999999999383,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 46,
+      "onset_time": 1.434000000000001,
+      "end_time": 2.121999999999988,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 47,
+      "onset_time": 1.462000000000001,
+      "end_time": 2.2719999999999714,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 48,
+      "onset_time": 1.316000000000001,
+      "end_time": 2.012,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 49,
+      "onset_time": 1.326000000000001,
+      "end_time": 2.002000000000001,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 50,
+      "onset_time": 1.428000000000001,
+      "end_time": 2.111999999999989,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 51,
+      "onset_time": 1.5300000000000011,
+      "end_time": 4.811999999999692,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 52,
+      "onset_time": 1.290000000000001,
+      "end_time": 2.002000000000001,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 53,
+      "onset_time": 1.418000000000001,
+      "end_time": 2.111999999999989,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 54,
+      "onset_time": 1.294000000000001,
+      "end_time": 2.0619999999999945,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 55,
+      "onset_time": 1.2120000000000009,
+      "end_time": 2.781999999999915,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 56,
+      "onset_time": 1.2500000000000009,
+      "end_time": 2.021999999999999,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 57,
+      "onset_time": 1.258000000000001,
+      "end_time": 2.002000000000001,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 58,
+      "onset_time": 1.494000000000001,
+      "end_time": 2.3819999999999593,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 59,
+      "onset_time": 1.410000000000001,
+      "end_time": 2.10199999999999,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 60,
+      "onset_time": 1.5940000000000012,
+      "end_time": 2.6619999999999284,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 61,
+      "onset_time": 1.326000000000001,
+      "end_time": 2.002000000000001,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 62,
+      "onset_time": 1.2220000000000009,
+      "end_time": 2.5319999999999427,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 63,
+      "onset_time": 1.372000000000001,
+      "end_time": 2.0519999999999956,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 64,
+      "onset_time": 1.460000000000001,
+      "end_time": 2.2519999999999736,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 65,
+      "onset_time": 1.400000000000001,
+      "end_time": 6.901999999999462,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": true
+    },
+    {
+      "episode": 66,
+      "onset_time": 1.2320000000000009,
+      "end_time": 2.2719999999999714,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 67,
+      "onset_time": 1.444000000000001,
+      "end_time": 2.1419999999999857,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 68,
+      "onset_time": 1.402000000000001,
+      "end_time": 2.091999999999991,
+      "delivered_impulse_Ns": 52.000000000000064,
+      "survived": false
+    },
+    {
+      "episode": 69,
+      "onset_time": 1.5820000000000012,
+      "end_time": 2.391999999999958,
+      "delivered_impulse_Ns": 52.000000000000064,
+      "survived": false
+    },
+    {
+      "episode": 70,
+      "onset_time": 1.5420000000000011,
+      "end_time": 2.201999999999979,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 71,
+      "onset_time": 1.5400000000000011,
+      "end_time": 2.201999999999979,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 72,
+      "onset_time": 1.5620000000000012,
+      "end_time": 2.221999999999977,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 73,
+      "onset_time": 1.2280000000000009,
+      "end_time": 2.2819999999999703,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 74,
+      "onset_time": 1.424000000000001,
+      "end_time": 2.111999999999989,
+      "delivered_impulse_Ns": 52.000000000000064,
+      "survived": false
+    },
+    {
+      "episode": 75,
+      "onset_time": 1.402000000000001,
+      "end_time": 2.091999999999991,
+      "delivered_impulse_Ns": 52.000000000000064,
+      "survived": false
+    },
+    {
+      "episode": 76,
+      "onset_time": 1.270000000000001,
+      "end_time": 2.021999999999999,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 77,
+      "onset_time": 1.326000000000001,
+      "end_time": 2.002000000000001,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 78,
+      "onset_time": 1.2240000000000009,
+      "end_time": 4.491999999999727,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 79,
+      "onset_time": 1.426000000000001,
+      "end_time": 2.111999999999989,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 80,
+      "onset_time": 1.5240000000000011,
+      "end_time": 3.0619999999998844,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 81,
+      "onset_time": 1.5360000000000011,
+      "end_time": 2.211999999999978,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 82,
+      "onset_time": 1.478000000000001,
+      "end_time": 2.3319999999999648,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 83,
+      "onset_time": 1.436000000000001,
+      "end_time": 2.131999999999987,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 84,
+      "onset_time": 1.5340000000000011,
+      "end_time": 2.211999999999978,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 85,
+      "onset_time": 1.254000000000001,
+      "end_time": 2.031999999999998,
+      "delivered_impulse_Ns": 52.000000000000064,
+      "survived": false
+    },
+    {
+      "episode": 86,
+      "onset_time": 1.476000000000001,
+      "end_time": 2.421999999999955,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 87,
+      "onset_time": 1.354000000000001,
+      "end_time": 2.021999999999999,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 88,
+      "onset_time": 1.426000000000001,
+      "end_time": 2.111999999999989,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 89,
+      "onset_time": 1.5540000000000012,
+      "end_time": 2.211999999999978,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 90,
+      "onset_time": 1.434000000000001,
+      "end_time": 2.121999999999988,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 91,
+      "onset_time": 1.442000000000001,
+      "end_time": 2.411999999999956,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 92,
+      "onset_time": 1.5720000000000012,
+      "end_time": 2.2419999999999747,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 93,
+      "onset_time": 1.488000000000001,
+      "end_time": 2.3519999999999626,
+      "delivered_impulse_Ns": 52.000000000000064,
+      "survived": false
+    },
+    {
+      "episode": 94,
+      "onset_time": 1.276000000000001,
+      "end_time": 2.012,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 95,
+      "onset_time": 1.2460000000000009,
+      "end_time": 2.5719999999999383,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 96,
+      "onset_time": 1.356000000000001,
+      "end_time": 2.031999999999998,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 97,
+      "onset_time": 1.434000000000001,
+      "end_time": 2.121999999999988,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 98,
+      "onset_time": 1.358000000000001,
+      "end_time": 2.031999999999998,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 99,
+      "onset_time": 1.382000000000001,
+      "end_time": 2.0619999999999945,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 100,
+      "onset_time": 1.396000000000001,
+      "end_time": 2.131999999999987,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 101,
+      "onset_time": 1.5120000000000011,
+      "end_time": 2.3619999999999615,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 102,
+      "onset_time": 1.5360000000000011,
+      "end_time": 2.211999999999978,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 103,
+      "onset_time": 1.2300000000000009,
+      "end_time": 2.2719999999999714,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 104,
+      "onset_time": 1.5180000000000011,
+      "end_time": 2.391999999999958,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 105,
+      "onset_time": 1.466000000000001,
+      "end_time": 2.291999999999969,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 106,
+      "onset_time": 1.470000000000001,
+      "end_time": 2.291999999999969,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 107,
+      "onset_time": 1.286000000000001,
+      "end_time": 2.002000000000001,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 108,
+      "onset_time": 1.494000000000001,
+      "end_time": 2.3819999999999593,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 109,
+      "onset_time": 1.376000000000001,
+      "end_time": 2.0619999999999945,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 110,
+      "onset_time": 1.280000000000001,
+      "end_time": 2.012,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 111,
+      "onset_time": 1.2380000000000009,
+      "end_time": 2.5319999999999427,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 112,
+      "onset_time": 1.432000000000001,
+      "end_time": 2.121999999999988,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 113,
+      "onset_time": 1.5440000000000011,
+      "end_time": 2.201999999999979,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 114,
+      "onset_time": 1.320000000000001,
+      "end_time": 2.0419999999999967,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 115,
+      "onset_time": 1.2480000000000009,
+      "end_time": 2.121999999999988,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 116,
+      "onset_time": 1.2300000000000009,
+      "end_time": 2.2719999999999714,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 117,
+      "onset_time": 1.2460000000000009,
+      "end_time": 2.5719999999999383,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 118,
+      "onset_time": 1.270000000000001,
+      "end_time": 2.021999999999999,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 119,
+      "onset_time": 1.478000000000001,
+      "end_time": 2.3319999999999648,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 120,
+      "onset_time": 1.402000000000001,
+      "end_time": 2.091999999999991,
+      "delivered_impulse_Ns": 52.000000000000064,
+      "survived": false
+    },
+    {
+      "episode": 121,
+      "onset_time": 1.5060000000000011,
+      "end_time": 2.3719999999999604,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 122,
+      "onset_time": 1.2060000000000008,
+      "end_time": 2.031999999999998,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 123,
+      "onset_time": 1.5760000000000012,
+      "end_time": 2.2419999999999747,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 124,
+      "onset_time": 1.312000000000001,
+      "end_time": 2.012,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": false
+    },
+    {
+      "episode": 125,
+      "onset_time": 1.282000000000001,
+      "end_time": 2.012,
+      "delivered_impulse_Ns": 52.000000000000064,
+      "survived": false
+    },
+    {
+      "episode": 126,
+      "onset_time": 1.354000000000001,
+      "end_time": 2.021999999999999,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 127,
+      "onset_time": 1.462000000000001,
+      "end_time": 2.2719999999999714,
+      "delivered_impulse_Ns": 52.000000000000036,
+      "survived": false
+    },
+    {
+      "episode": 128,
+      "onset_time": 1.400000000000001,
+      "end_time": 6.901999999999462,
+      "delivered_impulse_Ns": 52.00000000000004,
+      "survived": true
+    }
+  ]
+}

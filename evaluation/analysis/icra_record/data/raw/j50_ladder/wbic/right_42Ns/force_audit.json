@@ -1,0 +1,29 @@
+{
+  "traces": [
+    {
+      "enabled": true,
+      "mode": "fixed",
+      "force_frame": "body_latched_at_onset",
+      "status": "validated",
+      "active_sample_count": 100,
+      "first_active_time_s": 3.824,
+      "last_active_time_s": 4.022,
+      "sample_period_s": 0.0019999999999997797,
+      "measured_duration_s": 0.19999999999997797,
+      "force_norm_min_N": 210.00017275617753,
+      "force_norm_max_N": 210.00017275617753,
+      "component_min_N": [
+        1.5625,
+        -209.984,
+        2.08588
+      ],
+      "component_max_N": [
+        1.5625,
+        -209.984,
+        2.08588
+      ],
+      "integrated_impulse_Ns": 42.00003455123088,
+      "trace": "trace_run01.csv"
+    }
+  ]
+}

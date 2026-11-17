@@ -1,0 +1,14 @@
+# Training overlay for the X policy. Inherits the shared robot/plant/controller
+# parameters and every RL default from envpool.toml; only training-specific
+# deltas belong below.
+%include envpool.toml
+
+[rl_command_source]
+desired_velocity = [0.8, 0.0, 0.0]
+policy_base_velocity = [0.8, 0.0, 0.0]
+policy_random_vx_min = 0.0
+policy_random_vx_max = 1.0
+policy_random_vy_min = -0.2
+policy_random_vy_max = 0.2
+policy_random_yaw_min = -0.2
+policy_random_yaw_max = 0.2

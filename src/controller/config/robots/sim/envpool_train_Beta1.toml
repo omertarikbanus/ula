@@ -1,0 +1,73 @@
+# Training overlay for the Z2 policy: envpool_train_Z.toml with one change --
+# the vertical training force raised from 40 N to 70 N. Inherits the shared
+# robot/plant/controller parameters and every RL default from envpool.toml;
+# only training-specific deltas belong below.
+%include envpool.toml
+
+[simulation]
+# Why: the 260804 Z evaluation (mu-fixed WBIC baseline, same push-recovery
+# harness) found Z's downward J50 sits in the unresolved (36, 44] N·s bracket
+# while WBIC's resolved to 87.2 [83.4, 90.3] N·s -- roughly 2x. A 20M-step
+# LR=1e-7 fine-tune of the existing Z checkpoint came back a null result
+# (ep_rew_mean flat, approx_kl ~200x below the original run's), which rules out
+# a policy-precision problem and points at training exposure instead: at 40 N
+# max, continuous i.i.d. resampling every 0.2s rarely coordinates into anything
+# close to a single ~40+ N·s downward pulse the way the evaluation harness's
+# one-shot pulse does. Raising the ceiling to 70 N is the direct lever for that;
+# X/Y stay at 40 since lateral is already statistically tied with WBIC post-mu-
+# fix (24.0 vs 25.2 N·s J50) and doesn't need it.
+external_force_max = [40.0, 40.0, 70.0]
+# Continuous forcing, not a pulse train: each axis is resampled i.i.d.
+# U(-max, +max) every external_force_interval and never released. Pulses with
+# rest were tried (external_force_on_duration/off_duration) and taught the
+# policy to go soft under a push -- the commanded force moved negative.
+# Continuous forcing is the only structure where it trended positive.
+#
+# Adaptive curriculum, off. It holds the disturbance at whatever magnitude the
+# robot survives ~60% of the time, and it does work -- probed against a 5 M
+# checkpoint the scale converged to 0.74 and the implied failure threshold
+# agreed with an independent evaluation. It just did not raise competence, so
+# it is left off here rather than adding a variable.
+external_force_curriculum_start = 0.3
+external_force_curriculum_min = 0.1
+# HISTORICAL: when this run was trained, _curriculum_scale was applied even with
+# the curriculum disabled, so the effective ceiling was [40, 40, 70] x 0.3 =
+# [12, 12, 21] N. That defect is fixed as of 2026-09-05, so re-running this file
+# now trains against the full [40, 40, 70] and will NOT reproduce Beta1. To
+# reproduce, set external_force_max = [12, 12, 21] above.
+# See docs/force_curriculum_scale_bug.md.
+
+[rl_command_source]
+desired_velocity = [0.8, 0.0, 0.0]
+policy_base_velocity = [0.8, 0.0, 0.0]
+policy_random_vx_min = 0.0
+policy_random_vx_max = 1.0
+policy_random_vy_min = -0.2
+policy_random_vy_max = 0.2
+policy_random_yaw_min = -0.2
+policy_random_yaw_max = 0.2
+# WBIC QP cost on relaxing floating-base acceleration, against W_rf = 1 on
+# deviating from the commanded foot forces. Measured slope from the policy's
+# vertical force command to the realised force:
+#     W=1000 -> 0.02   W=100 -> 0.19   W=10 -> 0.76
+# At the historical 1000 the QP discarded Fr_des outright, so that action head
+# received no gradient and sat at its initialisation through 16 M steps and a
+# 10x learning-rate increase. 10 restores authority while keeping the gait
+# stable (undisturbed 3/3, height jitter 6.5 mm vs 0.3 mm at 1000).
+#
+# (force_z_max itself is unchanged from envpool.toml's default 250.)
+# Lowering it to 150 -- to centre the neutral action (mapRange_ gives
+# force_z_max/2 per leg, x2 stance legs) on the 147 N
+# body weight -- looked principled and was measurably wrong: with the QP now
+# honouring the command, 250 N against 147 N of weight rides the robot at
+# 0.398 m while 150 N rides it at 0.325 m. Against the 0.20 m survival floor
+# that margin is the mechanism, and the change collapsed J50 from (36, 44] to
+# (16, 22]. Every run trained at 150 carries that handicap.
+floating_base_weight = 10.0
+
+[logserver]
+# Off for training. The per-episode client/CSV-writer churn (50 reconnects
+# in 35 min) is needless load across a 20 M-step run, and the force profile
+# is measured from the saved checkpoints instead -- a deterministic response
+# to a controlled push beats one noisy exploring episode.
+enabled = false

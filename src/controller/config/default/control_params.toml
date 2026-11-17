@@ -1,0 +1,238 @@
+# --- control_params.toml ---
+# Controller and user parameters (ported from Cheetah defaults).
+# Usage tags in comments:
+#   [active]      read and used by runtime logic.
+#   [loaded-only] read into structs but no in-tree consumer was found beyond loading/defaults.
+#   [ignored]     present in this file but not read from this section.
+# Notes are based on code search in this repo on 2026-02-14.
+
+[control_parameters]
+# [active] Read in src/modules/MdlControlParams.cc. Also overwritten each update from module period.
+controller_dt = 0.002
+# [active] Read in src/modules/MdlControlParams.cc; used for supervisor state selection and mode-dependent behavior.
+control_mode = 0   # K_PASSIVE
+# [loaded-only] Read in src/modules/MdlControlParams.cc into RobotControlParameters; no other consumer found.
+myValue = 2222
+# [loaded-only] Read in src/modules/MdlControlParams.cc into RobotControlParameters; no other consumer found.
+testValue = 23
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no downstream use found.
+stand_kp_cartesian = [300.0, 300.0, 50.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no downstream use found.
+stand_kd_cartesian = [5.0, 5.0, 5.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no downstream use found.
+kpCOM = [20.0, 20.0, 20.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no downstream use found.
+kdCOM = [3.0, 3.0, 3.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no downstream use found.
+kpBase = [150.0, 100.0, 50.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no downstream use found.
+kdBase = [20.0, 10.0, 10.0]
+# [active] Used in src/modules/MdlLegController.cc to bound commanded joint torque.
+# Unitree Go2 datasheet limits, [abad, hip, knee]. SHARED — both pipelines.
+max_torque = [23.7, 23.7, 45.43]
+
+# [active] Used by src/input/DesiredStateCommand.cpp and src/controllers/mpc/convex/ConvexMPCLocomotion.cpp to pick RC vs gamepad command path.
+use_rc = false
+
+[state_estimator]
+# [active] Read in src/modules/MdlStateEstimator.cc; used by src/estimators/StateEstimators.cc (KF setup/run).
+controller_dt = 0.002
+# [active] Read in src/modules/MdlStateEstimator.cc; scales KF process covariance in src/estimators/StateEstimators.cc.
+imu_process_noise_position = 0.02
+# [active] Read in src/modules/MdlStateEstimator.cc; scales KF process covariance in src/estimators/StateEstimators.cc.
+imu_process_noise_velocity = 0.02
+# [active] Read in src/modules/MdlStateEstimator.cc; scales KF process covariance in src/estimators/StateEstimators.cc.
+foot_process_noise_position = 0.002
+# [active] Read in src/modules/MdlStateEstimator.cc; scales KF measurement covariance in src/estimators/StateEstimators.cc.
+foot_sensor_noise_position = 0.001
+# [active] Read in src/modules/MdlStateEstimator.cc; scales KF measurement covariance in src/estimators/StateEstimators.cc.
+foot_sensor_noise_velocity = 0.1
+# [active] Read in src/modules/MdlStateEstimator.cc; scales KF z-foot measurement covariance in src/estimators/StateEstimators.cc.
+foot_height_sensor_noise = 0.001
+# [active] Read in src/modules/MdlStateEstimator.cc; enables simulated "cheater" state override in _applyCheaterState().
+# Where the controller's base state comes from:
+#   "estimator"   - the quadcontrol KF estimate from the (possibly corrupted)
+#                   sensors. The honest setting. CURRENTLY BROKEN: 0/10 no-push
+#                   survival even with perfectly clean sensors, because the KF
+#                   velocity estimate is wrong-signed during stance.
+#   "noisy_truth" - simulator truth perturbed by truth_noise_* half-widths.
+#                   The controller sees a bounded, declared error with no filter
+#                   dynamics behind it.
+#   "truth"       - simulator truth, unperturbed (the old cheater_mode = true).
+state_source = "noisy_truth"
+# Bounded, declared state error in place of ground truth, while the KF's
+# stance-velocity defect is unfixed. Magnitudes are representative of a good
+# quadruped estimator: orientation matches the configured IMU band
+# (sensor_imu_orientation_noise 0.05 rad ~ 2.9 deg); velocity is the order the
+# KF itself achieves (~0.1 m/s) but tightened to 0.05; position is 1 cm.
+# Rudin's legged_gym noise_scales, verified in quadruped_pd.h:
+#   lin_vel 0.1, ang_vel 0.2, gravity (~orientation) 0.05.
+# legged_gym's policy never observes base position, so there is no Rudin band
+# for it and it is left unperturbed.
+truth_noise_position = 0.0
+truth_noise_orientation = 0.05
+truth_noise_velocity = 0.1
+truth_noise_angular_velocity = 0.2
+truth_noise_seed = 314
+
+[user_parameters]
+# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp to select gait profile.
+cmpc_gait = 9
+# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp in x compensation integral update.
+cmpc_x_drag = 3
+# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp to switch sparse/dense MPC solver.
+cmpc_use_sparse = 0
+# [active] Used by supervisor and locomotion controllers to enable/disable WBIC path.
+use_wbc = 1
+# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp in swing foot placement.
+cmpc_bonus_swing = 0
+
+# [active] SHARED. Friction coefficient used by the WBIC contact cone
+# (SingleContact) and the convex-MPC force constraints. 75% of the simulator's
+# 0.6 (models/go2: foot and floor geoms), leaving a margin for surface
+# uncertainty.
+contact_mu = 0.45
+
+# [active] SHARED. Commanded trunk height (m), issued as pBody_des[2] by both
+# ConvexMPCLocomotion and MdlRLLocomotionState.
+body_height = 0.32
+
+# [active] SEPARABLE but compared-equal. WBIC QP weight on relaxing
+# floating-base acceleration, against W_rf = 1 on the commanded foot forces.
+# May differ between training and inference; must be equal across controllers
+# in any compared run, and reported with the results.
+floating_base_weight = 50.0
+
+# [active] Used by src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp for body position task gains.
+Kp_body = [100.0, 100.0, 100.0]
+# [active] Used by src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp for body position task damping.
+Kd_body = [30.0, 30.0, 30.0]
+
+# [active] Used by src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp for foot task gains.
+Kp_foot = [550.0, 550.0, 550.0]
+# [active] Used by src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp for foot task damping.
+Kd_foot = [10.0, 10.0, 10.0]
+
+# [active] Used by src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp for body orientation task gains.
+Kp_ori = [100.0, 100.0, 100.0]
+# [active] Used by src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp for body orientation task damping.
+Kd_ori = [10.0, 10.0, 10.0]
+
+# [active] Used by WBC joint-space tracking in src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp and WBC_Ctrl.cpp.
+Kp_joint = [5.0, 5.0, 5.0]
+# [active] Used by WBC joint-space tracking in src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp and WBC_Ctrl.cpp.
+Kd_joint = [3.0, 3.0, 3.0]
+
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+Q_pos = [20.0, 20.0, 20000.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+Q_vel = [0.0, 0.0, 0.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+Q_ori = [1500.0, 1900.0, 900.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+Q_ang = [30.0, 40.0, 10.0]
+
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+R_control = 1.1
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+R_prev = 2.0
+
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+two_leg_orient = [0.225, 9.1, 0.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+stance_legs = 4
+
+# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp and solver interface to select JCQP mode.
+use_jcqp = 0
+# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp -> update_solver_settings().
+jcqp_max_iter = 10000
+# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp -> update_solver_settings().
+jcqp_rho = 1e-07
+# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp -> update_solver_settings().
+jcqp_sigma = 1e-08
+# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp -> update_solver_settings().
+jcqp_alpha = 1.0
+# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp -> update_solver_settings().
+jcqp_terminate = 0.1
+
+# [loaded-only] Read in src/modules/MdlControlParams.cc; not used by current swing generation code.
+Swing_Kp_cartesian = [350.0, 350.0, 75.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; not used by current swing generation code.
+Swing_Kd_cartesian = [5.5, 5.5, 5.5]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; not used by current swing generation code.
+Swing_Kp_joint = [0.0, 0.0, 0.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; not used by current swing generation code.
+Swing_Kd_joint = [0.2, 0.2, 0.2]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; not used by current swing generation code.
+Swing_step_offset = [0.0, 0.05, -0.003]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; not used by current swing generation code.
+Swing_traj_height = 0.07
+# [loaded-only] Read in src/modules/MdlControlParams.cc; not used by current swing generation code.
+Swing_use_tau_ff = 0
+
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_Q_p = [10000.0, 10000.0, 100000.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_Q_theta = [5000.0, 10000.0, 2500.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_Q_dp = [2500.0, 2500.0, 500.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_Q_dtheta = [2.5, 2.5, 50.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_R_r = [350000.0, 350000.0, 350000.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_R_f = [0.001, 0.001, 0.001]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_H_r_trans = [1.0, 2.0, 1.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_H_r_rot = [1.0, 1.0, 0.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_H_theta0 = [1.25, 0.0, 0.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_H_phi0 = [-0.3, 0.02, 0.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_mass = 9.0
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_inertia = [0.07, 0.26, 0.242]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_gravity = [0.0, 0.0, -9.81]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_mu = 0.5
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_filter = [0.5, 0.1, 0.0]
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_use_pred_comp = 1
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_use_async_filt = 1
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_visualize_pred = 1
+# [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
+RPC_use_separate = 1
+
+# Desired state command limits/references from Cheetah config.
+# [loaded-only] All des_* values are read in src/modules/MdlControlParams.cc but not consumed by current modules.
+des_p = [0.0, 0.0, 0.26]
+des_theta = [0.0, 0.0, 0.0]
+des_dp = [0.0, 0.0, 0.0]
+des_dtheta = [0.0, 0.0, 0.0]
+des_theta_max = [0.0, 0.4, 0.0]
+des_dp_max = [1.0, 0.5, 0.0]
+des_dtheta_max = [0.0, 0.0, 3.0]
+
+# Gait tuning fields.
+# [loaded-only] All gait_* values below are read in src/modules/MdlControlParams.cc but not consumed by current modules.
+gait_type = 4
+gait_period_time = 0.5
+gait_switching_phase = 0.5
+gait_override = 4
+gait_max_leg_angle = 15
+gait_max_stance_time = 0.25
+gait_min_stance_time = 0.1
+
+[desired_state]
+# [active] Read in src/modules/MdlDesiredState.cc; seeds gamepad left stick when RC is disabled.
+left_stick = [0.0, 0.8]
+# [active] Read in src/modules/MdlDesiredState.cc; seeds gamepad right stick when RC is disabled.
+right_stick = [0.0, 0.0]
+# [active] Read in src/modules/MdlDesiredState.cc and propagated to DesiredCommand; used by balance-stand/jump logic.
+trigger_pressed = false
