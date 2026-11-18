@@ -1,7 +1,7 @@
 """EnvPool `QuadrupedPD-v1` behind rsl_rl v1.0.2's `VecEnv` interface.
 
 The environment itself reproduces unitree_rl_gym's `LeggedRobot` (see
-`envpool/mujoco/gym/quadruped_pd.h`). This adapter only
+`src/rl_env/quadruped_pd.h`). This adapter only
 reshapes EnvPool's API into the tensors `OnPolicyRunner` consumes, matching
 `LeggedRobot.step()`'s return contract:
 
@@ -23,6 +23,7 @@ import numpy as np
 import torch
 
 import envpool
+import ula_envs  # noqa: F401  (registers the Quadruped* task ids)
 
 TASK_ID = "QuadrupedPD-v1"
 EPISODE_LENGTH_S = 20.0

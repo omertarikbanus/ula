@@ -19,6 +19,7 @@ import sys
 import numpy as np
 
 import envpool
+import ula_envs  # noqa: F401  (registers the Quadruped* task ids)
 
 SIM_CONFIG = "/app/src/controller/config/robots/sim/envpool_train_rudin.toml"
 # The plant's limits, from the Go2 MJCF forcerange — not the recipe's stale

@@ -23,8 +23,7 @@ class VecAdapter(VecEnvWrapper):
     Also converts spaces to be SB3-compatible.
     """
     def __init__(self, venv: EnvPool):
-        # Set the number of environments from EnvPool's config.
-        venv.num_envs = venv.spec.config.num_envs
+        # EnvPool exposes num_envs (read-only), which VecEnvWrapper picks up.
         super().__init__(venv)
         
         # Convert the action space to Gymnasium's Box with float32 (SB3 requires this)

@@ -1,0 +1,145 @@
+"""ULA: quadruped RL environment (EnvPool extension) and controller."""
+
+module(name = "ula")
+
+bazel_dep(name = "abseil-cpp", version = "20260817.0", repo_name = "com_google_absl")
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "eigen", version = "3.4.0.bcr.3")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "pybind11_bazel", version = "3.0.3")
+bazel_dep(name = "rules_cc", version = "0.2.22")
+bazel_dep(name = "rules_python", version = "2.3.2")
+
+# Python 3.12, the dev image's runtime: headers for the extension module and
+# the interpreter for py_wheel.
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(
+    is_default = True,
+    python_version = "3.12",
+)
+
+pybind11 = use_extension("@pybind11_bazel//:internal_configure.bzl", "internal_configure_extension")
+use_repo(pybind11, "pybind11")
+
+# ---------------------------------------------------------------------------
+# Source checkouts in this repository (git submodules, kept unmodified). Each
+# gets its BUILD file from bazel/.
+# ---------------------------------------------------------------------------
+
+new_local_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "new_local_repository")
+
+# EnvPool v1.2.8 as a plain source tree, not as a Bazel module: depending on
+# its MODULE.bazel would pull in its whole dependency graph (boost, protobuf,
+# OpenCV, SDL, several pip hubs, ...) and needs root-only overrides. We only
+# need envpool/core, whose upstream BUILD file is used unchanged; the overlay
+# replaces just the root BUILD (see bazel/envpool.BUILD). Its native
+# dependencies are declared below.
+new_local_repository(
+    name = "envpool",
+    build_file = "//bazel:envpool.BUILD",
+    path = "third-party/envpool",
+)
+
+new_local_repository(
+    name = "rtrobot",
+    build_file = "//bazel:rtrobot.BUILD",
+    path = "third-party/rtrobot",
+)
+
+# ---------------------------------------------------------------------------
+# Archives pinned exactly as in EnvPool v1.2.8 (envpool/workspace0.bzl), with
+# EnvPool's BUILD files and patches. Keep in sync when bumping EnvPool.
+# ---------------------------------------------------------------------------
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "concurrentqueue",
+    build_file = "@envpool//third_party/concurrentqueue:concurrentqueue.BUILD",
+    sha256 = "4d6368a27492d86011fde5ca0cf386dce7c49cd425aa3d9b063ca6ec373a6ef3",
+    strip_prefix = "concurrentqueue-1.0.5",
+    urls = ["https://github.com/cameron314/concurrentqueue/archive/refs/tags/v1.0.5.tar.gz"],
+)
+
+http_archive(
+    name = "threadpool",
+    build_file = "@envpool//third_party/threadpool:threadpool.BUILD",
+    patches = ["@envpool//third_party/threadpool:invoke_result.patch"],
+    sha256 = "18854bb7ecc1fc9d7dda9c798a1ef0c81c2dd331d730c76c75f648189fa0c20f",
+    strip_prefix = "ThreadPool-9a42ec1329f259a5f4881a291db1dcb8f2ad9040",
+    urls = ["https://github.com/progschj/ThreadPool/archive/9a42ec1329f259a5f4881a291db1dcb8f2ad9040.zip"],
+)
+
+http_archive(
+    name = "openxla_ffi_headers",
+    build_file = "@envpool//third_party/openxla_ffi:ffi_api.BUILD",
+    sha256 = "4c89ecfff5a662a6edfb4e2d403fedf55be40a3a0079e3c2f8ba47b37c16eaab",
+    strip_prefix = "xla-dcf304bc5dca1932b99f740b911dbd73631a1a69/xla/ffi/api",
+    type = "tar.gz",
+    urls = ["https://codeload.github.com/openxla/xla/tar.gz/dcf304bc5dca1932b99f740b911dbd73631a1a69"],
+)
+
+# MuJoCo 3.11.0, built from source; the one MuJoCo for the whole build.
+http_archive(
+    name = "mujoco",
+    build_file = "@envpool//third_party/mujoco:mujoco.BUILD",
+    patch_args = ["-p1"],
+    patches = [
+        "@envpool//third_party/mujoco:idempotent_obj_decoder.patch",
+        "@envpool//third_party/mujoco:idempotent_stl_decoder.patch",
+        "@envpool//third_party/mujoco:windows_msvc_compat.patch",
+        "@envpool//third_party/mujoco:windows_msvc_c11_compat.patch",
+    ],
+    sha256 = "f6346a0bab22bc0db5cabfe299fd3819b8b9bab67907c1ec0d243c675635ea3d",
+    strip_prefix = "mujoco-3.11.0",
+    urls = ["https://github.com/google-deepmind/mujoco/archive/refs/tags/3.11.0.tar.gz"],
+)
+
+http_archive(
+    name = "ccd",
+    build_file = "@envpool//third_party/ccd:ccd.BUILD",
+    sha256 = "479994a86d32e2effcaad64204142000ee6b6b291fd1859ac6710aee8d00a482",
+    strip_prefix = "libccd-7931e764a19ef6b21b443376c699bbc9c6d4fba8",
+    urls = ["https://github.com/danfis/libccd/archive/7931e764a19ef6b21b443376c699bbc9c6d4fba8.tar.gz"],
+)
+
+http_archive(
+    name = "lodepng",
+    build_file = "@envpool//third_party/lodepng:lodepng.BUILD",
+    sha256 = "83d828c5478ffe7bad0e8ed80678ef826206becbd8cf70097b6cc4d29549389b",
+    strip_prefix = "lodepng-17d08dd26cac4d63f43af217ebd70318bfb8189c",
+    urls = ["https://github.com/lvandeve/lodepng/archive/17d08dd26cac4d63f43af217ebd70318bfb8189c.tar.gz"],
+)
+
+http_archive(
+    name = "marchingcubecpp",
+    build_file = "@envpool//third_party/marchingcubecpp:marchingcubecpp.BUILD",
+    sha256 = "227c10b2cffe886454b92a0e9ef9f0c9e8e001d00ea156cc37c8fc43055c9ca6",
+    strip_prefix = "MarchingCubeCpp-f03a1b3ec29b1d7d865691ca8aea4f1eb2c2873d",
+    urls = ["https://github.com/aparis69/MarchingCubeCpp/archive/f03a1b3ec29b1d7d865691ca8aea4f1eb2c2873d.tar.gz"],
+)
+
+http_archive(
+    name = "qhull",
+    build_file = "@envpool//third_party/qhull:qhull.BUILD",
+    sha256 = "421177cc21a7dcb4c1bbc51f65bc16f21d1f157814116bb5c341d694e23d154d",
+    strip_prefix = "qhull-d1c2fc0caa5f644f3a0f220290d4a868c68ed4f6",
+    urls = ["https://github.com/qhull/qhull/archive/d1c2fc0caa5f644f3a0f220290d4a868c68ed4f6.tar.gz"],
+)
+
+http_archive(
+    name = "tinyobjloader",
+    build_file = "@envpool//third_party/tinyobjloader:tinyobjloader.BUILD",
+    sha256 = "e334b2900380efdc19a0ea42e5e966a6a6a04831dd830dd42a80e28ce6d1e9be",
+    strip_prefix = "tinyobjloader-1421a10d6ed9742f5b2c1766d22faa6cfbc56248",
+    urls = ["https://github.com/tinyobjloader/tinyobjloader/archive/1421a10d6ed9742f5b2c1766d22faa6cfbc56248.tar.gz"],
+)
+
+# Also used by the controller's URDF parser; own BUILD file, see there.
+http_archive(
+    name = "tinyxml2",
+    build_file = "//bazel:tinyxml2.BUILD",
+    sha256 = "ab1a6700074ab4d468e46535545bb33aa4a74d794ab514fac64cc297fc7a2545",
+    strip_prefix = "tinyxml2-e6caeae85799003f4ca74ff26ee16a789bc2af48",
+    urls = ["https://github.com/leethomason/tinyxml2/archive/e6caeae85799003f4ca74ff26ee16a789bc2af48.tar.gz"],
+)

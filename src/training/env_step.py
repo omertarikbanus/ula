@@ -17,6 +17,7 @@ import numpy as np
 from packaging import version
 import time
 import envpool
+import ula_envs  # noqa: F401  (registers the Quadruped* task ids)
 is_legacy_gym = version.parse(gym.__version__) < version.parse("0.26.0")
 
 def gym_sync_step() -> None:

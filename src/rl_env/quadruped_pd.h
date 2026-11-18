@@ -14,8 +14,8 @@
 // Source-recipe constants and deliberate comparison-level changes are called
 // out at their definitions below.
 
-#ifndef ENVPOOL_MUJOCO_GYM_QUADRUPED_PD_H_
-#define ENVPOOL_MUJOCO_GYM_QUADRUPED_PD_H_
+#ifndef ULA_RL_ENV_QUADRUPED_PD_H_
+#define ULA_RL_ENV_QUADRUPED_PD_H_
 
 #include <algorithm>
 #include <array>
@@ -29,7 +29,7 @@
 
 #include "envpool/core/async_envpool.h"
 #include "envpool/core/env.h"
-#include "envpool/mujoco/gym/quadruped_domain_rand.h"
+#include "src/rl_env/quadruped_domain_rand.h"
 
 #include <Eigen/Dense>
 
@@ -648,4 +648,4 @@ using QuadrupedPDEnvPool = AsyncEnvPool<QuadrupedPDEnv>;
 
 }  // namespace mujoco_gym
 
-#endif  // ENVPOOL_MUJOCO_GYM_QUADRUPED_PD_H_
+#endif  // ULA_RL_ENV_QUADRUPED_PD_H_

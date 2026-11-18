@@ -16,6 +16,7 @@ force_z_max = 250 N (from envpool.toml). To command ~150 N/foot in z:
 """
 import numpy as np
 import envpool
+import ula_envs  # noqa: F401  (registers the Quadruped* task ids)
 
 SIM_CONFIG = "/app/src/controller/config/robots/sim/envpool.toml"
 FORCE_Z_MAX = 250.0

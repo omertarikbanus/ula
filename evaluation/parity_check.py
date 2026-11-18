@@ -111,7 +111,7 @@ def _run_proposed() -> str:
     installed envpool package.
     """
     program = (
-        "import envpool; "
+        "import envpool, ula_envs; "
         f"envpool.make_gym('QuadrupedWBC-v0', num_envs=1, "
         f"sim_config_path='{RL_SIM_CONFIG}').reset()"
     )

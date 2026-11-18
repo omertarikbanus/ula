@@ -7,8 +7,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]          # ula/ monorepo root
 RECORD = REPO / "evaluation" / "analysis" / "icra_record"
 TRAINING = REPO / "src" / "training"
-# registration.py is part of the envpool patch overlay: needs `make setup`.
-ENVPOOL_GYM = REPO / "third-party" / "envpool" / "envpool" / "mujoco" / "gym"
+ENVPOOL_GYM = REPO / "src" / "rl_env" / "ula_envs"   # registration.py
 
 
 def test_ladder_transition_arithmetic_is_six_by_seven():

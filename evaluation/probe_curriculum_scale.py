@@ -1,4 +1,5 @@
 import numpy as np, envpool, sys
+import ula_envs  # noqa: F401  (registers the Quadruped* task ids)
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import VecNormalize
 sys.path.insert(0, "/app/src/training")

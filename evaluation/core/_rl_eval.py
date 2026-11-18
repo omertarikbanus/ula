@@ -257,6 +257,7 @@ class _RslVecEnv:
 
     def __init__(self, config_path, overlay, seed, n):
         import envpool
+        import ula_envs  # noqa: F401  (registers the Quadruped* task ids)
         self._env = envpool.make(
             RSL_TASK_ID, env_type="gymnasium", num_envs=n, seed=seed,
             num_threads=min(n, os.cpu_count() or 1),

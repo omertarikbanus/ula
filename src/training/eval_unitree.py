@@ -40,6 +40,7 @@ sys.path.insert(0, "/app/evaluation")
 from rsl_rl.modules import ActorCritic  # noqa: E402  (vendored v1.0.2)
 
 import envpool  # noqa: E402
+import ula_envs  # noqa: E402,F401  (registers the Quadruped* task ids)
 from core.forces import impulse, noforce  # noqa: E402
 from core.metrics import T_EVAL, Z_MAX, Z_MIN  # noqa: E402
 

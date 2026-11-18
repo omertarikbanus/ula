@@ -1,0 +1,10 @@
+# One set of compile flags for every target in the build.
+build --compilation_mode=opt
+build --cxxopt=-std=c++17 --host_cxxopt=-std=c++17
+build --incompatible_strict_action_env
+
+# GitHub source archives can stall longer than the default read timeout.
+common --http_timeout_scaling=3
+# EnvPool's third_party BUILD files (used for MuJoCo and friends) glob
+# patterns that are empty for some archives, as EnvPool's own .bazelrc allows.
+common --noincompatible_disallow_empty_glob

@@ -10,34 +10,36 @@ what used to live in three repositories (`envpool` fork, `quadcontrol`,
 ## Layout
 
 ```
+MODULE.bazel      Bazel 9 (bzlmod) build: MuJoCo 3.11, EnvPool core, deps
+bazel/            BUILD files for the source checkouts used by MODULE.bazel
 src/controller/   controller (formerly quadcontrol): WBC/WBIC, MPC, estimators,
-                  supervisor, hardware drivers, configs, robot models. CMake.
-src/rl_env/       the RL environment (QuadrupedWBC / QuadrupedPD) as EnvPool
-                  C++ headers — source of truth, synced into third-party/envpool
+                  supervisor, hardware drivers, configs, robot models. Bazel
+                  libraries for the RL runtime; binaries still built by CMake.
+src/rl_env/       the RL environments (QuadrupedWBC / QuadrupedPD): C++ headers,
+                  the extension module and the `ula_envs` Python package
 src/training/     training / evaluation scripts (PPO via SB3, rsl_rl baseline)
 evaluation/       disturbance-recovery evaluation harness and analysis
 experiments/      training campaign launchers (run_*.sh)
-third-party/      upstream code, unmodified:
-                    envpool  (submodule, sail-sg/envpool @ f411fc2)
-                    rtrobot  (submodule)
+third-party/      upstream code:
+                    envpool  (submodule, sail-sg/envpool v1.2.8, unmodified)
+                    rtrobot  (submodule, unmodified)
                     rsl_rl   (submodule, v1.0.2)
                     osqp, qpOASES, SOEM, JCQP, Goldfarb_Optimizer, ... (vendored)
-patches/envpool/  the changes EnvPool needs to build the env (applied by `make setup`)
-docker/           reference copy of the dev image's Dockerfile/entrypoint
+docker/           the dev image's Dockerfile
 docs/             controller docs, old fork notes, legacy agent notes
 data/             training output, checkpoints, logs (gitignored)
 ```
 
 ## Quick start
 
-The RL side builds and runs in the existing dev image `envpool:may`
-(Bazel 6.5.0, MuJoCo 2.3.7 at `/root/mujoco`). The repository is mounted at
-`/app` inside the container `ula-dev`. The controller builds natively on the host.
+The RL side builds and runs in the dev image `ula:dev` (Ubuntu 24.04, Python
+3.12 venv at `/opt/venv`, `envpool==1.2.8`, Bazel via bazelisk; the version is
+pinned in `.bazelversion`). The repository is mounted at `/app` inside the
+container `ula-dev`. The controller binaries still build natively on the host.
 
 ```bash
 git submodule update --init      # once, after cloning
 make docker-up                   # start ula-dev in the background
-make setup                       # reset envpool to its pin, apply patches, sync src/rl_env
 make run                         # build + install the env wheel, run the smoke test
 make controller                  # host-native CMake build of rtrobot + controller
 make train EXP=v1_ours           # run experiments/run_v1_ours.sh
@@ -54,17 +56,24 @@ as `./data/...` resolve to `data/` at the repository root.
 
 ## Working on the environment
 
-- Edit the env in `src/rl_env/` and rebuild with `make build install`
-  (`build` re-syncs the headers first).
-- `third-party/envpool` must stay pristine in git. To change an upstream EnvPool
-  file, edit it in the submodule after `make setup`, then regenerate the patch:
-  `git -C third-party/envpool diff > patches/envpool/0001-ula-quadruped-env.patch`
-  (untracked synced headers are not part of the diff). `make setup` discards
-  uncommitted changes in the submodule, so regenerate the patch first.
+- The environments are our own EnvPool extension (`//src/rl_env:wheel`, Python
+  package `ula_envs`); EnvPool itself is the official `envpool` wheel. Code
+  that creates them imports the package first, which registers the task ids:
+
+  ```python
+  import envpool
+  import ula_envs  # noqa: F401
+  env = envpool.make("QuadrupedWBC-v1", env_type="gymnasium", num_envs=4)
+  ```
+
+- Edit `src/rl_env/` (or the controller) and rebuild with `make build install`.
+- `third-party/envpool` is used unmodified: Bazel reads its `envpool/core`
+  headers and BUILD files (see `MODULE.bazel`). Bumping EnvPool means moving
+  the submodule and syncing the archive pins in `MODULE.bazel`.
 
 ## Origin
 
 Assembled from the `main` branches of the previous repositories: envpool fork
 `c705dab` (upstream base `f411fc2`), quadcontrol `b611827`, rtrobot `d9d2e87`.
-Their git history stays in those repositories. `PLAN.md` describes the migration
-and the planned second pass.
+Their git history stays in those repositories. `PLAN.md` describes the migration;
+the tag `pass1` reproduces the original setup (EnvPool f411fc2 patch overlay, MuJoCo 2.3.7).

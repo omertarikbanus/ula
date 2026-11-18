@@ -16,8 +16,8 @@
 // against commit 0fd79b7 (the pre-Delta 54-dim env): the first 54 writes are
 // unchanged.
 
-#ifndef ENVPOOL_MUJOCO_GYM_QUADRUPED_WBC_H_
-#define ENVPOOL_MUJOCO_GYM_QUADRUPED_WBC_H_
+#ifndef ULA_RL_ENV_QUADRUPED_WBC_H_
+#define ULA_RL_ENV_QUADRUPED_WBC_H_
 
 #include <algorithm>
 #include <array>
@@ -36,7 +36,7 @@
 
 #include "envpool/core/async_envpool.h"
 #include "envpool/core/env.h"
-#include "envpool/mujoco/gym/quadruped_domain_rand.h"
+#include "src/rl_env/quadruped_domain_rand.h"
 
 #include <Eigen/Dense>
 
@@ -1155,4 +1155,4 @@ using QuadrupedWBCEnvPool = AsyncEnvPool<QuadrupedWBCEnv>;
 
 }  // namespace mujoco_gym
 
-#endif  // ENVPOOL_MUJOCO_GYM_QUADRUPED_WBC_H_
+#endif  // ULA_RL_ENV_QUADRUPED_WBC_H_

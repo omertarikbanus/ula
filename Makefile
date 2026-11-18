@@ -1,10 +1,8 @@
 SHELL          := /bin/bash
 ROOT           := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 APP            := /app
-IMAGE          ?= envpool:may
+IMAGE          ?= ula:dev
 CONTAINER_NAME ?= ula-dev
-BAZEL_VERSION  := 6.5.0
-ENVPOOL        := third-party/envpool
 DOCKER_GPU_FLAGS ?= #--gpus all -e NVIDIA_VISIBLE_DEVICES=all -e NVIDIA_DRIVER_CAPABILITIES=all
 EXTRA_DOCKER_RUN_ARGS ?=
 NOTEBOOK_PORT  ?= 8888
@@ -23,7 +21,6 @@ DOCKER_RUN_FLAGS = --network=host \
 	-v /:/host \
 	--shm-size=4gb \
 	--name $(CONTAINER_NAME) \
-	-e USE_BAZEL_VERSION=$(BAZEL_VERSION) \
 	-e DISPLAY=$(DISPLAY) \
 	-e QT_X11_NO_MITSHM=1 \
 	-e XAUTHORITY=/tmp/.docker.xauth \
@@ -88,80 +85,32 @@ docker-logs: ## Follow the dev container's logs
 	docker logs -f $(CONTAINER_NAME)
 
 # ---------------------------------------------------------------------------
-# RL environment (envpool overlay): setup, build, install, smoke, run
-# OWNER: agent A
+# RL environment: build, install, smoke, run
 # ---------------------------------------------------------------------------
-# third-party/envpool stays pristine upstream in git; `setup` resets its tracked
-# files to the pinned commit, applies patches/envpool/*.patch and copies the env
-# headers from src/rl_env (the source of truth) into the envpool tree.
-# build/install/smoke run inside the dev container (via $(call in_container,...)
-# re-invoking the _env-* targets below).
+# Bazel builds the ula_envs wheel (src/rl_env) against the unmodified EnvPool
+# checkout in third-party/envpool; everything runs inside the dev container.
 
-ENV_PATCHES   := $(sort $(wildcard patches/envpool/*.patch))
-RL_ENV_GYM    := quadruped_wbc.h quadruped_pd.h quadruped_domain_rand.h
-RL_ENV_MUJOCO := mbc_interface.h wbc_logger.h
-BAZEL_JOBS    ?= 6
-BUILD_LOG     := $(APP)/data/build.log
-WHEEL_DIR     := $(ENVPOOL)/bazel-bin/setup.runfiles/envpool/dist
-SMOKE_SCRIPT  ?= src/training/env_step.py
+BAZEL_JOBS ?= 6
+ENV_WHEEL  := bazel-bin/src/rl_env/ula_envs-0.1.0-cp312-cp312-linux_x86_64.whl
 
-.PHONY: setup sync-env build install smoke run _env-build _env-install
+.PHONY: build install smoke run
 
-setup: ## Init submodules, reset third-party/envpool to its pinned commit, apply patches, sync src/rl_env
-	git submodule update --init
-	@pinned=$$(git ls-files -s $(ENVPOOL) | awk '{print $$2}'); \
-	echo "Resetting $(ENVPOOL) tracked files to $$pinned"; \
-	git -C $(ENVPOOL) reset -q --hard $$pinned
-	@for p in $(ENV_PATCHES); do echo "Applying $$p"; git -C $(ENVPOOL) apply --whitespace=nowarn $(ROOT)/$$p || exit 1; done
-	@# Bazel's @pip_requirements reads requirements.txt (gitignored upstream, see
-	@# upstream's bazel-pip-requirement-release target).
-	ln -sf requirements-release.txt $(ENVPOOL)/third_party/pip_requirements/requirements.txt
-	@$(MAKE) --no-print-directory sync-env
+build: ## Build the ula_envs wheel with Bazel in the container (BAZEL_JOBS=6)
+	$(call in_container,bazel build --jobs=$(BAZEL_JOBS) //src/rl_env:wheel)
 
-sync-env: ## Copy src/rl_env/*.h into the envpool tree (picked up by build)
-	rsync -c $(addprefix src/rl_env/,$(RL_ENV_GYM)) $(ENVPOOL)/envpool/mujoco/gym/
-	rsync -c $(addprefix src/rl_env/,$(RL_ENV_MUJOCO)) $(ENVPOOL)/envpool/mujoco/
-
-build: sync-env ## Build the envpool wheel with Bazel in the container (log: data/build.log, BAZEL_JOBS=6)
-	$(call in_container,$(MAKE) --no-print-directory _env-build BAZEL_JOBS=$(BAZEL_JOBS))
-
-_env-build:
-	@mkdir -p $(dir $(BUILD_LOG))
-	@echo "Building envpool wheel (jobs=$(BAZEL_JOBS)), log: $(BUILD_LOG)"
-	@cd $(ENVPOOL) && USE_BAZEL_VERSION=$(BAZEL_VERSION) bazel run --config=release --jobs=$(BAZEL_JOBS) \
-		//:setup -- bdist_wheel > $(BUILD_LOG) 2>&1 \
-		|| { tail -n 40 $(BUILD_LOG); echo "Error: Bazel build failed, see $(BUILD_LOG)"; exit 1; }
-	@echo "Build completed."
-
-install: ## pip-install the built envpool wheel in the container
-	$(call in_container,$(MAKE) --no-print-directory _env-install)
-
-_env-install:
-	@set -euo pipefail; \
-	PY=$$(python3 -c 'import sys; print(f"cp{sys.version_info.major}{sys.version_info.minor}")'); \
-	PLATFORM=linux_$$(uname -m); \
-	echo "Detected Python: $$PY, platform: $$PLATFORM"; \
-	WHEEL=$$(ls -t $(WHEEL_DIR)/envpool-*-$$PY-$$PY-$$PLATFORM.whl 2>/dev/null | head -n 1); \
-	if [ -z "$$WHEEL" ]; then \
-	  echo "Error: no wheel for $$PY/$$PLATFORM in $(WHEEL_DIR). Available:"; \
-	  ls $(WHEEL_DIR)/*.whl 2>/dev/null || true; \
-	  exit 1; \
-	fi; \
-	echo "Installing wheel: $$WHEEL"; \
-	pip3 uninstall -y envpool || true; \
-	pip3 install "$$WHEEL"
+install: ## pip-install the built ula_envs wheel into the container's /opt/venv
+	$(call in_container,pip install --force-reinstall --no-deps $(ENV_WHEEL))
 
 smoke: ## Run src/training/env_step.py against the installed wheel (in the container)
-	$(call in_container,mkdir -p $(APP)/data/current && python3 $(SMOKE_SCRIPT))
+	$(call in_container,mkdir -p data/current && python3 src/training/env_step.py)
 
-run: ## build + install + smoke, with timing (the old `make run`)
+run: ## build + install + smoke, with timing
 	@set -euo pipefail; \
 	START=$$(date +%s); \
 	fmt() { E=$$(( $$(date +%s) - START )); echo "$$((E/3600))h $$(((E%3600)/60))m $$((E%60))s"; }; \
 	$(MAKE) --no-print-directory build; \
 	$(MAKE) --no-print-directory install; \
 	echo "Total build time: $$(fmt)"; \
-	echo "Running example..."; \
 	$(MAKE) --no-print-directory smoke; \
 	echo "Total execution time: $$(fmt)"
 

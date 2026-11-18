@@ -8,6 +8,7 @@ import logging
 import numpy as np
 import torch as th
 import envpool
+import ula_envs  # noqa: F401  (registers the Quadruped* task ids)
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import VecMonitor, VecNormalize
 from stable_baselines3.common.utils import get_schedule_fn

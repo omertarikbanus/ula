@@ -143,7 +143,7 @@ def _rsl_rl_sha256sums() -> str:
 
 def write_provenance(run_dir: Path, args, train_cfg: dict, env_kwargs: dict) -> None:
     import envpool
-    import envpool.mujoco as mj
+    import ula_envs
 
     repos = {"ula": ROOT}
     git = {}
@@ -165,7 +165,7 @@ def write_provenance(run_dir: Path, args, train_cfg: dict, env_kwargs: dict) -> 
         git[name] = {"head": _git(repo, "rev-parse", "HEAD").strip(),
                      "branch": _git(repo, "branch", "--show-current").strip(),
                      "diff_sha256": hashlib.sha256(diff.encode()).hexdigest()}
-    so_files = sorted(Path(mj.__file__).parent.glob("mujoco_gym_envpool*.so"))
+    so_files = sorted(Path(ula_envs.__file__).parent.glob("_quadruped*.so"))
     manifest = {
         "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "task_id": TASK_ID,

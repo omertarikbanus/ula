@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef ENVPOOL_MUJOCO_GYM_QUADRUPED_DOMAIN_RAND_H_
-#define ENVPOOL_MUJOCO_GYM_QUADRUPED_DOMAIN_RAND_H_
+#ifndef ULA_RL_ENV_QUADRUPED_DOMAIN_RAND_H_
+#define ULA_RL_ENV_QUADRUPED_DOMAIN_RAND_H_
 
 #include <array>
 #include <random>
@@ -50,4 +50,4 @@ struct FrictionRandomisation {
 
 }  // namespace mujoco_gym
 
-#endif  // ENVPOOL_MUJOCO_GYM_QUADRUPED_DOMAIN_RAND_H_
+#endif  // ULA_RL_ENV_QUADRUPED_DOMAIN_RAND_H_

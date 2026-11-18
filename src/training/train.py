@@ -586,7 +586,8 @@ def main():
                         collect_config(path.parent / line.strip().split()[1])
             collect_config(config_path)
             import envpool
-            library = Path(envpool.__file__).parent / "mujoco/mujoco_gym_envpool.so"
+            import ula_envs._quadruped
+            library = Path(ula_envs._quadruped.__file__)
             manifest = {"started": datetime.now().isoformat(), "args": vars(args), "config_sources": sources,
                         "envpool_module": envpool.__file__,
                         "simulator_library": str(library),

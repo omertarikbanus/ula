@@ -10,6 +10,7 @@ Usage: probe_vel.py <sim_config_path> <tag>
 import sys
 import numpy as np
 import envpool
+import ula_envs  # noqa: F401  (registers the Quadruped* task ids)
 
 FORCE_Z_MAX = 250.0
 TARGET_Z_N = 150.0

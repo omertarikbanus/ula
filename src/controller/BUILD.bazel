@@ -1,36 +1,130 @@
+# Controller libraries.
+#
+# For now these are the parts the RL environment (//src/rl_env) links: the
+# RLPipelineRuntime with WBIC, the RL modules and the MuJoCo simulation
+# driver. The remaining modules (MPC, stand-up, ...), the robot hardware
+# drivers and the simulation/robot binaries are still built by CMake.
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
 package(default_visibility = ["//visibility:public"])
 
+# Public headers (include/), included as e.g. "modules/MdlWBIC.hh".
 cc_library(
-    name = "quadcontrol_ctrl",
-    srcs = [
-        "src/controllers/LegController.cpp",
-        "src/controllers/FootSwingTrajectory.cpp",
-        "src/estimators/StateEstimators.cc",
-    ] + glob([
-        "src/controllers/wbc/**/*.cpp",
-        "src/dynamics/*.cpp",
-        "src/dynamics/*.cc",
-        "src/utilities/*.cpp",
-        "third-party/Goldfarb_Optimizer/*.cc",
-    ]),
+    name = "headers",
     hdrs = glob([
-        "include/control/**/*.h",
-        "include/control/**/*.hh",
-        "include/controllers/**/*.h",
-        "include/controllers/**/*.hpp",
-        "include/dynamics/**/*.h",
-        "include/dynamics/**/*.hh",
-        "include/estimators/**/*.hh",
-        "include/input/**/*.h",
-        "include/input/**/*.hh",
-        "include/math/**/*.h",
-        "include/parameters/**/*.h",
-        "include/types/**/*.h",
-        "include/utilities/**/*.h",
-        "third-party/Goldfarb_Optimizer/*.hh",
+        "include/**/*.h",
+        "include/**/*.hh",
+        "include/**/*.hpp",
     ]),
-    includes = [
-        "include",
-        "third-party",
+    includes = ["include"],
+    deps = [
+        "//third-party/Goldfarb_Optimizer:goldfarb",
+        "//third-party/JCQP:jcqp",
+        "@eigen",
+        "@mujoco//:mujoco_lib",
+        "@rtrobot//:rtclient",
+        "@rtrobot//:rtcore",
+    ],
+)
+
+cc_library(
+    name = "utilities",
+    srcs = glob(["src/utilities/*.cpp"]),
+    deps = [":headers"],
+)
+
+cc_library(
+    name = "dynamics",
+    srcs = glob([
+        "src/dynamics/*.cc",
+        "src/dynamics/*.cpp",
+    ]),
+    deps = [
+        ":headers",
+        ":utilities",
+        "@tinyxml2",
+    ],
+)
+
+cc_library(
+    name = "controllers",
+    srcs = [
+        "src/controllers/FootSwingTrajectory.cpp",
+        "src/controllers/LegController.cpp",
+    ] + glob(["src/controllers/wbc/**/*.cpp"]),
+    deps = [
+        ":dynamics",
+        ":headers",
+        ":utilities",
+        "//third-party/Goldfarb_Optimizer:goldfarb",
+    ],
+)
+
+cc_library(
+    name = "estimators",
+    srcs = ["src/estimators/StateEstimators.cc"],
+    deps = [
+        ":dynamics",
+        ":headers",
+    ],
+)
+
+# The rtcore modules the RL pipeline runs.
+cc_library(
+    name = "rl_modules",
+    srcs = [
+        "src/modules/MdlControlParams.cc",
+        "src/modules/MdlCtGaitScheduler.cc",
+        "src/modules/MdlFootstepPlanner.cc",
+        "src/modules/MdlLegController.cc",
+        "src/modules/MdlRLCommandSource.cc",
+        "src/modules/MdlRLJointPD.cc",
+        "src/modules/MdlRLLocomotionState.cc",
+        "src/modules/MdlStateEstimator.cc",
+        "src/modules/MdlWBIC.cc",
+    ],
+    deps = [
+        ":controllers",
+        ":dynamics",
+        ":estimators",
+        ":headers",
+        ":utilities",
+    ],
+)
+
+# MuJoCo simulation driver and simulated hardware.
+cc_library(
+    name = "mujoco_sim",
+    srcs = glob(["src/hardware/mujocohw/*.cc"]),
+    hdrs = glob(["src/hardware/mujocohw/*.hh"]),
+    includes = ["src/hardware/mujocohw"],
+    # Headless video recording through OSMesa (dlopen'ed at runtime).
+    local_defines = ["MDL_SIM_OSMESA=1"],
+    linkopts = [
+        "-lglfw",
+        "-ldl",
+    ],
+    deps = [
+        ":dynamics",
+        ":headers",
+        ":rl_modules",
+        "@mujoco//:mujoco_lib",
+        "@mujoco//:mujoco_stl_decoder_plugin_lib",
+    ],
+)
+
+# Supervisor + module graph driven step by step by the RL environment.
+cc_library(
+    name = "rl_runtime",
+    srcs = [
+        "src/core/RLPipelineRuntime.cc",
+        "src/supervisor/SupervisorStates.cc",
+    ],
+    deps = [
+        ":headers",
+        ":mujoco_sim",
+        ":rl_modules",
+        "@rtrobot//:rtclient",
     ],
 )
