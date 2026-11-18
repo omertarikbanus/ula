@@ -115,20 +115,27 @@ run: ## build + install + smoke, with timing
 	echo "Total execution time: $$(fmt)"
 
 # ---------------------------------------------------------------------------
-# Controller (CMake) and experiments: controller, train
-# OWNER: agent B
+# Controller: build, install, test
 # ---------------------------------------------------------------------------
+# Bazel builds the simulation and robot executables in the dev container (the
+# same Ubuntu as the host, so they also run natively). The install target puts
+# them next to the wrapper scripts in src/controller/bin, where the evaluation
+# harness looks for them (it runs `bin/sim.sh`).
 
-.PHONY: rtrobot controller train
+CONTROLLER_BIN := src/controller/bin
 
-rtrobot: ## Build third-party/rtrobot out-of-tree into build/rtrobot (host-native)
-	cmake -S $(ROOT)/third-party/rtrobot -B $(ROOT)/build/rtrobot -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$(ROOT)/build/rtrobot/install
-	cmake --build $(ROOT)/build/rtrobot -j4
+.PHONY: controller test train
 
-controller: rtrobot ## Build src/controller natively on the host into build/controller (-j4), install bin/ lib/ into src/controller
-	RTROBOT_DIR=$(ROOT)/third-party/rtrobot RTROBOT_BUILD_DIR=$(ROOT)/build/rtrobot cmake -S $(ROOT)/src/controller -B $(ROOT)/build/controller -DCMAKE_INSTALL_PREFIX=$(ROOT)/src/controller
-	cmake --build $(ROOT)/build/controller -j4
-	cmake --install $(ROOT)/build/controller
+controller: ## Build simulation + robot with Bazel and install them with sim.sh/robot.sh into src/controller/bin
+	$(call in_container,bazel build --jobs=$(BAZEL_JOBS) //src/controller:simulation //src/controller:robot)
+	$(call in_container,install -D -m 0755 -t $(CONTROLLER_BIN) bazel-bin/src/controller/simulation bazel-bin/src/controller/robot src/controller/scripts/sim.sh src/controller/scripts/robot.sh)
+
+test: ## Run all Bazel tests (controller C++ tests) in the container
+	$(call in_container,bazel test --jobs=$(BAZEL_JOBS) //...)
+
+# ---------------------------------------------------------------------------
+# Experiments
+# ---------------------------------------------------------------------------
 
 train: ## Run experiments/run_$(EXP).sh on the host, e.g. make train EXP=v9
 	@if [ -z "$(EXP)" ]; then \

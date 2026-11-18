@@ -1,0 +1,36 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+# OSQP 0.6 with the QDLDL direct linear-system solver (sparse MPC); included
+# as "osqp.h". Its headers include each other by bare name, hence the include
+# directories. include/osqp_configure.h is the checked-in generated config.
+cc_library(
+    name = "osqp",
+    srcs = glob([
+        "src/*.c",
+        "lin_sys/lib_handler.c",
+        "lin_sys/direct/qdldl/qdldl_interface.c",
+        "lin_sys/direct/qdldl/qdldl_sources/src/qdldl.c",
+        "lin_sys/direct/qdldl/amd/src/*.c",
+    ]),
+    hdrs = glob([
+        "include/*.h",
+        "lin_sys/lib_handler.h",
+        "lin_sys/direct/qdldl/*.h",
+        "lin_sys/direct/qdldl/qdldl_sources/include/*.h",
+        "lin_sys/direct/qdldl/amd/include/*.h",
+    ]),
+    includes = [
+        "include",
+        "lin_sys",
+        "lin_sys/direct/qdldl",
+        "lin_sys/direct/qdldl/amd/include",
+        "lin_sys/direct/qdldl/qdldl_sources/include",
+    ],
+    linkopts = [
+        "-ldl",
+        "-lm",
+        "-lrt",
+    ],
+)

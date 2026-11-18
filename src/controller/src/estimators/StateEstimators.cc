@@ -6,9 +6,6 @@
  * strictly prohibited.
  */
 
-// Avoid Eigen vectorization over-reads on 3x1 temporaries in this estimator.
-#define EIGEN_DONT_VECTORIZE
-
 #include "estimators/StateEstimators.hh"
 
 #include <algorithm>

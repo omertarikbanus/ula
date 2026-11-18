@@ -2,6 +2,11 @@
 build --compilation_mode=opt
 build --cxxopt=-std=c++17 --host_cxxopt=-std=c++17
 build --incompatible_strict_action_env
+# Eigen without vectorization everywhere, as the controller always ran (and
+# runs on the robot). It must be one setting for the whole build: Eigen's
+# layout and alignment depend on it, so mixing it across translation units
+# is an ODR violation.
+build --copt=-DEIGEN_DONT_VECTORIZE --host_copt=-DEIGEN_DONT_VECTORIZE
 
 # GitHub source archives can stall longer than the default read timeout.
 common --http_timeout_scaling=3

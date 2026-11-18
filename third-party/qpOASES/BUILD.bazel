@@ -1,0 +1,15 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+# qpOASES active-set QP solver (dense MPC); included as <qpOASES.hpp>.
+cc_library(
+    name = "qpoases",
+    srcs = glob(["src/*.cpp"]),
+    hdrs = glob([
+        "include/**/*.hpp",
+        "include/**/*.ipp",
+    ]),
+    defines = ["__NO_COPYRIGHT__"],
+    includes = ["include"],
+)

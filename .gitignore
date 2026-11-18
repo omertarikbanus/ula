@@ -14,8 +14,7 @@ __pycache__/
 MUJOCO_LOG.TXT
 .venv/
 
-# Controller install tree (cmake --install into src/controller)
+# Controller executables installed by `make controller`
 /src/controller/bin/
-/src/controller/lib/
 /src/controller/data/current/
 *.mat

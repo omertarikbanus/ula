@@ -1,28 +1,49 @@
-# Controller libraries.
+# Controller (formerly quadcontrol): libraries, the `simulation` and `robot`
+# executables and the tests.
 #
-# For now these are the parts the RL environment (//src/rl_env) links: the
-# RLPipelineRuntime with WBIC, the RL modules and the MuJoCo simulation
-# driver. The remaining modules (MPC, stand-up, ...), the robot hardware
-# drivers and the simulation/robot binaries are still built by CMake.
+#   headers, utilities, dynamics, input, parameters, estimators, controllers
+#                    model, state estimation, leg and whole-body control
+#   mpc              convex (qpOASES/JCQP) and sparse (OSQP) MPC
+#   rl_modules       rtcore modules the RL pipeline runs (WBIC path)
+#   modules          the remaining rtcore modules (MPC, stand-up, ...)
+#   mujoco_sim       MuJoCo simulation driver and simulated hardware
+#   robot_hw         real-robot drivers (CAN motors, IMU, clock)
+#   supervisor       supervisor state machine
+#   rl_runtime       module graph the RL environment steps (//src/rl_env)
+#   core             module registry of the executables
+#   simulation/robot the executables; installed by `make controller`
+#
+# Eigen runs without vectorization in the whole build (--copt in /.bazelrc).
 
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 package(default_visibility = ["//visibility:public"])
 
-# Public headers (include/), included as e.g. "modules/MdlWBIC.hh".
+# Headers that need no solver or simulator: included as e.g.
+# "modules/MdlWBIC.hh" from include/. The MPC headers and the MuJoCo-facing
+# RLPipelineRuntime.hh belong to the libraries that pull in their dependencies.
 cc_library(
     name = "headers",
-    hdrs = glob([
-        "include/**/*.h",
-        "include/**/*.hh",
-        "include/**/*.hpp",
-    ]),
+    hdrs = glob(
+        [
+            "include/**/*.h",
+            "include/**/*.hh",
+            "include/**/*.hpp",
+        ],
+        exclude = [
+            "include/controllers/mpc/**",
+            "include/modules/MdlConvexMPC.hh",
+            "include/modules/MdlDesiredState.hh",
+            "include/modules/MdlDrawSquare.hh",
+            "include/modules/MdlLegControl.hh",
+            "include/modules/MdlStandUp.hh",
+            "include/supervisor/RLPipelineRuntime.hh",
+        ],
+    ),
     includes = ["include"],
     deps = [
         "//third-party/Goldfarb_Optimizer:goldfarb",
-        "//third-party/JCQP:jcqp",
         "@eigen",
-        "@mujoco//:mujoco_lib",
         "@rtrobot//:rtclient",
         "@rtrobot//:rtcore",
     ],
@@ -48,6 +69,28 @@ cc_library(
 )
 
 cc_library(
+    name = "input",
+    srcs = glob(["src/input/*.cpp"]),
+    deps = [":headers"],
+)
+
+cc_library(
+    name = "parameters",
+    srcs = glob(["src/parameters/*.cc"]),
+    deps = [":headers"],
+)
+
+cc_library(
+    name = "estimators",
+    srcs = ["src/estimators/StateEstimators.cc"],
+    deps = [
+        ":dynamics",
+        ":headers",
+    ],
+)
+
+# Leg controller, swing trajectories and WBC/WBIC.
+cc_library(
     name = "controllers",
     srcs = [
         "src/controllers/FootSwingTrajectory.cpp",
@@ -62,11 +105,16 @@ cc_library(
 )
 
 cc_library(
-    name = "estimators",
-    srcs = ["src/estimators/StateEstimators.cc"],
+    name = "mpc",
+    srcs = glob(["src/controllers/mpc/**/*.cpp"]),
+    hdrs = glob(["include/controllers/mpc/**/*.h"]),
     deps = [
         ":dynamics",
         ":headers",
+        ":utilities",
+        "//third-party/JCQP:jcqp",
+        "//third-party/osqp",
+        "//third-party/qpOASES:qpoases",
     ],
 )
 
@@ -93,38 +141,151 @@ cc_library(
     ],
 )
 
+# Modules of the model-predictive pipeline and the stand-up behaviour.
+cc_library(
+    name = "modules",
+    srcs = [
+        "src/modules/MdlConvexMPC.cc",
+        "src/modules/MdlDesiredState.cc",
+        "src/modules/MdlDrawSquare.cc",
+        "src/modules/MdlLegControl.cc",
+        "src/modules/MdlStandUp.cc",
+    ],
+    hdrs = [
+        "include/modules/MdlConvexMPC.hh",
+        "include/modules/MdlDesiredState.hh",
+        "include/modules/MdlDrawSquare.hh",
+        "include/modules/MdlLegControl.hh",
+        "include/modules/MdlStandUp.hh",
+    ],
+    deps = [
+        ":controllers",
+        ":dynamics",
+        ":estimators",
+        ":headers",
+        ":input",
+        ":mpc",
+        ":parameters",
+        ":utilities",
+    ],
+)
+
 # MuJoCo simulation driver and simulated hardware.
 cc_library(
     name = "mujoco_sim",
     srcs = glob(["src/hardware/mujocohw/*.cc"]),
     hdrs = glob(["src/hardware/mujocohw/*.hh"]),
     includes = ["src/hardware/mujocohw"],
-    # Headless video recording through OSMesa (dlopen'ed at runtime).
-    local_defines = ["MDL_SIM_OSMESA=1"],
     linkopts = [
-        "-lglfw",
         "-ldl",
+        "-lglfw",
+        "-lpthread",
     ],
+    # Headless video recording through OSMesa, which MdlSimDriver dlopen()s
+    # on demand; linking libOSMesa would break windowed rendering.
+    local_defines = ["MDL_SIM_OSMESA=1"],
     deps = [
         ":dynamics",
         ":headers",
+        ":modules",
         ":rl_modules",
         "@mujoco//:mujoco_lib",
         "@mujoco//:mujoco_stl_decoder_plugin_lib",
+        "@tinyxml2",
     ],
 )
 
-# Supervisor + module graph driven step by step by the RL environment.
+# Real-robot hardware: CAN motors, VectorNav IMU, real-time clock.
 cc_library(
-    name = "rl_runtime",
+    name = "robot_hw",
+    srcs = glob(["src/hardware/robothw/*.cc"]),
+    hdrs = glob(["src/hardware/robothw/*.hh"]),
+    includes = ["src/hardware/robothw"],
+    linkopts = ["-lpthread"],
+    deps = [":headers"],
+)
+
+cc_library(
+    name = "supervisor",
     srcs = [
-        "src/core/RLPipelineRuntime.cc",
+        "src/supervisor/Supervisor.cc",
         "src/supervisor/SupervisorStates.cc",
     ],
+    hdrs = ["src/supervisor/Supervisor.hh"],
+    includes = ["src/supervisor"],
+    deps = [
+        ":headers",
+        ":modules",
+        ":rl_modules",
+        "@rtrobot//:rtclient",
+    ],
+)
+
+# Module graph driven step by step by the RL environment.
+cc_library(
+    name = "rl_runtime",
+    srcs = ["src/core/RLPipelineRuntime.cc"],
+    hdrs = ["include/supervisor/RLPipelineRuntime.hh"],
     deps = [
         ":headers",
         ":mujoco_sim",
         ":rl_modules",
+        ":supervisor",
+        "@mujoco//:mujoco_lib",
+    ],
+)
+
+# Creates and activates the modules of the executables.
+cc_library(
+    name = "core",
+    srcs = ["src/core/CoreModules.cc"],
+    deps = [
+        ":headers",
+        ":modules",
+        ":rl_modules",
+        "@rtrobot//:rtcore",
+    ],
+)
+
+cc_binary(
+    name = "simulation",
+    srcs = ["src/supervisor/main.cc"],
+    deps = [
+        ":core",
+        ":mujoco_sim",
+        ":supervisor",
         "@rtrobot//:rtclient",
+        "@rtrobot//:rtcore",
+    ],
+)
+
+cc_binary(
+    name = "robot",
+    srcs = ["src/supervisor/main.cc"],
+    deps = [
+        ":core",
+        ":robot_hw",
+        ":supervisor",
+        "@rtrobot//:rtclient",
+        "@rtrobot//:rtcore",
+    ],
+)
+
+cc_test(
+    name = "test_contact_friction",
+    srcs = ["src/tests/test_contact_friction.cc"],
+    deps = [
+        ":controllers",
+        ":dynamics",
+        ":headers",
+    ],
+)
+
+cc_test(
+    name = "test_quadruped_kinematics",
+    srcs = ["src/tests/test_quadruped_kinematics.cc"],
+    deps = [
+        ":dynamics",
+        ":headers",
     ],
 )
