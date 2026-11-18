@@ -11,6 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]   # ula/ repo root
 sys.path[:0] = [str(ROOT), str(ROOT / 'src' / 'controller'), str(ROOT / 'evaluation')]
 from simulator_lock import SimulatorLock
+from core import results as R
 from core.forces import impulse
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -18,7 +19,7 @@ parser.add_argument('--run-dir', required=True, help='New results directory name
 args = parser.parse_args()
 if not args.run_dir or Path(args.run_dir).name != args.run_dir or args.run_dir in ('.', '..'):
     parser.error('--run-dir must be a single directory name')
-OUT = ROOT / 'evaluation' / 'results' / args.run_dir
+OUT = R.RESULTS_DIR / args.run_dir
 OUT.mkdir(parents=True, exist_ok=False)
 MODEL = '/app/data/gamma5_stage3/quadruped_ppo_model_ckpt_4000256.zip'
 report = []
@@ -43,7 +44,7 @@ with SimulatorLock(purpose='Workstream A native versus adapted observation regre
             code += 'e.main()'
             args = ['docker', 'exec', '-w', '/app/src/controller', 'ula-dev', 'python3', '-c', code,
                     '--stub-b64', stub, '--runs', '64', '--model', MODEL,
-                    '--out', '/app/' + str(directory.relative_to(ROOT)),
+                    '--out', R.container_path(directory),
                     '--seed', str(seed), '--trace-runs', '0', '--survival-only']
             print('Starting', name, flush=True)
             with (directory / 'eval.log').open('w') as log:

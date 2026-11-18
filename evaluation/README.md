@@ -1,6 +1,7 @@
-# evaluations/ — quadruped disturbance-recovery harness
+# evaluation/ — quadruped disturbance-recovery harness
 
-The authoritative paper definition is `docs/ICRA_PAPER_REFERENCE.md`. This file
+The authoritative paper definition is
+`../docs/controller/docs/ICRA_PAPER_REFERENCE.md`. This file
 documents how to execute and audit it.
 
 There is one entrypoint, one base config per pipeline, and no persistent
@@ -16,8 +17,8 @@ paper arms. All three keys and labels are registered in `core/controllers.py`.
 
 | key | results tag | legend label | method |
 |-----|-------------|--------------|--------|
-| `kim` | `wbic` | **Kim et al.** | MPC+WBIC: convex MPC tracked by whole-body impulse control. Host native `bin/simulation`, no model. Derived from MIT Cheetah Software (`docs/ARCHITECTURE.md`). arXiv:1909.06586. |
-| `rudin` | `rl_rudin` | **Rudin et al.** | End-to-end PPO emitting 12 joint-position targets to fixed joint PD at 50 Hz. The official three-seed artifacts are `envpool/data/rudin_add_height/v1_seed{1,2,3}/model_500.pt`; pass one explicitly with `--rl-model-rudin`. |
+| `kim` | `wbic` | **Kim et al.** | MPC+WBIC: convex MPC tracked by whole-body impulse control. Host native `bin/simulation`, no model. Derived from MIT Cheetah Software (`../docs/controller/docs/ARCHITECTURE.md`). arXiv:1909.06586. |
+| `rudin` | `rl_rudin` | **Rudin et al.** | End-to-end PPO emitting 12 joint-position targets to fixed joint PD at 50 Hz. The official three-seed artifacts are `rudin_add_height/v1_seed{1,2,3}/model_500.pt` under the old workspace's `envpool/data/` (or under this repo's `data/` if copied there); pass one explicitly with `--rl-model-rudin`. |
 | `ours` | `rl_ours` | **Ours** | Hierarchical residual learning: the policy modifies body commands, stance forces, footsteps, body height, and gait cadence while gait scheduling, footstep planning, and WBIC remain in the execution stack. Pass the selected seed/checkpoint explicitly with `--rl-model-ours`. |
 
 Legend labels are first-author-or-"Ours" — short enough for a figure legend and
@@ -27,8 +28,8 @@ renamed: the saved baseline directory and every existing sweep use it, and
 `j50.py` finds them by name. Tag is storage, label is presentation.
 
 
-The baseline under `analysis/icra_record/` and
-`analysis/baselines/wbic_20260907/` belongs to the superseded force-pulse study.
+The baseline in the analysis record (`icra_record/`, `baselines/wbic_20260907/`)
+belongs to the superseded force-pulse study.
 It cannot be copied into a current velocity-change comparison. Final paper
 runs must collect Kim on the same fixed velocity ladder, plant, protocol, and
 evaluation-seed schedule as the two learned methods.
@@ -37,7 +38,7 @@ evaluation-seed schedule as the two learned methods.
 and historical scripts. Those defaults do not define the paper artifacts.
 Always pass the exact learned checkpoint in a paper run.
 
-RL controllers run in the `envpool-dev` container.
+RL controllers run in the `ula-dev` container.
 
 ### Retired arms — do not use in new figures
 
@@ -46,8 +47,8 @@ RL controllers run in the `envpool-dev` container.
 checkpoints predate Gamma1, which changed the shared observation and action
 dimensions (46→54, 24→25) for the whole envpool build, so `VecNormalize.load()`
 throws a shape mismatch on them today. Their published numbers stand as
-historical record only. The models are archived under
-`envpool/data/_archive/` — see that directory's README.
+historical record only. The models are archived under `envpool/data/_archive/` in the old workspace
+(`~/quadruped_ws`).
 
 The **Delta** line (asymmetric privileged critic, 61-dim observation) is
 **work in progress** and is not an arm in this paper.
@@ -57,6 +58,38 @@ pass `--rl-model-<key> <path>` (see `run.py sweep --help`) to point an existing
 RL key at any model. This is how Gamma3 and Gamma4 were evaluated; their J50
 results appear under the overridden key's tag, not a `Gamma3`/`Gamma4` tag.
 
+
+## Where evaluation data lives
+
+No evaluation output is tracked in this repository. Both roots are defined once,
+in `core/results.py`, and each can be moved with an environment variable:
+
+| variable | default | contents |
+|---|---|---|
+| `ULA_EVAL_RESULTS` | `data/evaluation/results` | episodes: `<test>/<tag>/<cell>/summary.csv`, traces, `cell_meta.json` |
+| `ULA_EVAL_ANALYSIS` | `data/evaluation/analysis` | tables and figures: `journal_*_*.csv`, `j50_table.*`, `fig_*`, `master_j50.csv` |
+
+Both defaults sit in the gitignored `data/` tree, relative to the repository
+root (`/app/data/...` in the container, which mounts the repository at `/app`).
+
+The ICRA/analysis record and the old sweep outputs live in the old workspace
+(`~/quadruped_ws/quadcontrol/evaluations/{results,analysis}`) and are read in
+place — nothing needs copying. Read the archived sweeps there and let new
+figures land in the gitignored `data/` tree:
+
+```bash
+export ULA_EVAL_RESULTS=~/quadruped_ws/quadcontrol/evaluations/results
+python3 evaluation/j50.py --run 20260909_j50_ladder   # writes data/evaluation/analysis/
+```
+
+Point `ULA_EVAL_ANALYSIS` at the old workspace only for scripts that *read* it:
+the ICRA record consistency test and the `baselines/wbic_20260907/j50.csv`
+baseline used by `checkpoint_screen.py` and `final_eval.py`.
+
+`ULA_EVAL_RESULTS` must stay inside the repository when RL cells are evaluated:
+those run in `ula-dev`, which only sees `/app`, so a root outside the mount is
+rejected with an error rather than written somewhere else. WBIC cells and all
+post-processing (plots, tables, J50) run on the host and accept any path.
 
 ## How force injection works (the key design point)
 
@@ -153,7 +186,7 @@ The final paper definition is base height within `[0.20, 0.75]` m for the full
 5.5 s post-disturbance window. The implementation is not yet aligned: current
 truth-enabled logs and the vectorized RL path label a base-contact/attitude rule
 as `common_fall_v1`, while only legacy logs use the height band. This is a
-blocking item in `docs/OPEN_ITEMS.md`. Do not collect final cells or treat
+blocking item in `../docs/controller/docs/OPEN_ITEMS.md`. Do not collect final cells or treat
 existing `common_fall_v1` metadata as proof of the height-band rule until the
 native, serial-RL, and vectorized-RL paths have been made identical and tested.
 
@@ -282,8 +315,8 @@ python3 run.py analyse --run <results-folder> --expected-runs 100 \
 ```
 
 This writes `journal_episode_metrics.csv`, `journal_metrics_long.csv`, and
-`journal_protocol.json` under `analysis/<results-folder>/`. Survival receives a
-Wilson interval; continuous metrics receive a seeded episode-bootstrap
+`journal_protocol.json` under `$ULA_EVAL_ANALYSIS/<results-folder>/`. Survival
+receives a Wilson interval; continuous metrics receive a seeded episode-bootstrap
 interval for the mean. Incomplete cells and controller-unmatched cells are
 excluded and listed in the protocol JSON. Existing summaries are not
 retroactively populated with the new fields; collect new episodes to obtain
@@ -342,10 +375,9 @@ python3 journal_plots.py --run <run> \    # fig_tracking, fig_effort,
   dataviz-anti-pattern and unreadable to red-green colorblind readers, which
   matters more than usual on a chart about push-recovery *failure*.
 
-## Usage (run from the HOST)
+## Usage (run from the HOST, at the repository root)
 
 ```bash
-cd quadcontrol/evaluations
 
 # Development-only range finder. Do not combine its adaptive grid with final
 # controller comparisons.
@@ -359,7 +391,7 @@ python3 run.py sweep --controllers ours --disturbance velocity \
     --dirs fwd,back,left,right,up,down \
     --impulses 0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,4.5,5.0 \
     --runs 100 --seed <SEED_MAPPING_PENDING> --survival-only \
-    --rl-model-ours /app/envpool/data/<RUN>/<CHECKPOINT>.zip \
+    --rl-model-ours <path-to-checkpoint>/<RUN>/<CHECKPOINT>.zip \
     --run-dir <RUN_AND_EVALUATION_SEED>
 
 # Ablation (impulse vs sustained force):
@@ -377,7 +409,7 @@ python3 run.py analyse --run <results-folder> --expected-runs 100
 
 **Never run ordinary WBIC and RL concurrently** — both bind LogServer UDP 5500. `run.py`
 runs the requested controllers serially and holds the shared nonblocking
-`quadcontrol/data/current/.simulator.lock` for every simulator-using command.
+`src/controller/data/current/.simulator.lock` for every simulator-using command.
 This prevents a final evaluation, another evaluation process, and autotuning
 from overlapping; a conflicting invocation fails immediately and reports the
 recorded lock owner. Plotting does not acquire the simulator lock.
@@ -405,24 +437,28 @@ core/
   trace.py             downsampled per-episode trace_run*.csv archive + force audit
   runner.py            run_wbic (host), run_rl (docker exec), run_cell (+retry)
   _rl_eval.py          in-container RL evaluator (invoked by runner.run_rl)
-  results.py           results/<test>/<tag>/<cell>/summary.csv layout
+  results.py           the only definition of RESULTS_DIR / ANALYSIS_DIR
+                       (<test>/<tag>/<cell>/summary.csv layout) and the
+                       host->container path map
 tests/
   sweep.py             direction × impulse grid (also backs `probe`)
   ablation.py          toggle a force feature on/off
   inspect.py           scan one force parameter
-plot.py                survival figures -> analysis/<run>/
-j50.py                 dose-response (J50) figures + tables -> analysis/
+plot.py                survival figures -> $ULA_EVAL_ANALYSIS/<run>/
+j50.py                 dose-response (J50) figures + tables -> $ULA_EVAL_ANALYSIS/
 journal_metrics.py     episode + aggregate journal CSV tables (no plots)
 journal_plots.py       tracking/CoT, torque/power, recovery-trace figures
-results/               outputs (git-ignored)
-analysis/              run-specific figure folders
+archive/               pass-1 campaign launchers and the old workstation runbook
 ```
+
+Outputs are never tracked: they default to the gitignored
+`data/evaluation/{results,analysis}/` (see "Where evaluation data lives" above).
 
 ## Output
 
-`results/<test>/<tag>/<cell>/summary.csv`, e.g.
-`results/sweep/rl_ours/fwd_2p5mps/summary.csv`. Current cells are
+`$ULA_EVAL_RESULTS/<test>/<tag>/<cell>/summary.csv`, e.g.
+`data/evaluation/results/sweep/rl_ours/fwd_2p5mps/summary.csv`. Current cells are
 `<dir>_<v>mps` or `noforce`; legacy force-pulse cells use `<dir>_<J>Ns`.
 Survival column is `survived`; index col is `run` (WBIC) or `episode` (RL).
 Figures land in
-`analysis/<run>/fig3_survival_{curves,heatmap,overall}.pdf`.
+`$ULA_EVAL_ANALYSIS/<run>/fig3_survival_{curves,heatmap,overall}.pdf`.

@@ -1,1 +1,7 @@
 # BUILD files for the source checkouts overlaid in MODULE.bazel.
+
+exports_files([
+    "envpool.BUILD",
+    "rtrobot.BUILD",
+    "tinyxml2.BUILD",
+])

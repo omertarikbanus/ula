@@ -40,7 +40,7 @@ DEFAULT_KICKS_MPS = "0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,4.5,5.0"
 
 def add_args(p):
     p.add_argument("--controllers", default="kim,ours",
-                   help="comma list of B,X,Y (B=WBIC, X/Y=RL models)")
+                   help="comma list of controller keys: kim,rudin,ours")
     p.add_argument("--dirs", default=",".join(DIR_ORDER),
                    help="comma list of directions")
     p.add_argument("--impulses", default=None,

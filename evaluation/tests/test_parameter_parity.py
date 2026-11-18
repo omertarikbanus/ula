@@ -1,7 +1,7 @@
 """Static parity: the shared parameters agree across every config file.
 
 These read the files rather than the running system, so they are fast and
-catch drift at commit time. The runtime counterpart is evaluations/parity_check.py.
+catch drift at commit time. The runtime counterpart is evaluation/parity_check.py.
 """
 
 from pathlib import Path

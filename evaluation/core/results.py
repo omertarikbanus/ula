@@ -2,10 +2,14 @@
 """
 results.py — Output layout + summary.csv completeness.
 
-Layout:  evaluations/results/<test>/<controller_tag>/<cell>/summary.csv
+Layout:  $ULA_EVAL_RESULTS/<test>/<controller_tag>/<cell>/summary.csv
   <test>            e.g. "sweep", "probe", "ablation"
-  <controller_tag>  "wbic" | "rl_X" | "rl_Y" (RL tag is the model label)
+  <controller_tag>  "wbic" | "rl_ours" | "rl_rudin" (tag is storage, not label)
   <cell>            e.g. "fwd_04Ns" | "noforce"
+
+No evaluation output lives in the checkout: default output is the gitignored
+data/evaluation/ tree, and both roots move with ULA_EVAL_RESULTS /
+ULA_EVAL_ANALYSIS (see evaluation/README.md).
 
 WBIC summary index col is "run"; RL is "episode" (+ ep_reward, ep_steps).
 """
@@ -22,16 +26,34 @@ from pathlib import Path
 
 from . import metrics as M
 
-EVAL_DIR = Path(__file__).resolve().parent.parent          # evaluations/
-RESULTS_DIR = EVAL_DIR / "results"
-QUADCONTROL_DIR = EVAL_DIR.parent / "src" / "controller"      # controller tree (bin/, data/)
+EVAL_DIR = Path(__file__).resolve().parent.parent          # evaluation/
+REPO_ROOT = EVAL_DIR.parent
+QUADCONTROL_DIR = REPO_ROOT / "src" / "controller"      # controller tree (bin/, data/)
+
+# The dev container mounts the repository here (see AGENTS.md).
+CONTAINER_ROOT = "/app"
+
+
+def _data_root(env_var: str, name: str) -> Path:
+    """One evaluation output root: `$env_var`, else `<repo>/data/evaluation/<name>`.
+
+    Records and figures are data, so they never live in the checkout; the
+    environment variable is what points a script at a record kept elsewhere
+    (e.g. the old workspace's evaluations/analysis).
+    """
+    configured = os.environ.get(env_var)
+    if configured:
+        return Path(configured).expanduser().resolve()
+    return REPO_ROOT / "data" / "evaluation" / name
+
+
+# The two evaluation data roots, and the only place that defines them.
+RESULTS_DIR = _data_root("ULA_EVAL_RESULTS", "results")
+ANALYSIS_DIR = _data_root("ULA_EVAL_ANALYSIS", "analysis")
 
 # Host + container log sources (the sim always writes data/current/logs.csv).
 HOST_LOG = QUADCONTROL_DIR / "data" / "current" / "logs.csv"
 CONTAINER_LOG = "/app/data/current/logs.csv"
-
-# Container path for a results dir (RL writes from inside the container).
-CONTAINER_RESULTS = "/app/evaluation/results"
 
 # Pre-push state scalars, averaged over the last PREPUSH_STATE_WINDOW seconds
 # before onset. The sha256 above can only answer "identical or not"; a mirror
@@ -170,7 +192,7 @@ def prepush_state(prefix: list[dict]) -> dict:
 
 
 def latest_run() -> "str | None":
-    """Most-recently-modified run folder under results/ (name only), or None.
+    """Most-recently-modified run folder under RESULTS_DIR (name only), or None.
 
     Run folders are named <YYYYmmdd-HHMMSS>_<title>; sorting by mtime picks the
     last sweep/modest/probe invocation so `plot` can default to it.
@@ -187,8 +209,27 @@ def cell_dir(test: str, controller_tag: str, cell: str) -> Path:
     return RESULTS_DIR / test / controller_tag / cell
 
 
+def container_path(path: Path) -> str:
+    """The `/app/...` form of a host path inside the repository mount.
+
+    RL episodes run in ula-dev, which sees only the repository at /app. A
+    results root outside the repository is therefore unreachable from that
+    process; refuse it here instead of letting the container write elsewhere.
+    """
+    try:
+        relative = Path(path).resolve().relative_to(REPO_ROOT)
+    except ValueError:
+        raise RuntimeError(
+            f"evaluation results root {path} is outside the repository "
+            f"({REPO_ROOT}), so the ula-dev container at {CONTAINER_ROOT} "
+            "cannot write there; point ULA_EVAL_RESULTS at a path inside the "
+            "repository (the default is under data/) to run RL cells"
+        ) from None
+    return f"{CONTAINER_ROOT}/{relative}"
+
+
 def container_cell_dir(test: str, controller_tag: str, cell: str) -> str:
-    return f"{CONTAINER_RESULTS}/{test}/{controller_tag}/{cell}"
+    return f"{container_path(RESULTS_DIR)}/{test}/{controller_tag}/{cell}"
 
 
 def summary_path(test: str, controller_tag: str, cell: str) -> Path:

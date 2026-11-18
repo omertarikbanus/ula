@@ -1,3 +1,6 @@
+> **Historical** — describes the pre-monorepo workflow; see the root
+> `README.md` for the current setup.
+
 <div align="center">
   <a href="http://envpool.readthedocs.io"><img width="666px" height="auto" src="https://envpool.readthedocs.io/en/latest/_static/envpool-logo.png"></a>
 </div>

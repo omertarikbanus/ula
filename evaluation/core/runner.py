@@ -67,7 +67,7 @@ def _host_path_for_container(path: str) -> Optional[Path]:
         relative = candidate.relative_to("/app")
     except ValueError:
         return candidate if candidate.is_file() else None
-    return R.EVAL_DIR.parent / relative
+    return R.REPO_ROOT / relative
 
 
 # The WBIC arm's canonical key. This used to be compared against the bare

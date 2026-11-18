@@ -1,3 +1,5 @@
+> Commands in this document use the pre-monorepo layout (envpool/quadcontrol repos); see the root README.md for the current workflow.
+
 # Status — RL-only baseline implementation
 
 **Updated:** 2026-09-14
@@ -11,7 +13,7 @@ proposed controller: 23.7 / 23.7 / 45.43 N.m.
 
 Training and evaluation use additive velocity changes. This is a documented
 departure from legged_gym's overwrite operation. The paper-facing definition
-and reporting rules are in `docs/ICRA_PAPER_REFERENCE.md`; the chronology below
+and reporting rules are in `docs/controller/docs/ICRA_PAPER_REFERENCE.md`; the chronology below
 is retained as implementation history and does not override it.
 
 ## 2026-09-11 — what went wrong with the first port, and what replaced it
@@ -166,7 +168,7 @@ alone; training RNG plumbing was not changed in this workstream.
 At the time of this record the heap-corruption cause was **unknown**. The
 paragraph originally ended with future work to implement `MdlRLJointPD`; that
 work is now complete and must not be inferred to remain open from this
-historical validation log. Current open work is tracked in `docs/OPEN_ITEMS.md`.
+historical validation log. Current open work is tracked in `docs/controller/docs/OPEN_ITEMS.md`.
 
 `msc-thesis` remains on `master` with its pre-existing `agents.md` path correction;
 this continuation did not modify or commit that repository.

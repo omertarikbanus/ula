@@ -13,12 +13,10 @@ RUN_CMD        ?=
 TTY_FLAGS      := $(shell [ -t 0 ] && echo -it || echo -i)
 XAUTH_FILE     := $(shell test -n "$$XAUTHORITY" && echo "$$XAUTHORITY" || echo "/tmp/.Xauthority")
 
-# ~/ula is mounted at /app. The image's entrypoint ignores commands, so every
-# non-interactive run overrides it with --entrypoint.
+# ~/ula is mounted at /app.
 DOCKER_RUN_FLAGS = --network=host \
 	-v $(ROOT):$(APP) \
 	-v $(HOME)/.cache:/root/.cache \
-	-v /:/host \
 	--shm-size=4gb \
 	--name $(CONTAINER_NAME) \
 	-e DISPLAY=$(DISPLAY) \
@@ -49,14 +47,17 @@ help: ## Show common Make targets
 # Docker
 # ---------------------------------------------------------------------------
 
-.PHONY: docker-run docker-up docker-exec docker-exec-run docker-stop docker-rm docker-logs docker-run-jupyter docker-up-jupyter
+.PHONY: docker-build docker-run docker-up docker-exec docker-exec-run docker-stop docker-rm docker-logs docker-run-jupyter docker-up-jupyter
+
+docker-build: ## Build the dev image $(IMAGE) from docker/Dockerfile
+	docker build --network=host -t $(IMAGE) -f docker/Dockerfile docker
 
 docker-run: ## Interactive disposable dev container (bash), repo mounted at /app
 	docker run $(DOCKER_RUN_FLAGS) -it --rm $(IMAGE)
 
 docker-up: ## Start the dev container detached (for docker-exec and the build targets)
 	-docker rm -f $(CONTAINER_NAME) >/dev/null 2>&1 || true
-	docker run $(DOCKER_RUN_FLAGS) -d --rm --entrypoint sleep $(IMAGE) infinity
+	docker run $(DOCKER_RUN_FLAGS) -d --rm $(IMAGE) sleep infinity
 
 docker-exec: ## Attach to the running container; override EXEC_CMD to run something else
 	docker exec $(TTY_FLAGS) $(CONTAINER_NAME) $(EXEC_CMD)
@@ -69,11 +70,11 @@ docker-exec-run: ## Run RUN_CMD (bash -lc, from /app) inside the running contain
 	docker exec $(TTY_FLAGS) $(CONTAINER_NAME) bash -lc "cd $(APP) && $(RUN_CMD)"
 
 docker-run-jupyter: ## Disposable container running Jupyter Lab on NOTEBOOK_PORT
-	docker run $(DOCKER_RUN_FLAGS) -it --rm --entrypoint bash $(IMAGE) -lc "cd $(APP) && $(JUPYTER_CMD) $(JUPYTER_ARGS)"
+	docker run $(DOCKER_RUN_FLAGS) -it --rm $(IMAGE) bash -lc "cd $(APP) && $(JUPYTER_CMD) $(JUPYTER_ARGS)"
 
 docker-up-jupyter: ## Detached container running Jupyter Lab on NOTEBOOK_PORT
 	-docker rm -f $(CONTAINER_NAME) >/dev/null 2>&1 || true
-	docker run $(DOCKER_RUN_FLAGS) -d --rm --entrypoint bash $(IMAGE) -lc "cd $(APP) && $(JUPYTER_CMD) $(JUPYTER_ARGS)"
+	docker run $(DOCKER_RUN_FLAGS) -d --rm $(IMAGE) bash -lc "cd $(APP) && $(JUPYTER_CMD) $(JUPYTER_ARGS)"
 
 docker-stop: ## Stop the dev container
 	docker stop $(CONTAINER_NAME)
@@ -91,7 +92,6 @@ docker-logs: ## Follow the dev container's logs
 # checkout in third-party/envpool; everything runs inside the dev container.
 
 BAZEL_JOBS ?= 6
-ENV_WHEEL  := bazel-bin/src/rl_env/ula_envs-0.1.0-cp312-cp312-linux_x86_64.whl
 
 .PHONY: build install smoke run
 
@@ -99,7 +99,7 @@ build: ## Build the ula_envs wheel with Bazel in the container (BAZEL_JOBS=6)
 	$(call in_container,bazel build --jobs=$(BAZEL_JOBS) //src/rl_env:wheel)
 
 install: ## pip-install the built ula_envs wheel into the container's /opt/venv
-	$(call in_container,pip install --force-reinstall --no-deps $(ENV_WHEEL))
+	$(call in_container,wheel=\$$(bazel cquery --jobs=$(BAZEL_JOBS) --output=files //src/rl_env:wheel) && pip install --force-reinstall --no-deps "\$$wheel")
 
 smoke: ## Run src/training/env_step.py against the installed wheel (in the container)
 	$(call in_container,mkdir -p data/current && python3 src/training/env_step.py)
@@ -137,11 +137,10 @@ test: ## Run all Bazel tests (controller C++ tests) in the container
 # Experiments
 # ---------------------------------------------------------------------------
 
-train: ## Run experiments/run_$(EXP).sh on the host, e.g. make train EXP=v9
-	@if [ -z "$(EXP)" ]; then \
-		echo "Usage: make train EXP=<name>   (runs experiments/run_<name>.sh)"; \
-		echo "Available:"; ls experiments/run_*.sh 2>/dev/null | sed 's|experiments/run_||; s|\.sh$$||; s|^|  |'; \
+train: ## Run experiments/train.sh NAME=<run> ARGS="..." (e.g. ARGS="--total-timesteps 2048")
+	@if [ -z "$(NAME)" ]; then \
+		echo "Usage: make train NAME=<run> ARGS=\"[train.py args]\""; \
+		echo "Writes output under data/<run>/ inside the container."; \
 		exit 1; \
 	fi
-	@test -f experiments/run_$(EXP).sh || { echo "experiments/run_$(EXP).sh not found"; exit 1; }
-	bash experiments/run_$(EXP).sh
+	bash experiments/train.sh $(NAME) $(ARGS)

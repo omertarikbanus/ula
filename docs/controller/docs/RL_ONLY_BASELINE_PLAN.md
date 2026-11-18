@@ -4,8 +4,8 @@
 > environment was designed and ported. It is not the current paper definition.
 > The official baseline now consists of three 1500-iteration source-recipe runs,
 > each followed by a 500-iteration height-adjustment warm start at 50 Hz, using
-> the shared Go2 actuator limits. See `docs/ICRA_PAPER_REFERENCE.md` and
-> `docs/RL_ONLY_BASELINE_STATUS.md`.
+> the shared Go2 actuator limits. See `docs/controller/docs/ICRA_PAPER_REFERENCE.md` and
+> `docs/controller/docs/RL_ONLY_BASELINE_STATUS.md`.
 
 **Original date:** 2026-09-10
 
@@ -42,7 +42,7 @@ retired — see "Retired arms" below.
 
 | harness key | results tag | legend label | method |
 |---|---|---|---|
-| `kim` | `wbic` | **Kim et al.** | MPC+WBIC. Convex MPC over a single rigid body, tracked by whole-body impulse control. Our `quadcontrol` implementation is derived from MIT Cheetah Software (`docs/ARCHITECTURE.md`). Alias `B`. |
+| `kim` | `wbic` | **Kim et al.** | MPC+WBIC. Convex MPC over a single rigid body, tracked by whole-body impulse control. Our `quadcontrol` implementation is derived from MIT Cheetah Software (`docs/controller/docs/ARCHITECTURE.md`). Alias `B`. |
 | `rudin` | `rl_rudin` | **Rudin et al.** | End-to-end RL. PPO emitting 12 joint position targets to a fixed joint-level PD. No WBIC. New — this plan. |
 | `ours` | `rl_ours` | **Ours** | Hierarchical residual learning over the model-based locomotion stack. The current paper recipe is defined in `ICRA_PAPER_REFERENCE.md`. |
 

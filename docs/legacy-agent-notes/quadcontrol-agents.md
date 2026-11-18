@@ -1,3 +1,6 @@
+> **Historical** — describes the pre-monorepo workflow; see the root
+> `README.md` for the current setup.
+
 # quadcontrol — Agent Instructions
 
 ## Rules

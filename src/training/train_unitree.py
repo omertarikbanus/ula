@@ -12,9 +12,9 @@ by a 500-iteration warm start from the matching seed with
 Go2 MJCF actuator limits. See docs/ICRA_PAPER_REFERENCE.md.
 
 Every run directory is self-describing: the manifest records the repository's
-HEAD, its uncommitted diff (saved beside it), the envpool shared-object hash
-and the rsl_rl submodule commit + file checksums, before the first step is taken. A run
-directory is never overwritten.
+HEAD, its uncommitted diff (saved beside it), the ula_envs and envpool
+shared-object hashes and the rsl_rl submodule commit + file checksums, before
+the first step is taken. A run directory is never overwritten.
 
 Launch inside the container, console captured INSIDE the run directory (C++
 output bypasses Python's sys.stdout, so it must be a shell redirect):
@@ -27,14 +27,10 @@ output bypasses Python's sys.stdout, so it must be a shell redirect):
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import random
-import subprocess
 import sys
-import tarfile
-import tempfile
 import time
 from pathlib import Path
 
@@ -49,6 +45,7 @@ sys.path.insert(0, str(HERE))
 
 from rsl_rl.runners import OnPolicyRunner  # noqa: E402  (vendored v1.0.2)
 
+from common.provenance import git, provenance, sha256  # noqa: E402
 from common.rsl_vec_env import TASK_ID, EnvPoolLeggedVecEnv  # noqa: E402
 
 SIM_CONFIG = "/app/src/controller/config/robots/sim/envpool_train_rudin.toml"
@@ -104,68 +101,17 @@ def set_seed(seed: int) -> None:
     os.environ["PYTHONHASHSEED"] = str(seed)
 
 
-def _git(repo: Path, *args: str) -> str:
-    # The container runs as root over host-owned checkouts, which git refuses
-    # ("dubious ownership"). Git 2.34 ignores safe.directory passed with -c, so
-    # a private global config is supplied instead of editing the container's.
-    with tempfile.NamedTemporaryFile("w", suffix=".gitconfig") as cfg:
-        cfg.write(f"[safe]\n\tdirectory = {repo}\n")
-        cfg.flush()
-        env = dict(os.environ, GIT_CONFIG_GLOBAL=cfg.name)
-        try:
-            return subprocess.run(["git", "-C", str(repo), *args], check=True,
-                                  capture_output=True, text=True, env=env).stdout
-        except (OSError, subprocess.CalledProcessError) as exc:
-            detail = getattr(exc, "stderr", "") or ""
-            raise RuntimeError(f"git {' '.join(args)} failed in {repo}: "
-                               f"{detail.strip() or exc}") from exc
-
-
-def _sha256(path: Path) -> str | None:
-    if not path.is_file():
-        return None
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
 def _rsl_rl_sha256sums() -> str:
     """`sha256sum`-style listing of the rsl_rl submodule's package files.
 
-    Replaces the old hand-made third_party/rsl_rl/SHA256SUMS: computed at run
+    Replaces the old hand-made third-party/rsl_rl/SHA256SUMS: computed at run
     time from the submodule checkout, so it needs no extra file in the repo.
     """
     files = sorted((RSL_RL_DIR / "rsl_rl").rglob("*.py"))
-    return "".join(f"{_sha256(f)}  {f.relative_to(RSL_RL_DIR)}\n" for f in files)
+    return "".join(f"{sha256(f)}  {f.relative_to(RSL_RL_DIR)}\n" for f in files)
 
 
 def write_provenance(run_dir: Path, args, train_cfg: dict, env_kwargs: dict) -> None:
-    import envpool
-    import ula_envs
-
-    repos = {"ula": ROOT}
-    git = {}
-    for name, repo in repos.items():
-        diff = _git(repo, "diff", "HEAD", "--binary")
-        untracked = _git(repo, "ls-files", "--others", "--exclude-standard")
-        (run_dir / f"source_{name}.diff").write_text(diff)
-        (run_dir / f"source_{name}_untracked.txt").write_text(untracked)
-        # `git diff` omits untracked files, which is where new source lives
-        # until it is committed. Archive their contents (run outputs excluded).
-        with tarfile.open(run_dir / f"source_{name}_untracked.tar.gz", "w:gz") as tar:
-            for rel in untracked.splitlines():
-                path = repo / rel
-                if (rel.startswith("data/") or not path.is_file()
-                        or path.suffix not in SOURCE_SUFFIXES
-                        or path.stat().st_size > 1 << 20):
-                    continue
-                tar.add(path, arcname=rel)
-        git[name] = {"head": _git(repo, "rev-parse", "HEAD").strip(),
-                     "branch": _git(repo, "branch", "--show-current").strip(),
-                     "diff_sha256": hashlib.sha256(diff.encode()).hexdigest()}
-    so_files = sorted(Path(ula_envs.__file__).parent.glob("_quadruped*.so"))
     manifest = {
         "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "task_id": TASK_ID,
@@ -176,13 +122,11 @@ def write_provenance(run_dir: Path, args, train_cfg: dict, env_kwargs: dict) -> 
         "env_kwargs": env_kwargs,
         "sim_config": {"path": args.sim_config_path,
                        "text": Path(args.sim_config_path).read_text()},
-        "envpool_file": envpool.__file__,
-        "envpool_so_sha256": {str(p): _sha256(p) for p in so_files},
-        "rsl_rl_commit": _git(RSL_RL_DIR, "rev-parse", "HEAD").strip(),
+        "rsl_rl_commit": git(RSL_RL_DIR, "rev-parse", "HEAD").strip(),
         "rsl_rl_sha256sums": _rsl_rl_sha256sums(),
-        "git": git,
         "torch": torch.__version__,
         "num_threads_torch": torch.get_num_threads(),
+        **provenance(artifacts=run_dir, archive_suffixes=SOURCE_SUFFIXES),
     }
     (run_dir / "run_manifest.json").write_text(
         json.dumps(manifest, indent=2, default=str))

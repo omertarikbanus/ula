@@ -30,7 +30,13 @@ import sys
 from pathlib import Path
 
 EVAL_DIR = Path(__file__).resolve().parent
-ANALYSIS_DIR = EVAL_DIR / "analysis"
+sys.path.insert(0, str(EVAL_DIR))
+if __package__:
+    from .core import results as R
+else:
+    from core import results as R
+
+ANALYSIS_DIR = R.ANALYSIS_DIR
 MASTER_CSV = ANALYSIS_DIR / "master_j50.csv"
 MASTER_MD = ANALYSIS_DIR / "MASTER_J50.md"
 
@@ -180,8 +186,9 @@ def render(args=None) -> int:
                    f"{r['tag'] or '—'} | {r['date_added']} | {r['notes'] or ''} |")
     out.append("")
 
+    MASTER_MD.parent.mkdir(parents=True, exist_ok=True)
     MASTER_MD.write_text("\n".join(out))
-    print(f"rendered {MASTER_MD.relative_to(EVAL_DIR)} ({len(models)} models)")
+    print(f"rendered {MASTER_MD} ({len(models)} models)")
     return 0
 
 

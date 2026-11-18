@@ -86,14 +86,17 @@ bool QuadrupedKinematics::forwardKinematics(int leg_id,
   // Hip position in body frame
   Eigen::Vector3d hip_pos = params_.hip_positions.row(leg_id).transpose();
 
-  // Forward kinematics calculation - returns foot position RELATIVE TO HIP
-  // The offset is between abduction and flexion axes
-  // Compute foot position in hip-centered frame
+  // Foot position in the hip-centered frame. The offset is between the
+  // abduction and flexion axes.
   double leg_length_proj = -l1 * std::cos(q2) - l2 * std::cos(q2 + q3);  // projection along leg
   
   footpos(0) = -l1 * std::sin(q2) - l2 * std::sin(q2 + q3);  // x: forward
   footpos(1) = offset * std::cos(q1) - leg_length_proj * std::sin(q1);  // y: lateral
   footpos(2) = offset * std::sin(q1) + leg_length_proj * std::cos(q1);  // z: vertical (down is negative)
+
+  // Report it in the body frame, as documented and as inverseKinematics()
+  // expects (it subtracts hip_pos from its target).
+  footpos += hip_pos;
 
   return true;
 }

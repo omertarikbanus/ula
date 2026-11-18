@@ -29,7 +29,7 @@ EXAMPLES_DIR = Path("/app/src/training")
 if str(EXAMPLES_DIR) not in sys.path:
     sys.path.insert(0, str(EXAMPLES_DIR))
 # The evaluation core lives alongside this file; import metrics for shared logic.
-# Put the evaluations/ dir on the path so `core.*` imports resolve (matches how
+# Put the evaluation/ dir on the path so `core.*` imports resolve (matches how
 # runner.py references its siblings), consistent host- and container-side.
 EVAL_DIR = Path(__file__).resolve().parent.parent   # .../evaluation
 if str(EVAL_DIR) not in sys.path:
@@ -146,7 +146,7 @@ def _make_env(config_path, overlay, seed, model_path, vecnorm_path, num_envs=1,
     want = checkpoint_obs_dim(model_path, vecnorm_path)
     env_name = _env_name_for_obs_dim(want)
     env = setup_environment(
-        env_name=env_name, num_envs=num_envs, seed=seed, render_mode=None,
+        env_name=env_name, num_envs=num_envs, seed=seed,
         env_config={"sim_config_path": str(config_path),
                     "sim_config_overlay": overlay,
                     "max_episode_steps": EVALUATION_MAX_STEPS,
@@ -291,6 +291,7 @@ class _RslVecEnv:
         return np.asarray(obs), np.asarray(rew), np.logical_or(term, trunc), infos
 
     def close(self):
+        self._env.close()
         del self._env
 
 

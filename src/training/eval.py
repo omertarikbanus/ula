@@ -12,7 +12,7 @@ import os
 import sys
 
 # Import refactored common modules. Support running either as
-# `python -m envpool.examples.eval` or `python envpool/examples/eval.py`.
+# `python -m common.eval` or `python src/training/eval.py`.
 try:
     from .common import (
         setup_environment,
@@ -46,7 +46,6 @@ def parse_args():
     parser.add_argument("--num-envs", type=int, default=1, help="Number of parallel evaluation environments")
     parser.add_argument("--n-eval-episodes", type=int, default=5, help="Number of episodes for evaluation")
     parser.add_argument("--seed", type=int, default=0, help="Random seed for evaluation")
-    parser.add_argument("--render", action="store_true", help="Render the environment during evaluation")
     parser.add_argument(
         "--deterministic",
         dest="deterministic",
@@ -63,7 +62,9 @@ def parse_args():
     parser.add_argument("--auto-detect-vecnorm", action="store_true", default=True, help="Automatically detect and load VecNormalize statistics based on model path")
     parser.add_argument("--no-auto-detect-vecnorm", dest="auto_detect_vecnorm", action="store_false", help="Disable automatic VecNormalize detection")
     parser.add_argument("--vecnormalize-path", type=str, default=None, help="Explicit path to VecNormalize statistics file (overrides auto-detection)")
-    parser.add_argument("--verbose", action="store_true", help="Verbose output")
+    parser.add_argument("--verbose", action="store_true",
+                        help="Verbose output: INFO logging plus the env's own "
+                             "reset/fall diagnostics")
     return parser.parse_args()
 
 
@@ -77,7 +78,7 @@ def setup_evaluation_environment(args):
         env_name=args.env_name,
         num_envs=args.num_envs,
         seed=args.seed,
-        render_mode=True if args.render else None,
+        verbose=args.verbose,
         env_config=env_config
     )
 

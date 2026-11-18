@@ -257,7 +257,7 @@ class QuadrupedWBCEnvFns {
         "wbc_randomize_friction"_.Bind(false),
         // Per-episode initial-CONDITION randomisation: base x/y, attitude and
         // joint angles are perturbed around whatever the sim config reset to,
-        // as evaluations/core/initstate.py perturbs them per run. This is a
+        // as evaluation/core/initstate.py perturbs them per run. This is a
         // STATE perturbation and touches no command. Default false: training
         // and the matched kim/rudin protocol must be unaffected.
         "wbc_randomize_init"_.Bind(false),
@@ -284,7 +284,7 @@ class QuadrupedWBCEnvFns {
         // settings without writing a temp config file whose fixed name made
         // concurrent evaluation processes clobber each other.
         "sim_config_overlay"_.Bind(std::string("")),
-        "render_mode"_.Bind(false),
+        "verbose"_.Bind(false),
         "exclude_current_positions_from_observation"_.Bind(true),
         // false -> 54-dim actor observation (QuadrupedWBC-v0).
         // true  -> 61-dim, appending the 7 simulator-truth values
@@ -360,7 +360,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   static constexpr double kFallContactForceN = 1.0;
   static constexpr double kFallRollRad = 0.8;
   static constexpr double kFallPitchRad = 1.0;
-  bool terminate_when_unhealthy_, no_pos_, use_contact_force_, render_mode_;
+  bool terminate_when_unhealthy_, no_pos_, use_contact_force_, verbose_;
   bool terminate_on_height_band_{false};
   bool randomize_friction_{false};
   bool randomize_init_;
@@ -433,7 +433,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
         terminate_when_unhealthy_(spec.config["terminate_when_unhealthy"_]),
         no_pos_(spec.config["exclude_current_positions_from_observation"_]),
         use_contact_force_(spec.config["use_contact_force"_]),
-        render_mode_(spec.config["render_mode"_]),
+        verbose_(spec.config["verbose"_]),
         ctrl_cost_weight_(spec.config["ctrl_cost_weight"_]),
         forward_reward_weight_(spec.config["forward_reward_weight"_]),
         healthy_reward_(spec.config["healthy_reward"_]),
@@ -593,7 +593,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     last_smoothed_penalties_.fill(static_cast<mjtNum>(0.0));
     last_term_rewards_.fill(static_cast<mjtNum>(0.0));
     locomotion_reward_.Reset();
-    if(render_mode_)
+    if(verbose_)
       std::cout << "Resetting the environment..." << std::endl;
     done_ = false;
     elapsed_step_ = 0;
@@ -938,7 +938,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       const mjtNum z = static_cast<mjtNum>(p[2]);
       healthy = (healthy_z_min_ < z) && (z < healthy_z_max_);
     }
-    if (!healthy && render_mode_) {
+    if (!healthy && verbose_) {
       std::cout << "[IsHealthy] fall: contact=" << base_contact
                 << " attitude=" << attitude << " finite=" << finite_state
                 << " (roll=" << roll << ", pitch=" << pitch

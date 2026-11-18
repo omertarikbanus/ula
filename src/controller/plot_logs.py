@@ -31,7 +31,7 @@ DEFAULT_FIELDS = [
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Plot rtrobot WriteML logs (logs.mat) from quadcontrol."
+        description="Plot rtrobot WriteML logs (logs.mat) from src/controller."
     )
     parser.add_argument(
         "-f",

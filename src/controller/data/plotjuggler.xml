@@ -199,7 +199,7 @@
  </Plugins>
  <!-- - - - - - - - - - - - - - - -->
  <previouslyLoaded_Datafiles>
-  <fileInfo filename="../data/current/new.csv" prefix="">
+  <fileInfo filename="/app/src/controller/data/current/logs.csv" prefix="">
    <plugin ID="DataLoad CSV">
     <parameters delimiter="0" time_axis="time"/>
    </plugin>

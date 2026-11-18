@@ -7,7 +7,7 @@ def test_main_auto_detects_present_controllers_and_uses_run_directory(
     monkeypatch.setattr(
         plot,
         "discover",
-        lambda test, tag: cells if tag in {"wbic", "rl_X"} else set(),
+        lambda test, tag: cells if tag in {"wbic", "rl_ours"} else set(),
     )
 
     seen = {}
@@ -23,11 +23,11 @@ def test_main_auto_detects_present_controllers_and_uses_run_directory(
 
     outputs = []
     monkeypatch.setattr(plot, "fig_curves", lambda data, dirs, mags, out: outputs.append(out))
-    monkeypatch.setattr(plot, "fig_heatmap", lambda data, dirs, mags, out: outputs.append(out))
+    monkeypatch.setattr(plot, "fig_heatmap", lambda test, tag_map, dirs, mags, out: outputs.append(out))
     monkeypatch.setattr(plot, "fig_overall", lambda data, dirs, mags, out: outputs.append(out))
 
     assert plot.main(["--test", "alpha_fast"]) == 0
-    assert seen == {"test": "alpha_fast", "tags": ["wbic", "rl_X"]}
+    assert seen == {"test": "alpha_fast", "tags": ["wbic", "rl_ours"]}
     assert outputs == [
         str(tmp_path / "alpha_fast" / "fig3_survival_curves.pdf"),
         str(tmp_path / "alpha_fast" / "fig3_survival_heatmap.pdf"),
@@ -46,14 +46,14 @@ def test_load_all_excludes_partially_completed_magnitude(monkeypatch):
     complete = {(direction, 68.0) for direction in plot.DIR_ORDER}
     cells = {
         "wbic": complete | {(direction, 72.0) for direction in plot.DIR_ORDER},
-        "rl_X": complete | {("fwd", 72.0)},
+        "rl_ours": complete | {("fwd", 72.0)},
     }
     monkeypatch.setattr(plot, "discover", lambda test, tag: cells[tag])
     monkeypatch.setattr(plot.R, "survival_rate", lambda path: 1.0)
 
     _, dirs, mags = plot.load_all(
         "stopped_run",
-        {"wbic": plot.LABELS["B"], "rl_X": plot.LABELS["X"]},
+        {"wbic": plot.LABELS["kim"], "rl_ours": plot.LABELS["ours"]},
     )
 
     assert dirs == plot.DIR_ORDER

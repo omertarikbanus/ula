@@ -2,13 +2,13 @@
 
 > **Historical development record.** Gamma1 is not a paper comparison method.
 > The current method and experiment definitions are in
-> `docs/ICRA_PAPER_REFERENCE.md`.
+> `docs/controller/docs/ICRA_PAPER_REFERENCE.md`.
 
 **Date:** 2026-09-05, updated 2026-09-07.
 **Status:** implemented, trained (40M steps), and evaluated. Committed in
 quadcontrol `b618e15` and envpool `0fd79b7`. This doc is Gamma1's own design
 record; for the full Gamma1-4 status, J50 results table, and what's still
-open, see `docs/archive/gamma-line-record.md`.
+open, see `docs/controller/docs/archive/gamma-line-record.md`.
 Section 8 records what was built and what was measured at implementation time.
 **Confirmed 2026-09-05:** residual bound +-0.05 m; reward tracks NOMINAL 0.320.
 **Motivation:** `evaluations/analysis/beta3_failure_modes.md` — Beta3 rides
@@ -286,7 +286,7 @@ trains against is stated in the one file:
   value `forces.py` evaluates against. Not overriding it *is* the parity fix.
 
 ### Precondition: the `_curriculum_scale` guard bug is now FIXED
-`docs/force_curriculum_scale_bug.md` Defect A: the pulse branch multiplied
+`docs/controller/docs/force_curriculum_scale_bug.md` Defect A: the pulse branch multiplied
 `external_force_max` by `_curriculum_scale` **with no `_curriculum_enable`
 guard**, so turning the curriculum off froze the scale at `curriculum_start`
 instead of removing it. Beta1 read `[40, 40, 70]` and trained against

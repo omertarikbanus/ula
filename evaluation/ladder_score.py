@@ -9,7 +9,9 @@ every time.
 import csv, sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from core import results as R  # noqa: E402
+
 DIRS = ("fwd", "back", "left", "right", "up", "down")
 RUNGS = (0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0)
 
@@ -28,7 +30,7 @@ def counts(p):
 
 
 def main(run_dir):
-    base = HERE / "results" / run_dir / "rl_ours"
+    base = R.RESULTS_DIR / run_dir / "rl_ours"
     surv = tot = 0
     per = {}
     missing = []

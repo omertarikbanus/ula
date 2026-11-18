@@ -32,6 +32,9 @@ from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from core import results as R  # noqa: E402
+
 BASE_RUNGS = "0.5,1.0,1.5,2.0,2.5,3.0,3.5"
 EXT_RUNGS = "4.0,4.5,5.0"
 CEILING = 10.0           # simulator safety ceiling
@@ -76,7 +79,7 @@ def sweep(dirs: str, rungs: str, *extra: str) -> None:
 
 
 def survivors(direction: str, magnitude: float) -> int | None:
-    path = (HERE / "results" / RUN_DIR / "wbic"
+    path = (R.RESULTS_DIR / RUN_DIR / "wbic"
             / cell_name(direction, magnitude) / "summary.csv")
     if not path.exists():
         return None

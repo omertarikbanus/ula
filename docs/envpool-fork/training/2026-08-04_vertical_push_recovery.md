@@ -1,3 +1,6 @@
+> **Historical** — describes the pre-monorepo workflow; see the root
+> `README.md` for the current setup.
+
 # Vertical push recovery — findings and next run
 
 Session of 2026-08-03/04. Started from "why does the force-trained RL policy do

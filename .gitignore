@@ -1,11 +1,8 @@
 # Training output, checkpoints, logs: kept on disk / external storage, not in git.
 /data/
-/evaluation/results/
-/evaluation/logs/
 
 # Build artefacts
 bazel-*
-build/
 /dist/
 *.whl
 *.egg-info/
@@ -13,8 +10,16 @@ __pycache__/
 *.pyc
 MUJOCO_LOG.TXT
 .venv/
+/asan-*
 
 # Controller executables installed by `make controller`
 /src/controller/bin/
 /src/controller/data/current/
 *.mat
+
+# Generated Doxygen output
+/docs/controller/doc/html/
+
+# OS and test caches
+.DS_Store
+.pytest_cache/

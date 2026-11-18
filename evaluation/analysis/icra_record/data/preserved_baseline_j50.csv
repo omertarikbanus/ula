@@ -1,7 +1,0 @@
-controller,direction,n_runs,J50_Ns,ci_lo_Ns,ci_hi_Ns,slope,censored_above_Ns,informative_rungs,unresolved_bracket_Ns
-wbic,fwd,400,47.46,45.49,49.74,-0.1875,,3,
-wbic,back,400,62.61,60.03,65.22,-0.1522,,4,
-wbic,left,400,17.43,12.24,21.31,-0.0866,,6,
-wbic,right,400,20.30,16.11,23.59,-0.0948,,6,
-wbic,up,400,40.85,38.82,42.85,-0.2000,,3,
-wbic,down,400,88.30,86.15,90.59,-0.2661,,2,

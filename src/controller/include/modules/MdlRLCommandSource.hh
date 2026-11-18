@@ -49,7 +49,7 @@ class MdlRLCommandSource : public rtcore::Module {
   // (`policy_base_velocity` in TOML). Exists so an evaluation harness can
   // vary the commanded speed PER ENVIRONMENT inside one vectorised pool:
   // the config is read once at init, so without a setter every env in the
-  // pool rides the same limit cycle. See evaluations/core/initstate.py.
+  // pool rides the same limit cycle. See evaluation/core/initstate.py.
   void setPolicyBaseVelocity(const RlDesiredVelocity& base);
   const RlDesiredVelocity& policyBaseVelocity() const {
     return _policy_base_desired;

@@ -4,7 +4,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import VecNormalize
 sys.path.insert(0, "/app/src/training")
 ck = sys.argv[1]
-e = envpool.make("QuadrupedWBC-v1", env_type="gym", num_envs=1, seed=11,
+e = envpool.make("QuadrupedWBC-v1", env_type="gymnasium", num_envs=1, seed=11,
                  sim_config_path="/app/src/controller/config/robots/sim/envpool_curr_probe.toml")
 m = PPO.load(ck, device="cpu")
 try:

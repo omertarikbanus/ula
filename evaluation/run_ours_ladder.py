@@ -34,6 +34,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+from core import results as R  # noqa: E402
 from core.forces import cell_name_for  # noqa: E402
 
 BASE_RUNGS = "0.5,1.0,1.5,2.0,2.5,3.0,3.5"
@@ -67,7 +68,7 @@ def sweep(common, run_dir: str, dirs: str, rungs: str, *extra: str) -> None:
 
 def survivors(run_dir: str, direction: str, magnitude: float) -> int | None:
     """Count survived=1 rows in a cell, or None if the cell is absent."""
-    path = (HERE / "results" / run_dir / "rl_ours"
+    path = (R.RESULTS_DIR / run_dir / "rl_ours"
             / cell_name_for(direction, magnitude, "mps") / "summary.csv")
     if not path.exists():
         return None

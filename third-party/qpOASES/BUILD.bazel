@@ -10,6 +10,11 @@ cc_library(
         "include/**/*.hpp",
         "include/**/*.ipp",
     ]),
-    defines = ["__NO_COPYRIGHT__"],
+    # Mirrors qpOASES/CMakeLists.txt: UNIX builds add -DLINUX (used by
+    # getCPUtime()) and the whole build adds -D__NO_COPYRIGHT__.
+    defines = [
+        "LINUX",
+        "__NO_COPYRIGHT__",
+    ],
     includes = ["include"],
 )

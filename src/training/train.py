@@ -9,7 +9,6 @@ and reusability between training and evaluation scripts.
 import argparse
 import logging
 import json
-import hashlib
 import tempfile
 from pathlib import Path
 import numpy as np
@@ -34,6 +33,7 @@ from common import (
     ActionAblationWrapper,
     TRAINING_ACTION_ABLATIONS,
 )
+from common.provenance import provenance
 
 # Force PyTorch to use one thread (for speed)
 th.set_num_threads(1)
@@ -432,9 +432,10 @@ def parse_args():
                         help="Override the training vy command range in m/s.")
     parser.add_argument("--command-yaw-range", default=None, metavar="MIN,MAX",
                         help="Override the training yaw-rate range in rad/s.")
-    parser.add_argument("--max-episode-steps", type=int,
-                        default=2000 if unitree else 1000,
-                        help="Training horizon at 100 Hz.")
+    parser.add_argument("--max-episode-steps", type=int, default=None,
+                        help="Training horizon at 100 Hz. Default: the task's "
+                             "registered max_episode_steps (1000 for the WBC "
+                             "envs, 1001 for QuadrupedPD-v1).")
     parser.add_argument("--randomize-init", action="store_true",
                         help="Randomise each episode's initial CONDITION (WBC envs "
                              "only): base x/y, attitude and joint angles are "
@@ -553,7 +554,8 @@ def main():
                     config_stub = Path(f.name)
                 config_path = config_stub
             env_config["sim_config_path"] = str(config_path)
-            env_config["max_episode_steps"] = args.max_episode_steps
+            if args.max_episode_steps is not None:
+                env_config["max_episode_steps"] = args.max_episode_steps
             wbc_env = args.env_name.startswith("QuadrupedWBC")
             if (args.randomize_init or args.init_speed_jitter) and not wbc_env:
                 raise ValueError(
@@ -585,13 +587,10 @@ def main():
                     if line.strip().startswith("%include "):
                         collect_config(path.parent / line.strip().split()[1])
             collect_config(config_path)
-            import envpool
-            import ula_envs._quadruped
-            library = Path(ula_envs._quadruped.__file__)
-            manifest = {"started": datetime.now().isoformat(), "args": vars(args), "config_sources": sources,
-                        "envpool_module": envpool.__file__,
-                        "simulator_library": str(library),
-                        "simulator_sha256": hashlib.sha256(library.read_bytes()).hexdigest()}
+            manifest = {"started": datetime.now().isoformat(),
+                        "args": vars(args),
+                        "config_sources": sources,
+                        **provenance()}
             Path(args.model_save_path).parent.mkdir(parents=True, exist_ok=True)
             Path(args.model_save_path + "_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 

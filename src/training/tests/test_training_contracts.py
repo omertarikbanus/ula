@@ -69,18 +69,14 @@ class TrainingContracts(unittest.TestCase):
         class Pool:
             def step(self, actions):
                 return (np.array([[10., 20.], [11., 21.]], dtype=np.float32),
-                        np.ones(2), np.array([False, True]), np.array([True, False]), {})
+                        np.ones(2), np.array([False, True]), np.array([True, False]),
+                        {"time_out": np.array([1, 0])})
 
             def reset(self, ids):
                 return np.array([[30., 40.]], dtype=np.float32), {}
 
         adapter = types.SimpleNamespace(venv=Pool(), num_envs=2, actions=np.zeros((2, 1)))
-        old = vec_adapter.is_legacy_gym
-        vec_adapter.is_legacy_gym = False
-        try:
-            obs, _, done, info = vec_adapter.VecAdapter.step_wait(adapter)
-        finally:
-            vec_adapter.is_legacy_gym = old
+        obs, _, done, info = vec_adapter.VecAdapter.step_wait(adapter)
         np.testing.assert_array_equal(done, [True, True])
         np.testing.assert_array_equal(info[0]["terminal_observation"], [10, 20])
         np.testing.assert_array_equal(info[1]["terminal_observation"], [11, 21])
@@ -89,6 +85,25 @@ class TrainingContracts(unittest.TestCase):
         self.assertTrue(info[1]["is_fall"])
         obs[:] = 0
         np.testing.assert_array_equal(info[0]["terminal_observation"], [10, 20])
+
+    def test_timeout_follows_env_flag_not_envpool_trunc(self):
+        """EnvPool's trunc only counts to max_episode_steps, so a task that
+        times out on its own schedule must be read from info["time_out"]."""
+        class Pool:
+            def step(self, actions):
+                # Self-imposed timeout: EnvPool reports it as terminated with
+                # trunc False, because its trunc only counts to the limit.
+                return (np.zeros((1, 2), dtype=np.float32), np.ones(1),
+                        np.array([True]), np.array([False]),
+                        {"time_out": np.array([1])})
+
+            def reset(self, ids):
+                return np.zeros((1, 2), dtype=np.float32), {}
+
+        adapter = types.SimpleNamespace(venv=Pool(), num_envs=1, actions=np.zeros((1, 1)))
+        _, _, _, info = vec_adapter.VecAdapter.step_wait(adapter)
+        self.assertTrue(info[0]["is_timeout"])
+        self.assertFalse(info[0]["is_fall"])
 
     def test_privileged_observations_reach_only_the_critic(self):
         observation_space = gym.spaces.Box(

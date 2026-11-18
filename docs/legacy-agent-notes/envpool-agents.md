@@ -1,3 +1,6 @@
+> **Historical** — describes the pre-monorepo workflow; see the root
+> `README.md` for the current setup.
+
 This file belongs to the envpool project. Under this we are creating a
 custom gym that depends on the quadcontrol project (`../quadcontrol`).
 

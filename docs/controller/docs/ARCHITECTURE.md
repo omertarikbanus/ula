@@ -1,4 +1,4 @@
-# quadcontrol Architecture Notes
+# controller (formerly quadcontrol) — architecture notes
 
 This document summarizes the current software architecture and the changes
 made during the Codex-assisted port. It is meant as a guide for future
@@ -84,7 +84,7 @@ Current Supervisor states:
 - RL_LOCOMOTION (`ControlMode::kRlLocomotion`) -- runs `RLPipelineRuntime`'s
   8-module pipeline (gait scheduler, footstep planner, RL command source,
   locomotion state, WBIC) so a residual-RL policy commands the same WBIC the
-  MPC baseline uses. See `evaluations/README.md` and `docs/archive/gamma-line-record.md`
+  MPC baseline uses. See `evaluation/README.md` and `docs/controller/docs/archive/gamma-line-record.md`
   for the trained lines (Beta1-3, Gamma1-4) built on this state.
 
 Other Cheetah states are excluded for now.
@@ -96,14 +96,24 @@ Other Cheetah states are excluded for now.
 
 ## Build and Third-Party Notes
 
-- MuJoCo is required for simulation builds.
-- Third-party optimization libraries are built from `third-party` and
-  linked in `src/core/CMakeLists.txt`.
-- CMake is set up to use system MuJoCo when
-  `-DMUJOCO_SAMPLES_USE_SYSTEM_MUJOCO=ON` is used.
+- The whole tree, including the controller, builds with Bazel 9 (bzlmod) from
+  the repository root: `MODULE.bazel` pins MuJoCo 3.11 and the third-party
+  dependencies, and `bazel/` holds the BUILD files for the source checkouts.
+- `src/controller/BUILD.bazel` defines the controller libraries in layers
+  (`:headers`, `:utilities`, `:dynamics`, `:input`, `:parameters`,
+  `:estimators`, `:controllers`, `:mpc`, `:rl_modules`, `:modules`,
+  `:mujoco_sim`, `:mujoco_sim_hw`, `:robot_hw`, `:supervisor`, `:rl_runtime`,
+  `:core`) plus the `:simulation` and `:robot` binaries and the C++ tests.
+- MuJoCo is linked from the Bazel build (no system-MuJoCo option). The vendored
+  optimization libraries (qpOASES, osqp, JCQP, Goldfarb) are built by their own
+  `BUILD.bazel` files under `third-party/`; `rtrobot` is a submodule built from
+  `bazel/rtrobot.BUILD`.
+- `make controller` builds and installs the two binaries and their wrapper
+  scripts into `src/controller/bin/`; `make test` runs `bazel test //...` in
+  the `ula-dev` container.
 
-See `agents.md` (root) for the current Linux build and run steps;
-`docs/archive/BUILDING.md` has the old macOS steps, kept for provenance.
+See the repository root `README.md` and `AGENTS.md` for the current build and
+run steps; `docs/controller/docs/archive/` has older notes kept for provenance.
 
 ## Codex Agent Change Summary
 

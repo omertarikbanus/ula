@@ -21,11 +21,18 @@ from __future__ import annotations
 import argparse
 import csv
 import math
+import sys
 from pathlib import Path
 
 EVAL_DIR = Path(__file__).resolve().parent
-ANALYSIS_DIR = EVAL_DIR / "analysis"
-RESULTS_DIR = EVAL_DIR / "results"
+sys.path.insert(0, str(EVAL_DIR))
+if __package__:
+    from .core import results as R
+else:
+    from core import results as R
+
+ANALYSIS_DIR = R.ANALYSIS_DIR
+RESULTS_DIR = R.RESULTS_DIR
 
 # The nominal-cost metrics that carry the "without sacrificing nominal
 # performance" claim, plus the effort measures the paper reports alongside CoT.

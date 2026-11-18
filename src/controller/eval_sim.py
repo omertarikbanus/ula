@@ -44,7 +44,7 @@ def parse_args() -> argparse.Namespace:
         "--sim-cmd",
         type=str,
         default="./sim.sh ",
-        help='Simulation command to execute from quadcontrol/bin (default: "./sim.sh").',
+        help='Simulation command to execute from src/controller/bin (default: "./sim.sh").',
     )
     parser.add_argument(
         "--out",

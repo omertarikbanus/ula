@@ -5,11 +5,12 @@ happens step by step. This isolates whether WBIC can keep the Go2 standing when
 handed a fixed, reasonable ground-reaction-force reference (no learning, no
 random policy).
 
-Action layout (kPolicyActionDim=24):
+Action layout (kActionDim=25):
   [0..2]   velocity residual (vx, vy, yaw)          -> we send 0
   [3..14]  per-leg [fx, fy, fz] GRF refs, 4 legs    -> fz mapped [-1,1]->[0,force_z_max]
   [15..22] per-leg footstep residuals (2 each)      -> we send 0
-  [23]     phase_delta                               -> we send 0
+  [23]     body-height residual                     -> we send 0
+  [24]     gait phase delta                         -> we send 0
 
 force_z_max = 250 N (from envpool.toml). To command ~150 N/foot in z:
   action_fz = (150/250)*2 - 1 = +0.2
@@ -28,7 +29,7 @@ def fz_action(newtons):
     return (newtons / FORCE_Z_MAX) * 2.0 - 1.0
 
 def main():
-    env = envpool.make_gym("QuadrupedWBC-v1", num_envs=1, sim_config_path=SIM_CONFIG)
+    env = envpool.make_gymnasium("QuadrupedWBC-v1", num_envs=1, sim_config_path=SIM_CONFIG)
     adim = env.action_space.shape[0]
     print(f"action dim = {adim}, obs dim = {env.observation_space.shape}")
 
@@ -41,19 +42,12 @@ def main():
         a[0, base + 2] = fz       # fz -> ~150 N
     print(f"commanding fz action={fz:.4f} -> ~{TARGET_Z_N:.0f} N/foot z-GRF, all else zero")
 
-    obs = env.reset()
-    if isinstance(obs, tuple):
-        obs = obs[0]
+    obs, info = env.reset()
 
     first_done_step = None
     for t in range(N_STEPS):
-        out = env.step(a)
-        if len(out) == 5:
-            obs, rew, term, trunc, info = out
-            done = bool(term[0]) or bool(trunc[0])
-        else:
-            obs, rew, done_arr, info = out
-            done = bool(done_arr[0])
+        obs, rew, term, trunc, info = env.step(a)
+        done = bool(term[0]) or bool(trunc[0])
         # obs[0] = cmd_vx, obs[1..3] = vBody, obs[4..6]=omega, obs[7..9]=rpy
         vbody = obs[0, 1:4]
         rpy = obs[0, 7:10]

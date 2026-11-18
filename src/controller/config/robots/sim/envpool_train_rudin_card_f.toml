@@ -15,7 +15,7 @@
 # ONSET. The end-to-end policy has no gait scheduler, so MdlSimDriver's phase
 # onset has no source. external_force_fallback_phase_period gives it the same
 # 0.4 s test-protocol clock the rudin ladders already use
-# (evaluations/core/_rl_eval.py, RSL_FALLBACK_PHASE_PERIOD). With
+# (evaluation/core/_rl_eval.py, RSL_FALLBACK_PHASE_PERIOD). With
 # onset_cycle = 3 the first pulse lands no earlier than 1.2 s into an episode.
 #
 # DECLARED DEVIATION: at a 3.0 m/s six-direction ceiling this is NOT Rudin et

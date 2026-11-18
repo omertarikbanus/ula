@@ -1,3 +1,5 @@
+> Commands in this document use the pre-monorepo layout (envpool/quadcontrol repos); see the root README.md for the current workflow.
+
 # Channel-ablation results — training-time ablation
 
 **Status: COMPLETE.** All 5 channels finished 2026-09-16T22:43+03:00
@@ -8,7 +10,7 @@ Which of the five learned command channels the proposed controller actually
 needs, measured by retraining a policy **with each channel forced neutral for
 the entire training run**, not by masking a channel on an already-trained
 network at evaluation time. The latter method — used throughout
-`docs/_archive/CHANNEL_MASKING_STUDY_SUPERSEDED.md` — is now superseded; see
+`docs/controller/docs/_archive/CHANNEL_MASKING_STUDY_SUPERSEDED.md` — is now superseded; see
 Section 9 for why, and for a direct, paired comparison of the two methods on
 all five channels.
 
@@ -277,7 +279,7 @@ alone (consistent with Section 7's cliff at 2.5→3.0 m/s).
 ## 9. Training-time ablation vs eval-time-only masking
 
 Direct comparison, all five channels, same 60-cell grid and scoring, against
-the archived study's 3-seed-pooled numbers (`docs/_archive/CHANNEL_MASKING_STUDY_SUPERSEDED.md`).
+the archived study's 3-seed-pooled numbers (`docs/controller/docs/_archive/CHANNEL_MASKING_STUDY_SUPERSEDED.md`).
 
 | channel | proper training-ablation SCORE (this study, 1 seed, n=100) | Δ from unablated | eval-time-only SCORE (archived, 3-seed pooled, n=192) | Δ from unablated |
 |---|---|---|---|---|
@@ -374,7 +376,7 @@ the new behaviour requires an explicit new flag.
 | `envpool/examples/train.py` | new `--action-ablation` flag; wraps the env with `ActionAblationWrapper` right after `setup_environment()`, before `VecMonitor`/`VecNormalize`, so the masked action is what both the simulator and the PPO rollout buffer see |
 | `quadcontrol/evaluations/tests/sweep.py` | new `--action-ablation` CLI flag, threaded to `runner.run_cell(action_ablation=...)`. `core/runner.py` already implemented and recorded this end-to-end (`cell_meta.json`'s `action_ablation` key, the argument passed into the in-container `_rl_eval.py` invocation) but no CLI path had ever exposed it — a pre-existing gap unrelated to training |
 | `quadcontrol/evaluations/run_ours_ladder.py` | new `--action-ablation` flag, forwarded into `run.py sweep`'s `common` args, so a training-time-ablated checkpoint is evaluated with the **same** channel held neutral at inference — otherwise the untrained head's arbitrary, never-optimized output for that channel would reach the simulator uncontrolled |
-| `envpool/run_ablation_train.sh` (new) | per-channel driver: train from scratch → n=100 ladder eval (same `--action-ablation` mode) → score. Chains all three stages so no manual hand-off is needed |
+| `experiments/archive/run_ablation_train.sh` (new) | per-channel driver: train from scratch → n=100 ladder eval (same `--action-ablation` mode) → score. Chains all three stages so no manual hand-off is needed |
 
 ---
 

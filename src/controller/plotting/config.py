@@ -3,11 +3,18 @@ Centralized configuration for thesis plot generation.
 All paths are relative to the workspace root.
 """
 
+import os
 from pathlib import Path
 
 WORKSPACE = Path(__file__).resolve().parents[3]   # ula/ repo root
 DATA_DIR = WORKSPACE / "data"
-FIGURES_DIR = WORKSPACE / "msc-thesis" / "figures"
+
+# Where generated figures go. Override with ULA_FIGURES_DIR; relative values
+# are resolved against the repository root. The directory is gitignored and
+# created by the plotting helpers when they write their first figure.
+FIGURES_DIR = Path(os.environ.get("ULA_FIGURES_DIR", DATA_DIR / "figures")).expanduser()
+if not FIGURES_DIR.is_absolute():
+    FIGURES_DIR = WORKSPACE / FIGURES_DIR
 
 # ── Evaluation rollout logs (100 Hz policy rate; rich per-step signals) ──────
 # Clean locomotion run — commanded 3 m/s, no disturbance

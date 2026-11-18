@@ -1,118 +1,17 @@
-build
-bin
-*~
+# Installed executables and wrapper scripts from `make controller`
+bin/
+
+# Runtime state written by the simulator and evaluation harness
+data/current/
 *.mat
 MUJOCO_LOG.TXT
-config/default/config.yml
-config/default/state.yml
-lib/
-data/current/
-.venv/
-*.pyc
-__pycache__/
-.DS_Store
-third-party/foxglove-sdk/
-evaluations/results/*
-# ...except the gamma7 curriculum, whose 12 block checkpoints are the rl_Y
-# policy's provenance and the only copy of its final_model.zip. Needs the
-# glob form above: git will not descend into a directory excluded as a whole,
-# so a plain `evaluations/results/` would make this negation unreachable.
-!evaluations/results/20260908_gamma7_curriculum/
-# ...and the September 13-14 ours-arm campaign: the v1 add-semantics baseline
-# plus every checkpoint ladder from v2 through v9. These are the provenance for
-# the two "ours" candidates documented in docs/OURS_ARM_TRAINING.md and for the
-# v9 result that beats them both; 27 MB of CSV and JSON, no video. Same glob
-# reasoning as above.
-!evaluations/results/20260913_ours_add_v1_n30/
-!evaluations/results/20260913_ours_add_v1_n100/
-!evaluations/results/20260914_v2_c01_n30/
-!evaluations/results/20260914_v3_p30_s1_n30/
-!evaluations/results/20260914_v4_card_a_n30/
-!evaluations/results/20260914_v4_card_b_n30/
-!evaluations/results/20260914_v5_c1_n30/
-!evaluations/results/20260914_v5_c2_n30/
-!evaluations/results/20260914_v5_c3_n30/
-!evaluations/results/20260914_v6_d1_n30/
-!evaluations/results/20260914_v8_lr1e6_n30/
-!evaluations/results/20260914_v9_explore_n30/
-# ...and the September 14 rudin height-corrected arm: seeds 2 and 3, trained as
-# 500-iteration warm starts off their own exact seeds and laddered at n=100.
-# Seed 1 already ships as 20260913_rudinaddheight_seed1_n100; these two complete
-# the three-seed set the comparison table is computed from. Same glob reasoning.
-!evaluations/results/20260914_rudinaddheight_seed2_n100/
-!evaluations/results/20260914_rudinaddheight_seed3_n100/
-# ...and v9 re-laddered at n=100, to put the ours arm on the same sample size as
-# rudin-h and kim rather than the n=30 its archive was scored at.
-!evaluations/results/20260914_v9_explore_n100/
-# ...and the Epsilon campaign, which is the proposed controller's result of
-# record (docs/EPSILON_PROPOSED_MODEL.md): three seeds at n=100 on the fixed
-# 60-cell grid, evaluation seeds 100/101/102, plus the seed-0 checkpoint
-# ladders at 38M/50M/72M that justify the 85M horizon. 21 MB of CSV and JSON,
-# no video. Same glob reasoning as above.
-!evaluations/results/20260914_epsilon_s0_n100/
-!evaluations/results/20260914_epsilon_s1_n100/
-!evaluations/results/20260914_epsilon_s2_n100/
-!evaluations/results/20260914_epsilon_s0_ckpt38M_n30/
-!evaluations/results/20260914_epsilon_s0_ckpt50M_n30/
-!evaluations/results/20260914_epsilon_s0_ckpt72M_n30/
-# ...and the rest of the Epsilon record: the seed-42 ladder that was aborted
-# when the evaluation protocol moved to seeds 100-115 (kept because it is the
-# evidence for WHY the reported ladders use 100/101/102, not 42), the stray
-# single-cell 38M n=100 probe, and the sweep logs, which carry the SCORE lines
-# and the run timestamps. Logs are files directly under results/, so the glob
-# exclusion above does not block these negations.
-!evaluations/results/20260914_epsilon_s0_n100_seed42_aborted/
-!evaluations/results/20260914_epsilon_s0_ckpt38M_n100/
-# ...and the rudin+card_f curriculum ablation (seed 1): the Rudin
-# height-corrected policy continued under our cardinal velocity-kick
-# curriculum instead of legged_gym's own push_robots. n=30 pilot ladder plus
-# its sweep log; n=100 follows the same pattern once it completes.
-!evaluations/results/20260916_rudin_cardf_seed1_n30/
-!evaluations/results/20260916_rudin_cardf_seed1_n30.log
-# ...and the same ladder re-run at n=100 for statistical weight. Confirms n=30
-# everywhere; largest move +-15pp, confined to the noisiest high-kick cells.
-!evaluations/results/20260916_rudin_cardf_seed1_n100/
-!evaluations/results/20260916_rudin_cardf_seed1_n100.log
-!evaluations/results/20260914_epsilon_s0_*.log
-!evaluations/results/20260914_epsilon_s1_*.log
-!evaluations/results/20260914_epsilon_s2_*.log
-# transient RL force-config stub written into the config dir at eval time
+
+# Transient config stubs written at evaluation/training time
 config/robots/sim/_eval_force_stub.toml
-*.bak*
-autotune/
-evaluations/analysis/20260805_alpha_vs_wbic_fast/ss
-
-# Superseded analysis output and rendered videos, moved out of the way on
-# 2026-09-10 so `git status` reflects work in progress rather than months of
-# accumulated scratch. Kept on disk, not in git: ~1.6 GB, mostly mp4. The
-# results these were produced from live in evaluations/results/ and the
-# conclusions that survived are in evaluations/analysis/icra_record/.
-evaluations/analysis/_archive/
-
-# ...and the 2026-09-15 three-seed channel ablation: 18 arms x 60 cells x 64
-# episodes = 69,120 episodes, the evidence for docs/ABLATION_RESULTS.md and the
-# figures in evaluations/analysis/20260915_ablation/. Survival-only, so no
-# traces: 55 MB of CSV and JSON that packs to under 7 MB. Committed because the
-# previous ablation's episodes were NOT, and its numbers can now never be
-# re-cut, extended, or given confidence intervals. Same glob form as above.
-!evaluations/results/ws_grid_s0_full/
-!evaluations/results/ws_grid_s0_no_footsteps/
-!evaluations/results/ws_grid_s0_no_gait/
-!evaluations/results/ws_grid_s0_no_grf/
-!evaluations/results/ws_grid_s0_no_height/
-!evaluations/results/ws_grid_s0_no_velocity/
-!evaluations/results/ws_grid_s1_full/
-!evaluations/results/ws_grid_s1_no_footsteps/
-!evaluations/results/ws_grid_s1_no_gait/
-!evaluations/results/ws_grid_s1_no_grf/
-!evaluations/results/ws_grid_s1_no_height/
-!evaluations/results/ws_grid_s1_no_velocity/
-!evaluations/results/ws_grid_s2_full/
-!evaluations/results/ws_grid_s2_no_footsteps/
-!evaluations/results/ws_grid_s2_no_gait/
-!evaluations/results/ws_grid_s2_no_grf/
-!evaluations/results/ws_grid_s2_no_height/
-!evaluations/results/ws_grid_s2_no_velocity/
-
-# transient per-cell force config written into the config dir at eval time
 config/robots/sim/_train_force_*.toml
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*~

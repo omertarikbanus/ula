@@ -1,9 +1,11 @@
+> Commands in this document use the pre-monorepo layout (envpool/quadcontrol repos); see the root README.md for the current workflow.
+
 # Plan: putting Delta on the shared impulse ladder
 
 > **Superseded development plan. Do not use this as the paper protocol.** Delta
 > is development history, and the force-impulse ladder described here has been
 > replaced by a common fixed velocity-change ladder for Kim, Rudin, and the
-> proposed controller. See `docs/ICRA_PAPER_REFERENCE.md`.
+> proposed controller. See `docs/controller/docs/ICRA_PAPER_REFERENCE.md`.
 
 **Status:** proposed, not started. Nothing here has been run.
 **Written:** 2026-09-10, after merging `delta-privileged-critic`.

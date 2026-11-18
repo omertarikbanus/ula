@@ -1,8 +1,0 @@
-# LaTeX build intermediates. main.pdf is tracked deliberately: the record is
-# meant to be readable without a TeX toolchain.
-*.aux
-*.fdb_latexmk
-*.fls
-*.log
-*.out
-*.toc

@@ -1,10 +1,12 @@
+> Commands in this document use the pre-monorepo layout (envpool/quadcontrol repos); see the root README.md for the current workflow.
+
 # Prompt — ours arm, three seeds, v1 protocol
 
 > **Superseded execution prompt. Do not run this recipe for the paper.** It
 > predates the current 85 M-step, seeds 0/1/2 recipe and describes an obsolete
 > contact/attitude interpretation of `common_fall_v1`. It is retained only as
-> development history. Start with `docs/ICRA_PAPER_REFERENCE.md` and use
-> `envpool/run_ramp123.sh` for the current recipe.
+> development history. Start with `docs/controller/docs/ICRA_PAPER_REFERENCE.md` and use
+> `experiments/archive/run_ramp123.sh` for the current recipe.
 
 Paste the block below into the Claude Code session on the machine that runs the
 **ours** (learned-GRF + WBIC) arm. It replaces the earlier single-model prompt.
@@ -176,7 +178,7 @@ stopping magnitude per direction per seed.
 ## What the reference machine is doing, for comparison
 
 - **rudin**: three seeds (1, 2, 3), 4096 envs, 1500 iterations each, chained by
-  `envpool/run_rudin_seeds.sh`; evaluation queued behind them in
+  `experiments/archive/run_rudin_seeds.sh`; evaluation queued behind them in
   `evaluations/run_rudin_eval.py`, results `20260912_rudin_v1_seed{1,2,3}_n100`.
 - Measured there and worth knowing when the survival curves are compared: the
   rudin policy walks at base **z = 0.131 m** with no push applied, against the

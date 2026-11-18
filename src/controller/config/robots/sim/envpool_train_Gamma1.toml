@@ -12,7 +12,8 @@
 # Report it as a separate experiment. No warm start is possible -- the network
 # shapes change and any Beta vecnormalize.pkl is invalid.
 #
-# Motivation: evaluations/analysis/beta3_failure_modes.md. Beta3 rides at
+# Motivation: beta3_failure_modes.md in the archived analysis record
+# (old workspace: quadruped_ws/quadcontrol/evaluations/analysis). Beta3 rides at
 # 0.274 m against a commanded 0.320 m, which is the entire `down`-axis loss
 # (J50 40.8 vs WBIC's 93.0) -- clearance to the 0.20 m termination floor is
 # 0.074 m against the baseline's 0.120 m. Three defects produced it: the height
@@ -86,7 +87,7 @@ policy_random_yaw_max = 0.2
 # ---------------------------------------------------------------------------
 # floating_base_weight is NOT set here: it resolves to control_params.toml's
 # 50.0, which is the value the WBIC baseline is validated at, the value
-# evaluations/core/forces.py evaluates against, and the value
+# evaluation/core/forces.py evaluates against, and the value
 # test_parameter_parity.py pins. Beta1/2/3 all overrode it to 10 for training
 # and were then evaluated at 50 -- a ~2x authority mismatch on the QP's
 # floating-base-vs-commanded-force trade-off, on the exact channel the vertical

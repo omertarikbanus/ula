@@ -34,8 +34,12 @@ if __package__:
 else:
     from core import pubstyle as PS
 
-EVAL_DIR = Path(__file__).resolve().parent
-ANALYSIS = EVAL_DIR / "analysis"
+if __package__:
+    from .core import results as R
+else:
+    from core import results as R
+
+ANALYSIS = R.ANALYSIS_DIR
 
 REFERENCE = "full"
 # Fixed presentation order: reference first, then channels from the top of the

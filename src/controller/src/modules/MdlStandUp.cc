@@ -89,7 +89,7 @@ void MdlStandUp::update() {
 
     LegCommand leg_cmd{};
     leg_cmd.reset();
-    //#TODO Read this from quadcontrol/config/default/control_params.toml stand kp/kd values. 
+    //#TODO Read this from src/controller/config/default/control_params.toml stand kp/kd values. 
     for (int i = 0; i < 4; ++i) {
       leg_cmd.commands[i].kpCartesian =
           Vec3<float>(100.0f, 100.0f, 100.0f).asDiagonal();

@@ -5,19 +5,19 @@ Policy side mirrors legged_gym's `play.py`: the actor's mean
 (`ActorCritic.act_inference`), observation noise, pushes and friction
 randomisation off. Evaluation side uses this project's shared protocol: a
 fixed forward command (0.8 m/s by default, heading held at 0), one impulse
-from `evaluations/core/forces.py` landed after three phase cycles, the
+from `evaluation/core/forces.py` landed after three phase cycles, the
 simulator's nominal friction, and the shared scoring implementation. The
 intended final paper criterion is body height inside [0.20, 0.75] m for the
 whole 5.5 s post-onset window, but the current truth-enabled scorer instead
 uses contact/attitude thresholds; resolve the discrepancy in
-quadcontrol/docs/OPEN_ITEMS.md before final collection. The env's own early
+docs/controller/docs/OPEN_ITEMS.md before final collection. The env's own early
 termination is disabled so the trace and video cover the scoring window.
 
 Run inside the container, one case per new output directory:
 
     python3 src/training/eval_unitree.py \\
         --checkpoint data/rudin_unitree/trial1_seed1/model_1500.pt \\
-        --out-dir /app/evaluation/results/<new_dir> --video
+        --out-dir /app/data/evaluation/results/<new_dir> --video
 """
 
 from __future__ import annotations
@@ -106,30 +106,35 @@ def main() -> None:
 
     obs, info = env.reset()
     rows, onset = [], -1.0
-    for step in range(1001):
-        with torch.no_grad():
-            act = policy(torch.as_tensor(obs, dtype=torch.float32)).numpy()
-        obs, rew, term, trunc, info = env.step(act.astype(np.float64))
-        g = obs[0, 6:9]
-        rows.append({
-            "t": float(info["sim_time"][0]),
-            "z": float(info["body_height"][0]),
-            "x": float(info["x_position"][0]),
-            "y": float(info["y_position"][0]),
-            "vx_world": float(info["x_velocity"][0]),
-            "vy_world": float(info["y_velocity"][0]),
-            "tilt_deg": float(np.degrees(np.arccos(np.clip(-g[2], -1, 1)))),
-            "fx": float(info["force_applied"][0][0]),
-            "fy": float(info["force_applied"][0][1]),
-            "fz": float(info["force_applied"][0][2]),
-            "onset": float(info["force_onset"][0]),
-            "reward": float(rew[0]),
-        })
-        onset = rows[-1]["onset"]
-        if (onset >= 0 and rows[-1]["t"] >= onset + T_EVAL + 0.5) or term[0] or trunc[0]:
-            break
-    del env
-    gc.collect()  # destroys the simulator, which closes the video encoder
+    try:
+        for step in range(1001):
+            with torch.no_grad():
+                act = policy(torch.as_tensor(obs, dtype=torch.float32)).numpy()
+            obs, rew, term, trunc, info = env.step(act.astype(np.float64))
+            g = obs[0, 6:9]
+            rows.append({
+                "t": float(info["sim_time"][0]),
+                "z": float(info["body_height"][0]),
+                "x": float(info["x_position"][0]),
+                "y": float(info["y_position"][0]),
+                "vx_world": float(info["x_velocity"][0]),
+                "vy_world": float(info["y_velocity"][0]),
+                "tilt_deg": float(np.degrees(np.arccos(np.clip(-g[2], -1, 1)))),
+                "fx": float(info["force_applied"][0][0]),
+                "fy": float(info["force_applied"][0][1]),
+                "fz": float(info["force_applied"][0][2]),
+                "onset": float(info["force_onset"][0]),
+                "reward": float(rew[0]),
+            })
+            onset = rows[-1]["onset"]
+            if (onset >= 0 and rows[-1]["t"] >= onset + T_EVAL + 0.5) or term[0] or trunc[0]:
+                break
+    finally:
+        env.close()
+        # The simulator (and with it the video encoder) is only torn down when
+        # the pool is destroyed, so the encoder still needs the collection.
+        del env
+        gc.collect()
 
     with (out / "trace.csv").open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))

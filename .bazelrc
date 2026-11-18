@@ -6,7 +6,10 @@ build --incompatible_strict_action_env
 # runs on the robot). It must be one setting for the whole build: Eigen's
 # layout and alignment depend on it, so mixing it across translation units
 # is an ODR violation.
-build --copt=-DEIGEN_DONT_VECTORIZE --host_copt=-DEIGEN_DONT_VECTORIZE
+build --copt=-DEIGEN_DONT_VECTORIZE
+
+# Show the failing test's log instead of only its name.
+test --test_output=errors
 
 # GitHub source archives can stall longer than the default read timeout.
 common --http_timeout_scaling=3

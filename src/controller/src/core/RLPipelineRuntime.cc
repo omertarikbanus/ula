@@ -88,8 +88,21 @@ void RLPipelineRuntime::shutdown() {
     return;
   }
 
-  shutdownLocalLogging();
+  // Stop the log job before deleting any log variable.
+  //
+  // rtrobot's LogEntry::_count/_deleted are not synchronized with the log
+  // server thread: LogJob::kill() calls release() (and deletes an entry whose
+  // count reaches zero) while deleteVar() reads inUse() under _dict_lock only.
+  // Disconnecting first leaves the job running concurrently with the
+  // deleteVar() calls below and was an intermittent double free at teardown.
+  // A RESET makes the listener thread delete the job and acknowledge it before
+  // returning (LogClient::reset() waits for the ACK), so every later
+  // deleteVar() stays sequential with it.
+  if (logclient_) {
+    logclient_->reset();
+  }
   unregisterEnvDebugLogs_();
+  shutdownLocalLogging();
   destroyPipelineModules_();
   if (!disabled_) {
     HardwareThreadGuard hw_guard(motor_hw_, imu_hw_, clock_hw_);

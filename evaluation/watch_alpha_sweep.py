@@ -8,15 +8,19 @@ import datetime as dt
 import json
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 
 EVAL_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(EVAL_DIR))
+from core import results as R  # noqa: E402
+
 RUN = "20260805_alpha_vs_wbic_fast"
-RESULTS = EVAL_DIR / "results" / RUN
+RESULTS = R.RESULTS_DIR / RUN
 STATUS = RESULTS / "adaptive_sweep_status.json"
-LOG = EVAL_DIR / "results" / f"{RUN}.adaptive_until_zero.console.log"
+LOG = R.RESULTS_DIR / f"{RUN}.adaptive_until_zero.console.log"
 WAIT_PID = 1812136
 CONTROLLERS = ("wbic", "rl_X")
 DIRS = ("fwd", "back", "left", "right", "up", "down")

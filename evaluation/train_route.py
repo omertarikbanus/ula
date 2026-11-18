@@ -22,8 +22,10 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent                      # ula/ repo root (host side of /app)
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "src" / "controller"))  # simulator_lock.py
 from simulator_lock import SimulatorLock
+from core import results as R  # noqa: E402
 
 DIRS = ["fwd", "back", "left", "right", "up", "down"]
 TARGETS = [55., 70., 25., 25., 45., 95.]
@@ -121,7 +123,7 @@ def main():
     container_path(output)
     if output.exists():
         raise FileExistsError(f"Use a fresh output directory: {output}")
-    selection = json.loads((HERE / "results" / args.selection_run / "selection.json").read_text())
+    selection = json.loads((R.RESULTS_DIR / args.selection_run / "selection.json").read_text())
     if not selection.get("selected"):
         raise RuntimeError("No candidate passed the noforce screen")
     best = next(x for x in selection["candidates"] if x["name"] == selection["selected"])
@@ -213,7 +215,7 @@ def main():
                    "--run-dir", evaluation]
             with (block / "evaluation.log").open("w") as log:
                 subprocess.run(cmd, cwd=HERE, stdout=log, stderr=subprocess.STDOUT, check=True)
-            result = json.loads((HERE / "results" / evaluation / "selection.json").read_text())["candidates"][0]
+            result = json.loads((R.RESULTS_DIR / evaluation / "selection.json").read_text())["candidates"][0]
             record["evaluation"] = result
             # This screen is 16 episodes on a 3-rung ladder. Bootstrapping its own
             # rungs puts the 95% CI on a direction's ratio near +/-0.2 -- several

@@ -15,4 +15,5 @@ cc_library(
         "QuadProg++.hh",
     ],
     include_prefix = "Goldfarb_Optimizer",
+    deps = ["@eigen"],
 )

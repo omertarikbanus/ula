@@ -13,7 +13,7 @@ Styling comes from evaluation/core/pubstyle.py so these figures form one visual
 system with the journal figures (fig_j50, fig3_survival_heatmap, ...) rather than
 carrying the older plotting/config.py look.
 
-Run:  python3 quadcontrol/plotting/plot_alpha_thesis.py
+Run:  python3 src/controller/plotting/plot_alpha_thesis.py
 """
 
 from __future__ import annotations
@@ -29,10 +29,11 @@ if str(EVALUATIONS.parent) not in sys.path:
     sys.path.insert(0, str(EVALUATIONS.parent))
 
 from evaluation.core import pubstyle as S  # noqa: E402
+from evaluation.core import results as R  # noqa: E402
+from config import FIGURES_DIR as FIGURES  # noqa: E402
 
-FIGURES = WORKSPACE / "msc-thesis" / "figures"
 ALPHA = WORKSPACE / "data" / "alpha"
-RESULTS = EVALUATIONS / "results" / "20260805_alpha_vs_wbic_full4to72"
+RESULTS = R.RESULTS_DIR / "20260805_alpha_vs_wbic_full4to72"
 
 # Alpha trained as three successive PPO stages off one checkpoint chain; the
 # environment config was byte-identical across them (only the LR changed), so
@@ -52,7 +53,7 @@ LEG_COLORS = [S.CONTROLLER_STYLE["B"][1], S.CONTROLLER_STYLE["X"][1],
               S.CONTROLLER_STYLE["Y"][1], S.CONTROLLER_STYLE["Z"][1]]
 
 ACT = "RLPipelineRuntime_rl_dbg_action[{}]"
-CMD_SPEED = 0.8  # m/s -- evaluations/core/initstate.py NOMINAL_SPEED
+CMD_SPEED = 0.8  # m/s -- evaluation/core/initstate.py NOMINAL_SPEED
 
 
 def _f(v, default=float("nan")):
@@ -405,7 +406,7 @@ def fig_footholds(tr, t0=4.0, t1=6.4):
 # --------------------------------------------------------------------------
 # 6. Disturbance response correlations (random-push run)
 # --------------------------------------------------------------------------
-RANDOM_RUN = EVALUATIONS / "results" / "20260805_alpha_vs_wbic_random_rpy"
+RANDOM_RUN = R.RESULTS_DIR / "20260805_alpha_vs_wbic_random_rpy"
 
 
 def _pool(tag: str) -> dict[str, list[float]]:

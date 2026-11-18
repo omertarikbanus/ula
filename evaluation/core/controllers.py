@@ -10,14 +10,16 @@ keys are now method-named, and the paper labels carry the citation:
   rudin  — end-to-end RL     PPO -> joint position targets, no WBIC
   ours   — hierarchical residual policy over the model-based locomotion stack
 
-under `analysis/icra_record/scripts/` keep reproducing. The retired keys raise
-with a pointer to the archive rather than silently loading a checkpoint that no
-longer matches the environment.
+under `analysis/icra_record/scripts/` in the old workspace keep reproducing.
+The retired keys raise with a pointer to the archive rather than silently
+loading a checkpoint that no longer matches the environment.
 
-On-disk RESULTS TAGS are deliberately NOT renamed: `analysis/baselines/
-wbic_20260907/` and every existing sweep directory use `wbic`, and `j50.py`
-locates the saved baseline by that name. The tag is storage; the label is
-presentation.
+On-disk RESULTS TAGS are deliberately NOT renamed: `baselines/wbic_20260907/`
+in that same analysis record and every existing sweep directory use `wbic`, and
+`j50.py` locates the saved baseline by that name. The tag is storage; the label
+is presentation. The analysis record itself is not in this repository: it lives
+under the old workspace's `quadcontrol/evaluations/analysis` and is reached
+through `ULA_EVAL_ANALYSIS` (see evaluation/README.md).
 
 Model paths are CONTAINER-visible paths (host mount /app/...).
 """
@@ -76,7 +78,7 @@ class Controller:
 
 # Paper-facing labels: first author, or "Ours". Short enough for a legend, and
 # a reader maps them straight onto the bibliography. The method description
-# belongs in the table caption and evaluations/README.md, not the legend.
+# belongs in the table caption and evaluation/README.md, not the legend.
 LABELS = {
     "kim": "Kim et al.",
     "rudin": "Rudin et al.",
@@ -92,13 +94,26 @@ LABELS_THESIS = {
 }
 
 # Accepted spellings -> canonical key.
-# scripts under analysis/icra_record/scripts/, which genuinely ran with it;
-# rewriting those would falsify the record.
+# The old codenames stay accepted because the archived record's generator
+# scripts (analysis/icra_record/scripts/ in the old workspace) genuinely ran
+# with them; rewriting those would falsify the record.
 ALIASES = {
     "KIM": "kim",
     "RUDIN": "rudin",
     "OURS": "ours",
 }
+
+# Command-line spellings of the native WBIC arm. `run.py` inspects the raw
+# spec before resolving it, because whether WBIC is present decides simulator
+# serialisation; `b` is retired as a controller key but still names the WBIC
+# arm in historical command lines.
+WBIC_SPELLINGS = frozenset({"kim", "wbic", "b"})
+
+
+def is_wbic_spec(spec: str) -> bool:
+    """True if any controller named in a comma-separated spec is WBIC."""
+    return any(part.strip().lower() in WBIC_SPELLINGS
+               for part in spec.split(",") if part.strip())
 
 
 def resolve_controllers(spec: str,

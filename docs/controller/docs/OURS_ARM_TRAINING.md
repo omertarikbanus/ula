@@ -1,13 +1,15 @@
+> Commands in this document use the pre-monorepo layout (envpool/quadcontrol repos); see the root README.md for the current workflow.
+
 # Proposed-controller development record
 
 This file preserves the training and evaluation history that led to the current
 hierarchical residual-learning recipe. It is a provenance reference, not the
-paper-facing method definition. Start with `docs/ICRA_PAPER_REFERENCE.md`.
+paper-facing method definition. Start with `docs/controller/docs/ICRA_PAPER_REFERENCE.md`.
 
 The current paper recipe is internally named Epsilon: one 85M-step run from
 scratch for each of seeds 0, 1, and 2, with a monotone in-environment cardinal
 ceiling schedule. All three seeds are trained and evaluated; the result of
-record is `docs/EPSILON_PROPOSED_MODEL.md`. `v9_explore` remains the leading
+record is `docs/controller/docs/EPSILON_PROPOSED_MODEL.md`. `v9_explore` remains the leading
 evaluated predecessor but no longer supplies provisional numbers.
 Gamma, Delta, v1, v4--v10, and Epsilon are run names, not separate paper
 methods.
@@ -21,7 +23,7 @@ hyperparameters, and the archived evaluation cells.
 
 ## 0. Current recipe
 
-`envpool/run_ramp123.sh` replaces the v4--v9 five-stage search chain. It trains
+`experiments/archive/run_ramp123.sh` replaces the v4--v9 five-stage search chain. It trains
 85M environment interactions per seed with fixed learning rate `1e-5`, fixed
 `ent_coef = 0.05`, and the standard-deviation clamp `[0.05, 0.30]`. The six
 cardinal velocity-change ceilings are 1.0 m/s through 8.1M steps, 2.0 m/s
@@ -46,7 +48,7 @@ diagnostics, not required paper ablations.
 | training config | `envpool_train_v3_card_f.toml` (ceilings 3.0 m/s ×6) |
 | ladder, 60-cell grid | **59.94 %** |
 | ladder, 42-cell grid | **79.92 %** |
-| launcher | `envpool/run_v9_explore.sh` |
+| launcher | `experiments/archive/run_v9_explore.sh` |
 | archived ladder | `evaluations/results/20260914_v9_explore_n30/` |
 
 The v8-to-v9 boundary changed **both** learning rate (`1e-6` to `1e-5`) and
@@ -331,7 +333,7 @@ capped.
 The values in this section compare development artifacts and, in places,
 different simulator builds or truncated grids. They explain model selection;
 they are not the final Kim--Rudin--Ours paper result. Final evaluation follows
-`docs/ICRA_PAPER_REFERENCE.md`.
+`docs/controller/docs/ICRA_PAPER_REFERENCE.md`.
 
 Protocol is this project's own; the unitree_rl_gym recipe covers training only.
 
@@ -475,7 +477,7 @@ bash run_ramp123.sh
 The command trains seeds 0, 1, and 2 serially for 85M interactions and then
 evaluates them. Before final paper collection, replace any adaptive climbing
 ladder in the driver with the single predeclared grid and multi-evaluation-seed
-protocol in `docs/ICRA_PAPER_REFERENCE.md`.
+protocol in `docs/controller/docs/ICRA_PAPER_REFERENCE.md`.
 
 Historical development stages:
 

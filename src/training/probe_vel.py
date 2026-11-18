@@ -22,7 +22,7 @@ def fz_action(newtons):
 def main():
     cfg = sys.argv[1]
     tag = sys.argv[2] if len(sys.argv) > 2 else cfg
-    env = envpool.make_gym("QuadrupedWBC-v1", num_envs=1, sim_config_path=cfg)
+    env = envpool.make_gymnasium("QuadrupedWBC-v1", num_envs=1, sim_config_path=cfg)
     adim = env.action_space.shape[0]
 
     a = np.zeros((1, adim), dtype=np.float32)
@@ -30,19 +30,12 @@ def main():
     for leg in range(4):
         a[0, 3 + leg * 3 + 2] = fz
 
-    obs = env.reset()
-    if isinstance(obs, tuple):
-        obs = obs[0]
+    obs, info = env.reset()
 
     print(f"=== {tag} :: static 150N GRF, zero vel-residual ===")
     for t in range(N_STEPS):
-        out = env.step(a)
-        if len(out) == 5:
-            obs, rew, term, trunc, info = out
-            done = bool(term[0]) or bool(trunc[0])
-        else:
-            obs, rew, done_arr, info = out
-            done = bool(done_arr[0])
+        obs, rew, term, trunc, info = env.step(a)
+        done = bool(term[0]) or bool(trunc[0])
         cmd_vx = obs[0, 0]
         vbody = obs[0, 1:4]
         rpy = obs[0, 7:10]

@@ -2,9 +2,9 @@
 """
 Training-time action-channel ablation for the QuadrupedWBC-v0 25-dim action.
 
-The existing ablation study (quadcontrol/docs/ABLATION_RESULTS.md) only masks
+The existing ablation study (docs/controller/docs/ABLATION_RESULTS.md) only masks
 a channel to its neutral value AFTER a normally-trained policy is loaded, at
-evaluation time (quadcontrol/evaluations/core/_rl_eval.py::apply_action_ablation).
+evaluation time (evaluation/core/_rl_eval.py::apply_action_ablation).
 That measures what happens when a channel the policy learned to rely on is
 suddenly taken away -- a distribution-shift question, not "does the policy
 need this channel at all". A proper ablation must never let the policy see a
@@ -20,7 +20,7 @@ index mapping changes in one place it must change in the other.
 import numpy as np
 from stable_baselines3.common.vec_env import VecEnvWrapper
 
-# Mirrors quadcontrol/evaluations/core/_rl_eval.py::ACTION_ABLATIONS, minus the
+# Mirrors evaluation/core/_rl_eval.py::ACTION_ABLATIONS, minus the
 # two multi-channel/non-neutral modes ("none", "zero_action") that do not
 # correspond to a single trainable channel.
 TRAINING_ACTION_ABLATIONS = (
@@ -32,7 +32,7 @@ TRAINING_ACTION_ABLATIONS = (
 def apply_action_ablation(action, name):
     """Zero one channel group of a 25-dim QuadrupedWBC-v0 action in place.
 
-    Must stay byte-identical to quadcontrol's core/_rl_eval.py::apply_action_ablation
+    Must stay byte-identical to evaluation/core/_rl_eval.py::apply_action_ablation
     for the five shared modes, so a training-time ablation and the existing
     eval-time ablation mean the same thing.
     """

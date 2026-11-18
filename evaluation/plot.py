@@ -3,8 +3,10 @@
 plot.py — Push-recovery figures for the controllers present in an impulse sweep.
 
 Compares the controllers found under a directional impulse-sweep result. Reads
-results/<test>/<tag>/<cell>/summary.csv where cell = "<dir>_<J>Ns", computes
-per-cell survival rate, and writes three PDFs to analysis/<test>/.
+$ULA_EVAL_RESULTS/<test>/<tag>/<cell>/summary.csv where cell = "<dir>_<J>Ns",
+computes per-cell survival rate, and writes three PDFs to
+$ULA_EVAL_ANALYSIS/<test>/. Both roots default to the gitignored
+data/evaluation/ tree; see evaluation/README.md for the environment variables.
 
   fig3_survival_curves.pdf   survival vs impulse, one panel per direction
   fig3_survival_heatmap.pdf  direction × magnitude survival, one panel per ctrl
@@ -13,7 +15,7 @@ per-cell survival rate, and writes three PDFs to analysis/<test>/.
 Usage:
   python3 plot.py                       # latest run, auto-detect controllers
   python3 plot.py --test sweep          # named run, auto-detect controllers
-  python3 plot.py --test sweep --tags wbic:B rl_X:X  # explicit override
+  python3 plot.py --test sweep --tags wbic:kim rl_ours:ours  # explicit override
 """
 
 from __future__ import annotations
@@ -38,8 +40,7 @@ else:
     from core import pubstyle as S
     from core.controllers import LABELS, LABELS_THESIS
 
-EVAL_DIR = os.path.dirname(os.path.abspath(__file__))
-ANALYSIS_DIR = os.path.join(EVAL_DIR, "analysis")
+ANALYSIS_DIR = R.ANALYSIS_DIR
 
 DIR_ORDER = ["fwd", "back", "left", "right", "up", "down"]
 DIR_LABEL = {"fwd": "Forward (+X)", "back": "Backward (-X)",
@@ -324,8 +325,8 @@ def main(argv=None):
     ap.add_argument("--tags", nargs="+", default=None,
                     help="explicit tag:KEY mappings (default: auto-detect)")
     ap.add_argument("--thesis", action="store_true",
-                    help="msc-thesis wording (Baseline/Proposed, no B:/X: "
-                         "prefix) instead of the paper's ablation-style labels")
+                    help="msc-thesis wording (Baseline/Proposed) instead of the "
+                         "paper's method-named labels")
     args = ap.parse_args(argv)
     labels = LABELS_THESIS if args.thesis else {}
     if not args.test:

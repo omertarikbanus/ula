@@ -52,18 +52,18 @@ def test_mean_across_cells_returns_none_when_nothing_matches():
     assert JP.mean_across_cells([], "wbic", "torque_rms_Nm") is None
 
 
-def test_fig_tracking_cot_skips_and_writes_nothing_when_all_nan(tmp_path, capsys):
+def test_fig_tracking_skips_and_writes_nothing_when_all_nan(tmp_path, capsys):
     rows = [_long_row("wbic", "tracking_pos_rmse_x_m", None),
             _long_row("rl_X", "tracking_pos_rmse_x_m", None)]
 
-    wrote = JP.fig_tracking_cot(rows, ["wbic", "rl_X"], tmp_path / "fig")
+    wrote = JP.fig_tracking(rows, ["wbic", "rl_X"], tmp_path / "fig")
 
     assert wrote is False
     assert list(tmp_path.glob("*")) == []
-    assert "skipping fig_tracking_cot" in capsys.readouterr().out
+    assert "skipping fig_tracking" in capsys.readouterr().out
 
 
-def test_fig_tracking_cot_writes_real_files_with_usable_data(tmp_path):
+def test_fig_tracking_writes_real_files_with_usable_data(tmp_path):
     rows = []
     for axis in ("x", "y", "z"):
         rows.append(_long_row("wbic", f"tracking_pos_rmse_{axis}_m", 0.05, lo=0.04, hi=0.06))
@@ -71,23 +71,19 @@ def test_fig_tracking_cot_writes_real_files_with_usable_data(tmp_path):
     for axis in ("roll", "pitch", "yaw"):
         rows.append(_long_row("wbic", f"tracking_rpy_rmse_{axis}_rad", 0.02))
         rows.append(_long_row("rl_X", f"tracking_rpy_rmse_{axis}_rad", 0.03))
-    rows.append(_long_row("wbic", "mechanical_cot_abs", 0.6))
-    rows.append(_long_row("rl_X", "mechanical_cot_abs", 0.9))
-    rows.append(_long_row("wbic", "mechanical_cot_positive", 0.3))
-    rows.append(_long_row("rl_X", "mechanical_cot_positive", 0.5))
 
-    wrote = JP.fig_tracking_cot(rows, ["wbic", "rl_X"], tmp_path / "fig")
+    wrote = JP.fig_tracking(rows, ["wbic", "rl_X"], tmp_path / "fig")
 
     assert wrote is True
     assert (tmp_path / "fig.pdf").is_file()
     assert (tmp_path / "fig.png").is_file()
 
 
-def test_fig_torque_power_skips_when_no_torque_or_power_data(tmp_path, capsys):
-    wrote = JP.fig_torque_power([], ["wbic", "rl_X"], tmp_path / "fig")
+def test_fig_effort_skips_when_no_torque_or_power_data(tmp_path, capsys):
+    wrote = JP.fig_effort([], ["wbic", "rl_X"], tmp_path / "fig")
     assert wrote is False
     assert list(tmp_path.glob("*")) == []
-    assert "skipping fig_torque_power" in capsys.readouterr().out
+    assert "skipping fig_effort" in capsys.readouterr().out
 
 
 def test_fig_recovery_traces_skips_when_no_archived_trace(tmp_path, monkeypatch, capsys):

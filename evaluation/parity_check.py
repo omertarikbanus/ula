@@ -7,8 +7,8 @@ class that motivated it: the RL pipeline used to load only envpool.toml, so
 every WBIC gain silently fell back to a compiled default.
 
 Usage:
-    python3 evaluations/parity_check.py                  # run both, compare
-    python3 evaluations/parity_check.py --baseline a.log --proposed b.log
+    python3 evaluation/parity_check.py                  # run both, compare
+    python3 evaluation/parity_check.py --baseline a.log --proposed b.log
 """
 
 from __future__ import annotations
@@ -112,7 +112,7 @@ def _run_proposed() -> str:
     """
     program = (
         "import envpool, ula_envs; "
-        f"envpool.make_gym('QuadrupedWBC-v0', num_envs=1, "
+        f"envpool.make_gymnasium('QuadrupedWBC-v0', num_envs=1, "
         f"sim_config_path='{RL_SIM_CONFIG}').reset()"
     )
     proc = subprocess.run(

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build journal-ready metric tables from an evaluation run (no plotting).
 
-Outputs two tidy CSV files under ``analysis/<run>/``:
+Outputs two tidy CSV files under ``$ULA_EVAL_ANALYSIS/<run>/`` (default
+``data/evaluation/analysis/<run>/``):
 
 * ``journal_episode_metrics.csv``: one row per evaluated episode.
 * ``journal_metrics_long.csv``: one row per controller/cell/metric with a
@@ -32,8 +33,7 @@ else:
     from core import results as R
 
 
-EVAL_DIR = Path(__file__).resolve().parent
-ANALYSIS_DIR = EVAL_DIR / "analysis"
+ANALYSIS_DIR = R.ANALYSIS_DIR
 # Two disturbance protocols share this harness and their magnitudes are NOT
 # interchangeable: `Ns` is an impulse from the legacy 0.2 s force pulse, `mps`
 # is an instantaneous base-velocity change. ICRA_PAPER_REFERENCE forbids mixing

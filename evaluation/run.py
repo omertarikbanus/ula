@@ -26,9 +26,9 @@ import argparse
 import sys
 from pathlib import Path
 
-# ``python3 run.py ...`` is the documented entrypoint, so make the sibling
-# ``autotune`` package importable even when the working directory is
-# ``evaluations/``.  Package imports continue to work without this branch.
+# ``python3 run.py ...`` is the documented entrypoint, so make the repository
+# root importable even when the working directory is ``evaluation/``.  Package
+# imports continue to work without this branch.
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # simulator_lock.py lives in src/controller (monorepo layout)
@@ -37,8 +37,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src" / "control
 from simulator_lock import LockBusyError, SimulatorLock
 if __package__:
     from . import checkpoint_screen
+    from .core.controllers import is_wbic_spec
 else:
     import checkpoint_screen
+    from core.controllers import is_wbic_spec
 
 if __package__:
     from .tests import ablation as ablation_test
@@ -155,10 +157,8 @@ def main(argv=None):
     # overwrite each other's settings silently. Do not re-enable parallelism
     # for any path that still writes a shared file.
     controllers = getattr(args, "controllers", "") or ""
-    wbic_involved = "B" in [c.strip() for c in controllers.split(",")]
-    wbic_parallel = (getattr(args, "wbic_workers", 1) > 1
-                     and all(c.strip().lower() in {"kim", "wbic", "b"}
-                             for c in controllers.split(",") if c.strip()))
+    wbic_involved = is_wbic_spec(controllers)
+    wbic_parallel = getattr(args, "wbic_workers", 1) > 1 and wbic_involved
     if getattr(args, "survival_only", False) and not wbic_involved:
         return _dispatch(args)
     if wbic_parallel:

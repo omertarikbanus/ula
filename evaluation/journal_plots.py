@@ -14,10 +14,15 @@ and representative recovery traces.
   fig_recovery_traces.{pdf,png}  height/roll/pitch actual (vs commanded) around a push
 
 Data sources:
-  analysis/<run>/journal_metrics_long.csv   aggregated stats (see journal_metrics.py)
+  $ULA_EVAL_ANALYSIS/<run>/journal_metrics_long.csv
+                                             aggregated stats (see journal_metrics.py)
                                              -- feeds fig_tracking, fig_effort
-  results/<run>/<tag>/<cell>/trace_run*.csv per-episode timeseries (always archived)
+  $ULA_EVAL_RESULTS/<run>/<tag>/<cell>/trace_run*.csv
+                                             per-episode timeseries (always archived)
                                              -- feeds fig_recovery_traces
+
+Both roots default to the gitignored data/evaluation/ tree; see
+evaluation/README.md for the environment variables.
 
 fig_tracking and fig_effort need episodes collected with the
 torque/tracking-instrumented harness (see README "Journal metrics"). If
@@ -63,8 +68,7 @@ else:
     from core import pubstyle as S
     from core import metrics as M
 
-EVAL_DIR = Path(__file__).resolve().parent
-ANALYSIS_DIR = EVAL_DIR / "analysis"
+ANALYSIS_DIR = R.ANALYSIS_DIR
 
 DEFAULT_TAGS = ["wbic", "rl_Beta", "rl_Beta2", "rl_Beta3"]
 
@@ -502,8 +506,8 @@ def main(argv=None) -> int:
                     help="msc-thesis wording (Baseline/Proposed) and figure "
                          "width matched to the thesis's ~5.9in text width, "
                          "instead of the paper's two-column journal sizing. "
-                         "Written to analysis/<run>/thesis/ so paper figures "
-                         "are untouched.")
+                         "Written to $ULA_EVAL_ANALYSIS/<run>/thesis/ so paper "
+                         "figures are untouched.")
     args = ap.parse_args(argv)
 
     out_dir = ANALYSIS_DIR / args.run

@@ -2,7 +2,7 @@
 
 **Updated:** 2026-09-14
 
-The current method and protocol are defined in `docs/ICRA_PAPER_REFERENCE.md`.
+The current method and protocol are defined in `docs/controller/docs/ICRA_PAPER_REFERENCE.md`.
 This page tracks work still required to turn that definition into the final
 ICRA evidence set.
 
@@ -76,15 +76,15 @@ representative-recovery set through the full logging path.
   `msc-thesis/figures/hierarchical_control_scheme.pdf`, update the thesis-era
   46-observation/24-action labels to 54/25, and decide whether Kim and Rudin
   should be columns or compact insets.
-- Once final results land, update `docs/ICRA_PAPER_REFERENCE.md`,
-  `evaluations/README.md`, and the selected-artifact paths together.
+- Once final results land, update `docs/controller/docs/ICRA_PAPER_REFERENCE.md`,
+  `evaluation/README.md`, and the selected-artifact paths together.
 - Keep `evaluations/analysis/icra_record/` in place as a clearly marked
   superseded force-pulse study. Do not migrate its N.s results into the current
   m/s tables.
 
 ## Engineering debt not blocking the method definition
 
-- `docs/modularity_interface_plan.md` remains unimplemented.
+- `docs/controller/docs/modularity_interface_plan.md` remains unimplemented.
 - Rendering requires `-DMUJOCO_ENABLE_OSMESA=ON`; X11/GLFW fails in the
   container, and fragmented MP4 output must be remuxed with
   `ffmpeg -c copy -movflags +faststart`.

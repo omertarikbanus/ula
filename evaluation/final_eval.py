@@ -39,7 +39,7 @@ sys.path.insert(0, str(HERE))
 from core import results as R, runner
 from core.forces import impulse, noforce, DIR_ORDER
 
-BASELINE = HERE / "analysis/baselines/wbic_20260907/j50.csv"
+BASELINE = R.ANALYSIS_DIR / "baselines" / "wbic_20260907" / "j50.csv"
 
 
 def wilson(successes: int, n: int, z: float = 1.96):

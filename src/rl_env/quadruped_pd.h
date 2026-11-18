@@ -2,7 +2,7 @@
 // unitree_rl_gym's Go2 task (GO2RoughCfg over LeggedRobotCfg, commit 276801e)
 // into the quadcontrol runtime. The official paper recipe adds a documented
 // 500-iteration height-adjustment warm start; see
-// quadcontrol/docs/ICRA_PAPER_REFERENCE.md.
+// docs/controller/docs/ICRA_PAPER_REFERENCE.md.
 //
 //   QuadrupedPD-v1   48 obs / 12 actions
 //
@@ -77,7 +77,7 @@ class QuadrupedPDEnvFns {
     return MakeDict(
         "frame_skip"_.Bind(10), "post_constraint"_.Bind(true),
         "terminate_when_unhealthy"_.Bind(true),
-        "render_mode"_.Bind(false),
+        "verbose"_.Bind(false),
         "sim_config_path"_.Bind(
             std::string("/app/src/controller/config/robots/sim/envpool.toml")),
         // TOML text layered over sim_config_path, so a caller can override
@@ -102,7 +102,7 @@ class QuadrupedPDEnvFns {
         // command, so with reset randomisation off as well the episodes of a
         // cell differ only in when the push lands -- N samples of one
         // trajectory, not N episodes. The other two arms already vary the
-        // commanded speed per run (evaluations/core/initstate.py, SPEED), and
+        // commanded speed per run (evaluation/core/initstate.py, SPEED), and
         // that is the perturbation their own measurements show still matters
         // at push time; this is what lets this arm match them. Default 0.0, so
         // training and any existing evaluation are unaffected.

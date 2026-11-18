@@ -16,7 +16,7 @@ things that vary between runs of a cell -- gait phase at push and commanded
 speed -- on one robot model, one terrain and one training seed per policy. They
 are not uncertainty about another robot, another seed, or hardware.
 
-Outputs (into analysis/):
+Outputs (into $ULA_EVAL_ANALYSIS, defaulting to data/evaluation/analysis):
   j50_table.csv / j50_table.tex   the numbers
   fig_survival_curves.{pdf,png}   fitted curves per direction
   fig_j50.{pdf,png}               J50 with confidence intervals
@@ -37,12 +37,13 @@ os.environ.setdefault("MPLCONFIGDIR", "/tmp/mplconfig")
 
 if __package__:
     from .core import pubstyle as S
+    from .core import results as R
 else:
     from core import pubstyle as S
+    from core import results as R
 
-EVAL_DIR = Path(__file__).resolve().parent
-RESULTS_DIR = EVAL_DIR / "results"
-ANALYSIS_DIR = EVAL_DIR / "analysis"
+RESULTS_DIR = R.RESULTS_DIR
+ANALYSIS_DIR = R.ANALYSIS_DIR
 
 DIRS = ["fwd", "back", "left", "right", "up", "down"]
 DIR_LABEL = {"fwd": "Forward (+X)", "back": "Backward (-X)",
@@ -506,7 +507,8 @@ def main(argv=None):
     ap.add_argument("--thesis", action="store_true",
                     help="msc-thesis wording (Baseline/Proposed) and figure "
                          "width matched to the thesis's ~5.9in text width. "
-                         "Written to analysis/thesis/ (these tables/figures "
+                         "Written to $ULA_EVAL_ANALYSIS/thesis/ (default "
+                         "data/evaluation/analysis/thesis; these tables/figures "
                          "are not run-scoped even in paper mode -- see README).")
     args = ap.parse_args(argv)
     series = build_series(args.thesis)

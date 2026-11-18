@@ -4,7 +4,7 @@
 #
 # The task semantics (commands, observation noise, rewards, termination,
 # reset randomisation, legged_gym's push_robots, friction randomisation) live
-# in the env: envpool/envpool/mujoco/gym/quadruped_pd.h.
+# in the env: src/rl_env/quadruped_pd.h.
 # This file configures only what the simulator and control stack need.
 #
 # First trial: this project's own impulse sampler is OFF. The recipe's only

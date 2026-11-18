@@ -39,7 +39,7 @@ class MdlControlParams : public rtcore::Module {
   void dumpEffectiveParameters(std::ostream& out) const;
 
   // True only when QUADCONTROL_PARITY_DUMP is set in the environment. The dump
-  // is diagnostic, for evaluations/parity_check.py, and is off by default: the
+  // is diagnostic, for evaluation/parity_check.py, and is off by default: the
   // RL runtime recreates its modules on every episode reset, so an unguarded
   // dump would write 13 flushed lines per reset for a whole training run.
   static bool parityDumpEnabled();

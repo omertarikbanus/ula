@@ -2,7 +2,7 @@
 
 > **Historical defect record.** This explains reproducibility of earlier
 > Gamma/Beta development runs; it does not define the current paper recipe. See
-> `docs/ICRA_PAPER_REFERENCE.md` for the selected method.
+> `docs/controller/docs/ICRA_PAPER_REFERENCE.md` for the selected method.
 
 **Status:** Defect A **FIXED 2026-09-05**, committed in `b618e15`
 ("Add Gamma1: height-residual action + reweighted down-axis reward"), as a
@@ -141,7 +141,7 @@ WBIC+MPC baseline survived only **10% of undisturbed runs (1/10)**, so every
 disturbed WBIC cell in that sweep sat at the noise floor and no B-vs-Beta
 comparison could be drawn from it. This was an independent problem from the
 curriculum defect above -- root cause was the 2 ms physics integration step
-(`docs/archive/gamma-line-record.md`'s Phase 1). Decoupling the control period from the
+(`docs/controller/docs/archive/gamma-line-record.md`'s Phase 1). Decoupling the control period from the
 MuJoCo timestep (500 Hz control, 1 ms physics) fixed it to 10/10; see
 `test_model_declares_its_timestep` / `test_both_pipelines_take_the_control_period_from_config`
 in `evaluations/tests/test_parameter_parity.py`, which now pin this so it

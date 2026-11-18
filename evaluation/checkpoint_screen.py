@@ -1,8 +1,12 @@
-"""Screen checkpoints on six directions; never overwrite the baseline fit."""
+"""Screen checkpoints on six directions; never overwrite the baseline fit.
+
+The WBIC baseline fit is part of the analysis record, which lives outside the
+checkout: it is `ANALYSIS_DIR/baselines/wbic_20260907/j50.csv` (see
+evaluation/README.md for ULA_EVAL_ANALYSIS).
+"""
 import csv
 import json
 import re
-from pathlib import Path
 
 if __package__:
     from .core import results as R, runner
@@ -11,7 +15,7 @@ else:
     from core import results as R, runner
     from core.forces import impulse, noforce, DIR_ORDER
 
-BASELINE = Path(__file__).parent / "analysis/baselines/wbic_20260907/j50.csv"
+BASELINE = R.ANALYSIS_DIR / "baselines" / "wbic_20260907" / "j50.csv"
 DEFAULT_CANDIDATES = [
     "gamma3_30M=/app/data/gamma3/quadruped_ppo_model_ckpt_30001920.zip",
     "gamma3_40M=/app/data/gamma3/quadruped_ppo_model.zip",

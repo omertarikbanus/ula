@@ -13,11 +13,11 @@
 #   core             module registry of the executables
 #   simulation/robot the executables; installed by `make controller`
 #
-# Eigen runs without vectorization in the whole build (--copt in /.bazelrc).
+# Eigen runs without vectorization in the whole build (--copt in .bazelrc).
 
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//visibility:private"])
 
 # Headers that need no solver or simulator: included as e.g.
 # "modules/MdlWBIC.hh" from include/. The MPC headers and the MuJoCo-facing
@@ -170,28 +170,62 @@ cc_library(
     ],
 )
 
-# MuJoCo simulation driver and simulated hardware.
+# Simulated hardware shared by both MuJoCo driver variants. SimHW.cc and
+# robothw/SimHW.cc both implement hardware/SimHW.hh; never link both into one
+# binary.
 cc_library(
-    name = "mujoco_sim",
-    srcs = glob(["src/hardware/mujocohw/*.cc"]),
-    hdrs = glob(["src/hardware/mujocohw/*.hh"]),
-    includes = ["src/hardware/mujocohw"],
-    linkopts = [
-        "-ldl",
-        "-lglfw",
-        "-lpthread",
+    name = "mujoco_sim_hw",
+    srcs = [
+        "src/hardware/mujocohw/SimClockHW.cc",
+        "src/hardware/mujocohw/SimHW.cc",
+        "src/hardware/mujocohw/SimIMUHW.cc",
+        "src/hardware/mujocohw/SimMotorHW.cc",
     ],
-    # Headless video recording through OSMesa, which MdlSimDriver dlopen()s
-    # on demand; linking libOSMesa would break windowed rendering.
-    local_defines = ["MDL_SIM_OSMESA=1"],
+    hdrs = [
+        "src/hardware/mujocohw/MdlSimDriver.hh",
+        "src/hardware/mujocohw/SimClockHW.hh",
+        "src/hardware/mujocohw/SimIMUHW.hh",
+        "src/hardware/mujocohw/SimMotorHW.hh",
+    ],
+    includes = ["src/hardware/mujocohw"],
+    linkopts = ["-lglfw"],
     deps = [
         ":dynamics",
         ":headers",
         ":modules",
         ":rl_modules",
         "@mujoco//:mujoco_lib",
-        "@mujoco//:mujoco_stl_decoder_plugin_lib",
         "@tinyxml2",
+    ],
+)
+
+# Windowed MuJoCo driver for the `simulation` executable.
+#
+# MdlSimDriver.cc compiles two mutually exclusive variants: this one renders
+# into a GLFW window, mujoco_sim_offscreen below records video through OSMesa.
+# They define the same symbols, so never link both into one binary.
+cc_library(
+    name = "mujoco_sim",
+    srcs = ["src/hardware/mujocohw/MdlSimDriver.cc"],
+    # The driver's objects must be linked unconditionally: Bazel wraps each
+    # library in --start-lib/--end-lib, and the hardware objects that call into
+    # the driver come later on the link line, after the archive was scanned.
+    alwayslink = True,
+    deps = [
+        ":mujoco_sim_hw",
+        "@mujoco//:mujoco_stl_decoder_plugin_lib",
+    ],
+)
+
+# Headless (OSMesa) driver for the RL environment, which has no display.
+cc_library(
+    name = "mujoco_sim_offscreen",
+    srcs = ["src/hardware/mujocohw/MdlSimDriver.cc"],
+    alwayslink = True,
+    local_defines = ["MDL_SIM_OSMESA=1"],
+    deps = [
+        ":mujoco_sim_hw",
+        "@mujoco//:mujoco_stl_decoder_plugin_lib",
     ],
 )
 
@@ -201,7 +235,6 @@ cc_library(
     srcs = glob(["src/hardware/robothw/*.cc"]),
     hdrs = glob(["src/hardware/robothw/*.hh"]),
     includes = ["src/hardware/robothw"],
-    linkopts = ["-lpthread"],
     deps = [":headers"],
 )
 
@@ -226,9 +259,10 @@ cc_library(
     name = "rl_runtime",
     srcs = ["src/core/RLPipelineRuntime.cc"],
     hdrs = ["include/supervisor/RLPipelineRuntime.hh"],
+    visibility = ["//src/rl_env:__pkg__"],
     deps = [
         ":headers",
-        ":mujoco_sim",
+        ":mujoco_sim_offscreen",
         ":rl_modules",
         ":supervisor",
         "@mujoco//:mujoco_lib",
@@ -274,6 +308,8 @@ cc_binary(
 cc_test(
     name = "test_contact_friction",
     srcs = ["src/tests/test_contact_friction.cc"],
+    # -c opt defines NDEBUG, which compiles the test's assert()s out.
+    copts = ["-UNDEBUG"],
     deps = [
         ":controllers",
         ":dynamics",
@@ -284,6 +320,7 @@ cc_test(
 cc_test(
     name = "test_quadruped_kinematics",
     srcs = ["src/tests/test_quadruped_kinematics.cc"],
+    copts = ["-UNDEBUG"],
     deps = [
         ":dynamics",
         ":headers",

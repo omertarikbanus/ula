@@ -362,25 +362,31 @@ class MujocoConfigAccessor : public MujocoStateAccessor {
   }
 };
 
+// qvel/qacc hold nv entries (qpos holds nq), so the velocity and acceleration
+// accessors must not reuse the state accessor's nq-sized array.
 class MujocoVelAccessor : public MujocoStateAccessor {
  public:
-  MujocoVelAccessor(mjModel* model, mjData* data) : MujocoStateAccessor(model, data) {}
+  MujocoVelAccessor(mjModel* model, mjData* data) : MujocoStateAccessor(model, data) {
+    _array_size = model->nv;
+  }
   virtual ~MujocoVelAccessor() {}
 
   void getVar(int size, unsigned char* p) override {
     // Warning: This assumes that mjtNum is double
-    copyLogVar(size, p, _mjdata->qvel, _mjmodel->nq);
+    copyLogVar(size, p, _mjdata->qvel, _mjmodel->nv);
   }
 };
 
 class MujocoAccelAccessor : public MujocoStateAccessor {
  public:
-  MujocoAccelAccessor(mjModel* model, mjData* data) : MujocoStateAccessor(model, data) {}
+  MujocoAccelAccessor(mjModel* model, mjData* data) : MujocoStateAccessor(model, data) {
+    _array_size = model->nv;
+  }
   virtual ~MujocoAccelAccessor() {}
 
   void getVar(int size, unsigned char* p) override {
     // Warning: This assumes that mjtNum is double
-    copyLogVar(size, p, _mjdata->qacc, _mjmodel->nq);
+    copyLogVar(size, p, _mjdata->qacc, _mjmodel->nv);
   }
 };
 

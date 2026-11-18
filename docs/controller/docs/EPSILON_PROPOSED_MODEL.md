@@ -1,8 +1,10 @@
+> Commands in this document use the pre-monorepo layout (envpool/quadcontrol repos); see the root README.md for the current workflow.
+
 # Proposed controller: result of record
 
 **Status: FINAL.** This file is the paper-facing result of record for the
 proposed controller. The three-seed evaluation that
-`docs/ICRA_PAPER_REFERENCE.md` was waiting on is complete, so `v9_explore` no
+`docs/controller/docs/ICRA_PAPER_REFERENCE.md` was waiting on is complete, so `v9_explore` no
 longer supplies provisional numbers for the proposed arm.
 
 **Measured 2026-09-15.** Every number below is read from the artifacts named
@@ -11,8 +13,8 @@ here, not from memory or from a summary.
 The internal run name is **Epsilon**. It is a run name, not a method name. In
 paper prose the arm is "the proposed controller" or "ours": learned ground
 reaction force residuals executed by a whole-body impulse controller. See
-`docs/ICRA_PAPER_REFERENCE.md` for the authoritative method definition and
-`docs/OURS_ARM_TRAINING.md` for the development history that produced it.
+`docs/controller/docs/ICRA_PAPER_REFERENCE.md` for the authoritative method definition and
+`docs/controller/docs/OURS_ARM_TRAINING.md` for the development history that produced it.
 
 ---
 
@@ -32,8 +34,8 @@ predict ladder outcome, see §6).
 | | |
 |---|---|
 | training config | `config/robots/sim/envpool_train_ramp123.toml` |
-| launcher, seed 0 | `envpool/run_ramp123.sh` |
-| launcher, seeds 1-2 | `envpool/run_epsilon_seeds12.sh` |
+| launcher, seed 0 | `experiments/archive/run_ramp123.sh` |
+| launcher, seeds 1-2 | `experiments/archive/run_epsilon_seeds12.sh` |
 | simulator | `mujoco_gym_envpool.so` `431313637a168865c3577692a8aeb365d744dfa7a8d3c734910df403a2e3a71f` |
 
 **The simulator hash is part of the result, for the proposed arm only.** That
@@ -123,7 +125,7 @@ adaptively. `run_ours_ladder.py` is only a wrapper around the same two sweep
 calls, so this changes the tooling not at all while allowing the seed override.
 
 The exact drivers are committed as
-`evaluations/run_epsilon_ladder_s{0,1,2}.sh` -- one per seed, differing only in
+`evaluation/archive/run_epsilon_ladder_s{0,1,2}.sh` -- one per seed, differing only in
 model path, run directory and evaluation seed. Re-running them reproduces the
 reported grids.
 
@@ -257,8 +259,8 @@ Recorded because it justifies the 85 M horizon: the score was still rising at
 Train (per seed; the launcher derives the ramp fractions from the step count):
 
 ```
-envpool/run_epsilon_seeds12.sh          # seeds 1 and 2
-envpool/run_ramp123.sh                  # seed 0
+experiments/archive/run_epsilon_seeds12.sh          # seeds 1 and 2
+experiments/archive/run_ramp123.sh                  # seed 0
 ```
 
 Evaluate one seed, from `quadcontrol/evaluations`:

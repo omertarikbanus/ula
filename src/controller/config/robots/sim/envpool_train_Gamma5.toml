@@ -6,7 +6,7 @@
 # explicitly instead of chaining.
 #
 # The learning-rate recipe is NOT a config value; it lives in the launch
-# command (envpool/examples/train.py). Gamma5 runs two stages with the
+# command (src/training/train.py). Gamma5 runs two stages with the
 # KL-adaptive controller DISABLED (--adaptive-lr 0), so target_kl stays at
 # create_ppo_model's 0.01 -- alpha's value -- instead of being pushed out to
 # the 4x backstop (0.04) that Gamma1/Gamma2/Gamma4 baked into their weights:

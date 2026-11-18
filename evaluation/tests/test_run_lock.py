@@ -2,9 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from autotune.core import storage
 from evaluation import run as evaluation_run
-from simulator_lock import DEFAULT_SIMULATOR_LOCK, SimulatorLock
+from simulator_lock import DEFAULT_SIMULATOR_LOCK, LockBusyError, SimulatorLock
 
 
 class _RecordingLock:
@@ -62,9 +61,8 @@ def test_plot_does_not_acquire_simulator_lock(monkeypatch):
     assert dispatched == ["plot"]
 
 
-def test_evaluation_and_autotune_reuse_neutral_lock_and_canonical_path():
+def test_evaluation_uses_shared_lock_and_canonical_path():
     assert evaluation_run.SimulatorLock is SimulatorLock
-    assert storage.SimulatorLock is SimulatorLock
     assert DEFAULT_SIMULATOR_LOCK == (
         Path(__file__).resolve().parents[2] / "src" / "controller" / "data" / "current" / ".simulator.lock"
     )
@@ -76,7 +74,7 @@ def test_busy_lock_fails_before_dispatch(monkeypatch, capsys):
             pass
 
         def __enter__(self):
-            raise storage.LockBusyError("simulator lock busy: unit-test owner")
+            raise LockBusyError("simulator lock busy: unit-test owner")
 
         def __exit__(self, exc_type, exc, traceback):
             return None

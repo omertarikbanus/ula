@@ -23,6 +23,9 @@ cc_library(
 pybind_extension(
     name = "ula_envs/_quadruped",
     srcs = ["quadruped_envpool.cc"],
+    # Keep the statically linked MuJoCo/abseil symbols out of the module's
+    # dynamic symbol table.
+    linkopts = ["-Wl,--exclude-libs,ALL"],
     deps = [
         ":quadruped_env",
         "@envpool//envpool/core:py_envpool",
@@ -32,7 +35,7 @@ pybind_extension(
 py_library(
     name = "ula_envs",
     srcs = glob(["ula_envs/*.py"]),
-    data = [":ula_envs/_quadruped.so"],
+    data = [":ula_envs/_quadruped"],
     imports = ["."],
     visibility = ["//visibility:public"],
 )
