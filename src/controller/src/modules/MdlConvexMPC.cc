@@ -237,6 +237,12 @@ void MdlConvexMPC::_registerLogs() {
   _logIds[12] = _logserver->registerVar(rtcore::LOG_FLOAT, 4, module_name,
                                         "mpc_contact",
                                         reinterpret_cast<unsigned char*>(_log_contact));
+  _logIds[13] = _logserver->registerVar(
+      rtcore::LOG_FLOAT, 1, module_name, "mpc_solve_ms",
+      reinterpret_cast<unsigned char*>(&_log_solve_ms));
+  _logIds[14] = _logserver->registerVar(
+      rtcore::LOG_FLOAT, 1, module_name, "mpc_solution_age_ms",
+      reinterpret_cast<unsigned char*>(&_log_solution_age_ms));
 }
 
 void MdlConvexMPC::_unregisterLogs() {
@@ -293,6 +299,11 @@ void MdlConvexMPC::_updateLogBuffers(int mode, bool ran_mpc) {
       _log_fr_des[idx] = _mpcOutput.Fr_des[leg][i];
     }
   }
+
+  // Dense-solve diagnostics (async mode: measured inside the worker).
+  _log_solve_ms = _convexMPC ? _convexMPC->lastDenseSolveMs() : 0.0f;
+  _log_solution_age_ms =
+      _convexMPC ? _convexMPC->denseSolutionAgeMs() : 0.0f;
 }
 
 }  // namespace quadruped

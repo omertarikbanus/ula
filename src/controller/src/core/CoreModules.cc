@@ -18,6 +18,9 @@
 #include "modules/MdlLegController.hh"
 #include "modules/MdlCtGaitScheduler.hh"
 #include "modules/MdlFootstepPlanner.hh"
+#include "modules/MdlRLJointPD.hh"
+#include "modules/MdlGo2Safety.hh"
+#include "modules/MdlRLPolicy.hh"
 #include "modules/MdlStandUp.hh"
 #include "modules/MdlWBIC.hh"
 
@@ -34,6 +37,9 @@ static quadruped::MdlCtGaitScheduler* _ctGaitScheduler = nullptr;
 static quadruped::MdlFootstepPlanner* _footstepPlanner = nullptr;
 static quadruped::MdlWBIC* _wbic = nullptr;
 static quadruped::MdlStandUp* _standUp = nullptr;
+static quadruped::MdlRLPolicy* _rlPolicy = nullptr;
+static quadruped::MdlRLJointPD* _rlJointPD = nullptr;
+static quadruped::MdlGo2Safety* _go2Safety = nullptr;
 
 void AddCoreModules( ModuleManager *mgr ) {
   CREATE_MODULE(mgr, LogServer, _logserver );
@@ -46,6 +52,15 @@ void AddCoreModules( ModuleManager *mgr ) {
   CREATE_MODULE(mgr, quadruped::MdlFootstepPlanner, _footstepPlanner);
   CREATE_MODULE(mgr, quadruped::MdlWBIC, _wbic);
   CREATE_MODULE(mgr, quadruped::MdlStandUp, _standUp);
+  // RL deployment modules: inert unless [rl_policy] is enabled and the
+  // Supervisor grabs them in RL_LOCOMOTION (docs/GO2_HARDWARE_MODE_PLAN.md
+  // §7). Created unconditionally like the other behavioral modules so the
+  // supervisor binary and RLPipelineRuntime share one creation path.
+  CREATE_MODULE(mgr, quadruped::MdlRLPolicy, _rlPolicy);
+  CREATE_MODULE(mgr, quadruped::MdlRLJointPD, _rlJointPD);
+  // Safety gate (fall detection + deadman): always active, not a behavior
+  // the supervisor engages -- see docs/GO2_HARDWARE_READINESS_AUDIT.md B3.
+  CREATE_MODULE(mgr, quadruped::MdlGo2Safety, _go2Safety);
 }
 
 void ActivateCoreModules(ModuleManager *mgr ) {
@@ -54,10 +69,14 @@ void ActivateCoreModules(ModuleManager *mgr ) {
   ACTIVATE_MODULE(mgr, _legController);
   ACTIVATE_MODULE(mgr, _stateEstimator);
   ACTIVATE_MODULE(mgr, _desiredState);
+  ACTIVATE_MODULE(mgr, _go2Safety);
   // Behavioral controllers are activated by Supervisor.
 }
 
 void DeactivateCoreModules(ModuleManager *mgr ) {
+  DEACTIVATE_MODULE(mgr, _go2Safety);
+  DEACTIVATE_MODULE(mgr, _rlJointPD);
+  DEACTIVATE_MODULE(mgr, _rlPolicy);
   DEACTIVATE_MODULE(mgr, _standUp);
   DEACTIVATE_MODULE(mgr, _wbic);
   DEACTIVATE_MODULE(mgr, _footstepPlanner);
@@ -74,7 +93,10 @@ void RemoveCoreModules(ModuleManager *mgr ) {
   // Log jobs hold references to module-owned variables. Stop and join the
   // LogServer listener before any module unregisters or destroys those variables.
   DESTROY_MODULE(mgr, _logserver);
+  DESTROY_MODULE(mgr, _go2Safety);
   DESTROY_MODULE(mgr, _standUp);
+  DESTROY_MODULE(mgr, _rlJointPD);
+  DESTROY_MODULE(mgr, _rlPolicy);
   DESTROY_MODULE(mgr, _wbic);
   DESTROY_MODULE(mgr, _footstepPlanner);
   DESTROY_MODULE(mgr, _ctGaitScheduler);

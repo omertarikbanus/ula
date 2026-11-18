@@ -11,6 +11,8 @@
 
 #include <memory>
 
+#include <atomic>
+
 #include "rtcore/Module.hh"
 #include "rtcore/LogServer.hh"
 #include "rtcore/ThreadedLoop.hh"
@@ -30,6 +32,8 @@ class MdlCtGaitScheduler;
 class MdlFootstepPlanner;
 class MdlWBIC;
 class MdlStandUp;
+class MdlRLPolicy;
+class MdlRLJointPD;
 class SupervisorState;
 enum class SupervisorStateName;
 }
@@ -83,6 +87,10 @@ private:
   quadruped::MdlFootstepPlanner* _footstepPlanner = nullptr;
   quadruped::MdlWBIC* _wbic = nullptr;
   quadruped::MdlStandUp* _standUp = nullptr;
+  quadruped::MdlRLPolicy* _rlPolicy = nullptr;
+  quadruped::MdlRLJointPD* _rlJointPD = nullptr;
+  bool _rlEnabled = false;
+  bool _rlJointPdLine = true;
 
   std::unique_ptr<quadruped::SupervisorState> _passiveState;
   std::unique_ptr<quadruped::SupervisorState> _standUpState;
@@ -97,6 +105,8 @@ private:
   bool _grab_footsteps = false;
   bool _grab_wbic = false;
   bool _grab_standup = false;
+  bool _grab_rlpolicy = false;
+  bool _grab_rljointpd = false;
 
   double _last_print = 0; // Track last time we printed the current time
   double _exitTime = 0;   // Exit ModuleManager main loop after this much time
@@ -116,8 +126,10 @@ private:
 
   // Configuration and components for local data logging
   rtcore::LogServer *_logserver = nullptr;
-  bool _logenable = false;
-  bool _logstarted = false;
+  // _logenable/_logstarted cross the module and logger threads: plain
+  // bools would be a data race (and torn reads of the flags).
+  std::atomic<bool> _logenable{false};
+  std::atomic<bool> _logstarted{false};
   int _logretries = 0;
   // Starting time in seconds for logging. 0 means start immediately
   double _logstart = 0;

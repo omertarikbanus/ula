@@ -20,6 +20,12 @@ struct MIT_UserParameters {
   double cmpc_gait = 9.0;
   double cmpc_x_drag = 3.0;
   double cmpc_use_sparse = 0.0;
+  // 1 = run the dense ConvexMPC QP solve on a worker thread so a slow solve
+  // can never stall the 500 Hz control loop (the published solution is
+  // applied at most one control tick later, against a dtMPC-long hold).
+  // 0 = legacy synchronous solve inside the control tick. The sparse solver
+  // path (cmpc_use_sparse = 1) is always synchronous.
+  double cmpc_async_solve = 1.0;
   double use_wbc = 1.0;
   double cmpc_bonus_swing = 0.0;
 

@@ -14,6 +14,7 @@
 
 #include "modules/MdlControlParams.hh"
 #include "control/ControlMessages.hh"
+#include "core/LogVars.hh"
 #include "rtcore/ClockHW.hh"
 #include "rtcore/ConfigTable.hh"
 #include "rtcore/ModuleManager.hh"
@@ -48,8 +49,30 @@ void MdlStateEstimator::init() {
       urdf_path = config_path;
     }
   }
-  _quadruped_storage = std::make_unique<Quadruped<float>>(
-      ParseURDFtoQuadruped<float>(urdf_path, RobotType::MINI_CHEETAH));
+  // B4: a failed URDF parse is fatal. The parser's fallback model is empty
+  // (and uninitialized) -- continuing would mean controlling the robot with
+  // garbage kinematics, which is exactly how the 2026-10-21 loopback runs
+  // "passed" with the URDF silently missing.
+  bool urdf_ok = false;
+  try {
+    _quadruped_storage = std::make_unique<Quadruped<float>>(
+        ParseURDFtoQuadruped<float>(urdf_path, RobotType::MINI_CHEETAH,
+                                    &urdf_ok));
+  } catch ( const std::exception& e ) {
+    // The parser's number reads throw on unparsable values; fail cleanly
+    // like every other parse error instead of terminating during init.
+    _mgr->fatalError(STATEESTIMATOR_NAME,
+                     "URDF parse threw for '%s': %s",
+                     urdf_path.c_str(), e.what());
+    return;
+  }
+  if (!urdf_ok) {
+    _mgr->fatalError(STATEESTIMATOR_NAME,
+                     "URDF parse failed for '%s' -- refusing to run with an "
+                     "empty robot model",
+                     urdf_path.c_str());
+    return;
+  }
   _quadruped = _quadruped_storage.get();
 
   _initializeModel();
@@ -71,11 +94,10 @@ void MdlStateEstimator::init() {
   _stateData.parameters = &_params;
   _stateData.model = &_model;
 
-  _container = std::make_unique<StateEstimatorContainer<double>>(_stateData);
-  _container->addEstimator<ContactEstimator<double>>();
-  _container->addEstimator<ImuOrientationEstimator<double>>();
-  _container->addEstimator<LinearKFPositionVelocityEstimator<double>>();
-
+  _buildEstimatorStack();
+  // The estimate is seeded on the first update() that sees live sensors,
+  // not here: at init() time the sensor caches may still be empty.
+  _needsInitialization = true;
 }
 
 void MdlStateEstimator::uninit() {
@@ -106,6 +128,14 @@ void MdlStateEstimator::deactivate() {
 void MdlStateEstimator::update() {
   _updateImuMeasurement();
   _updateLegKinematics();
+  if (_needsInitialization && _haveImuData) {
+    // First cycle with live sensors after init/reset: seed the estimate from
+    // the robot's actual state instead of the origin/identity defaults, so a
+    // robot that starts (or is reset) away from the origin with a
+    // non-identity heading does not begin on a wrong initial condition.
+    _initializeEstimateFromCurrentState();
+    _needsInitialization = false;
+  }
   if (_has_contact_override) {
     // The KF trust logic expects phase in [0,1] with maximum trust near 0.5.
     // MPC/WBIC contact override is binary (0/1), so map stance(1)->0.5.
@@ -137,7 +167,9 @@ void MdlStateEstimator::update() {
 
 void MdlStateEstimator::_registerLogs() {
   if (!_logserver) return;
-  if (_logIds[0] != 0) return;
+  // Explicit flag, not "_logIds[0] != 0": a failed first registration would
+  // otherwise make every retry re-register duplicates.
+  if (_logsRegistered) return;
 
   _updateLogBuffers();
   const char* module_name = STATEESTIMATOR_NAME;
@@ -155,28 +187,18 @@ void MdlStateEstimator::_registerLogs() {
                                        reinterpret_cast<unsigned char*>(_logOmegaWorld));
   _logIds[6] = _logserver->registerVar(LOG_FLOAT, 4, module_name, "quat",
                                        reinterpret_cast<unsigned char*>(_logQuat));
-  _logIds[8] = _logserver->registerVar(LOG_FLOAT, 3, module_name, "aBody",
-                                       reinterpret_cast<unsigned char*>(_logABody));
   _logIds[7] = _logserver->registerVar(LOG_FLOAT, 4, module_name, "contact",
                                        reinterpret_cast<unsigned char*>(_logContact));
+  _logIds[8] = _logserver->registerVar(LOG_FLOAT, 3, module_name, "aBody",
+                                       reinterpret_cast<unsigned char*>(_logABody));
+  _logsRegistered = true;
 }
 
 void MdlStateEstimator::_unregisterLogs() {
-  if (!_mgr || _mgr->findModule(LOGSERVER_NAME, 0) != _logserver) {
-    _logserver = nullptr;
-  }
-  if (!_logserver) {
-    for (auto& id : _logIds) {
-      id = 0;
-    }
-    return;
-  }
-  for (auto& id : _logIds) {
-    if (id) {
-      _logserver->deleteVar(id);
-      id = 0;
-    }
-  }
+  // Shared teardown: revalidates the LogServer pointer before use.
+  quadruped::unregisterLogVars(_mgr, _logserver, _logIds,
+                               sizeof(_logIds) / sizeof(_logIds[0]));
+  _logsRegistered = false;
 }
 
 void MdlStateEstimator::_updateLogBuffers() {
@@ -222,17 +244,63 @@ double MdlStateEstimator::_truthNoise(double half_width) {
       _truth_noise_rng);
 }
 
+void MdlStateEstimator::_buildEstimatorStack() {
+  _container = std::make_unique<StateEstimatorContainer<double>>(_stateData);
+  _container->addEstimator<ContactEstimator<double>>();
+  _container->addEstimator<ImuOrientationEstimator<double>>();
+  _kfEstimator = _container->addEstimator<LinearKFPositionVelocityEstimator<double>>();
+}
+
+bool MdlStateEstimator::_resolveSimStateProvider() {
+  if (_sim_state_provider) return true;
+  if (!_mgr) return false;
+  auto* module = _mgr->findModule(kSimDriverModule, 0);
+  _sim_state_provider = dynamic_cast<SimStateProvider*>(module);
+  return _sim_state_provider != nullptr;
+}
+
+void MdlStateEstimator::_initializeEstimateFromCurrentState() {
+  // Orientation: the current IMU reading defines the world frame.
+  _stateEstimate.orientation = ori::quaternionToVector(_imuMeasurement.orientation);
+  _stateEstimate.rBody = ori::quaternionToRotationMatrix(_stateEstimate.orientation);
+  _stateEstimate.rpy = ori::quatToRPY(_stateEstimate.orientation);
+
+  // Base position/velocity: in simulation the reset state is known exactly,
+  // so the filter starts from the robot's actual pose. On hardware there is
+  // no absolute position reference; the estimate then starts from rest at
+  // the origin, which is the proprioceptive-only behavior.
+  Vec3<double> position = Vec3<double>::Zero();
+  Vec3<double> velocity = Vec3<double>::Zero();
+  SimBaseState sim_state;
+  if (_resolveSimStateProvider() &&
+      _sim_state_provider->getSimBaseState(sim_state)) {
+    position << sim_state.position[0], sim_state.position[1],
+        sim_state.position[2];
+    velocity << sim_state.v_world[0], sim_state.v_world[1],
+        sim_state.v_world[2];
+  }
+
+  _stateEstimate.position = position;
+  _stateEstimate.vWorld = velocity;
+  _stateEstimate.vBody = _stateEstimate.rBody * velocity;
+  _stateEstimate.omegaBody = _imuMeasurement.gyro;
+  _stateEstimate.omegaWorld =
+      _stateEstimate.rBody.transpose() * _stateEstimate.omegaBody;
+
+  // Seed the Kalman filter's base state and per-foot world positions. The
+  // foot states must match the stance measurement model, so this relies on
+  // rBody and the leg kinematics being current (both refreshed above and in
+  // update()).
+  if (_kfEstimator) {
+    _kfEstimator->initialize(position, velocity);
+  }
+}
+
 void MdlStateEstimator::_applyCheaterState() {
   using StateSource = RobotControlParameters::StateSource;
   // kEstimator leaves whatever the KF produced from the real sensor path.
   if (_params.state_source == StateSource::kEstimator) return;
-  if (!_mgr) return;
-
-  if (!_sim_state_provider) {
-    auto* module = _mgr->findModule(kSimDriverModule, 0);
-    _sim_state_provider = dynamic_cast<SimStateProvider*>(module);
-  }
-  if (!_sim_state_provider) return;
+  if (!_resolveSimStateProvider()) return;
 
   SimBaseState sim_state;
   if (!_sim_state_provider->getSimBaseState(sim_state)) return;
@@ -485,10 +553,10 @@ void MdlStateEstimator::resetEstimatorState() {
   _stateData.parameters = &_params;
   _stateData.model = &_model;
 
-  _container = std::make_unique<StateEstimatorContainer<double>>(_stateData);
-  _container->addEstimator<ContactEstimator<double>>();
-  _container->addEstimator<ImuOrientationEstimator<double>>();
-  _container->addEstimator<LinearKFPositionVelocityEstimator<double>>();
+  _buildEstimatorStack();
+  // Re-seed from the (post-reset) robot state on the next update() with
+  // live sensors.
+  _needsInitialization = true;
 
   _applyCheaterState();
   _updateCheetahEstimate();

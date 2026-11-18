@@ -188,11 +188,19 @@ Eigen::Quaternion<T> toEigenQuat(const Vec4<T>& q) {
   return Eigen::Quaternion<T>(q(0), q(1), q(2), q(3));
 }
 
+// Rotation matrix of a body->world quaternion q (v_world = R v_body),
+// returned in the MIT Cheetah convention as the WORLD->BODY transform
+// (v_body = R v_world). This mirrors ori::quaternionToRotationMatrix in
+// math/orientation_tools.h, which also transposes: the MIT estimator and
+// controller math is written against rBody = world->body
+// (vBody = rBody * vWorld, footWorld = position + rBody^T * p_body), so the
+// transpose is part of the contract. Returning the untransposed matrix here
+// silently flips every one of those products.
 template <typename T>
 Mat3<T> quaternionToRotationMatrix(const Vec4<T>& qvec) {
   Eigen::Quaternion<T> q(qvec(0), qvec(1), qvec(2), qvec(3));
   q.normalize();
-  return q.toRotationMatrix();
+  return q.toRotationMatrix().transpose();
 }
 
 template <typename T>

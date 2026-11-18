@@ -18,18 +18,8 @@ void ImuOrientationEstimator<T>::run() {
   auto* imu = this->_stateEstimatorData.imuMeasurement;
   if (!result || !imu) return;
 
-  Vec4<T> qimu = ori::quaternionToVector(imu->orientation.template cast<T>());
+  Vec4<T> orientation = ori::quaternionToVector(imu->orientation.template cast<T>());
 
-  if (_firstVisit) {
-    Vec3<T> rpyIni = ori::quatToRPY(qimu);
-    rpyIni(0) = static_cast<T>(0);
-    rpyIni(1) = static_cast<T>(0);
-    Vec3<T> negRpy = -rpyIni;
-    _oriInitInv = ori::rpyToQuat(negRpy);
-    _firstVisit = false;
-  }
-
-  Vec4<T> orientation = ori::quatProduct(_oriInitInv, qimu);
   result->orientation = orientation;
   result->rBody = ori::quaternionToRotationMatrix(orientation);
   result->rpy = ori::quatToRPY(orientation);
@@ -93,6 +83,27 @@ void LinearKFPositionVelocityEstimator<T>::setup() {
   _Q0.block(6, 6, 12, 12) = dt * Eigen::Matrix<T, 12, 12>::Identity();
 
   _R0.setIdentity();
+}
+
+template <typename T>
+void LinearKFPositionVelocityEstimator<T>::initialize(
+    const Vec3<T>& position, const Vec3<T>& velocity) {
+  auto* result = this->_stateEstimatorData.result;
+  auto* legData = this->_stateEstimatorData.legData;
+  auto* model = this->_stateEstimatorData.model;
+  if (!result || !legData || !model) return;
+
+  _xhat.setZero();
+  _xhat.template segment<3>(0) = position;
+  _xhat.template segment<3>(3) = velocity;
+
+  // Foot states in the world frame, mirroring the measurement model in
+  // run(): p_foot_world = p_base + R_body_world * (hip + p_leg_body).
+  const Mat3<T> Rbod = result->rBody.transpose();
+  for (int i = 0; i < kNumLegs; i++) {
+    Vec3<T> p_rel = model->template getHipLocation<T>(i) + legData[i].p;
+    _xhat.template segment<3>(6 + 3 * i) = position + Rbod * p_rel;
+  }
 }
 
 template <typename T>

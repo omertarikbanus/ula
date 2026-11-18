@@ -1,0 +1,2 @@
+[hardware]
+library = "unitreehw"  # Documentation only; the executable link line selects the backend

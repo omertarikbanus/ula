@@ -82,6 +82,12 @@ cmpc_gait = 9
 cmpc_x_drag = 3
 # [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp to switch sparse/dense MPC solver.
 cmpc_use_sparse = 0
+# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp to run the
+# dense ConvexMPC QP on a worker thread (1) instead of synchronously inside the
+# 500 Hz control tick (0). Keeps loop timing decoupled from solver latency; the
+# solution is applied at most one control tick later. The sparse solver path
+# (cmpc_use_sparse = 1) is always synchronous.
+cmpc_async_solve = 1
 # [active] Used by supervisor and locomotion controllers to enable/disable WBIC path.
 use_wbc = 1
 # [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp in swing foot placement.

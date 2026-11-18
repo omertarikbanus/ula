@@ -13,6 +13,12 @@
 
 #include <cstdio>
 
+#include <atomic>
+#include <condition_variable>
+#include <cstdint>
+#include <mutex>
+#include <thread>
+
 using Eigen::Array4f;
 using Eigen::Array4i;
 
@@ -89,6 +95,7 @@ public:
 
   ConvexMPCLocomotion(float _dt, int _iterations_between_mpc,
                       quadruped::MIT_UserParameters* parameters);
+  ~ConvexMPCLocomotion();
   void initialize();
 
   template<typename T>
@@ -119,6 +126,15 @@ public:
   // onset. `contact_state` above is the hard 0/1 flag WBIC consumes.
   float gait_phase = 0.f;
 
+  // Dense-solve diagnostics for logging (thread-safe, lock-free reads).
+  // lastDenseSolveMs: wall time of the most recent dense QP solve.
+  // denseSolutionAgeMs: time since that solve ran (async mode: since the
+  // worker published it; grows if the worker falls behind).
+  float lastDenseSolveMs() const {
+    return _diag_solve_ms.load(std::memory_order_relaxed);
+  }
+  float denseSolutionAgeMs() const;
+
 private:
   void _SetupCommand(::Quadruped<float>* quadruped,
                      const quadruped::RobotControlParameters* control_params,
@@ -148,9 +164,90 @@ private:
   void recompute_timing(int iterations_per_mpc);
   void updateMPCIfNeeded(int* mpcTable, const quadruped::StateEstimate<float>& state_est,
                          bool omniMode);
-  void solveDenseMPC(int* mpcTable, const quadruped::StateEstimate<float>& state_est);
   void solveSparseMPC(int* mpcTable, const quadruped::StateEstimate<float>& state_est);
   void initSparseMPC();
+
+  // ---- dense ConvexMPC solve: staged input, shared solver, async worker ----
+  // The condensed QP used to run synchronously inside the 500 Hz control
+  // tick and, at 8-35 ms per solve, stalled the loop long enough to topple
+  // the robot in loopback (docs/GO2_HARDWARE_READINESS_AUDIT.md, stage-4
+  // diagnosis). With cmpc_async_solve the control thread only stages the
+  // problem (plain-data copies -- never the reused mpcTable/trajAll buffers)
+  // and kicks this worker; every tick it applies the freshest published
+  // solution, which arrives at most one control tick later than the
+  // synchronous result would -- negligible against the dtMPC-long hold
+  // between solves. cmpc_async_solve = 0 keeps the legacy synchronous path
+  // (same shared solver function, same outputs). The solver globals in
+  // SolverMPC.cpp / convexMPC_interface.cpp may only ever be touched by one
+  // thread at a time, so the mode is latched for the object's lifetime:
+  // the control thread in synchronous mode, the worker here in async mode.
+  struct DenseSolveInput {
+    float p[3], v[3], q[4], w[3], r[12];
+    float yaw;
+    float weights[12];
+    float traj[12 * 36];  // fixed capacity; horizonLength rows used
+    float alpha;
+    int gait[4 * 36];
+    float x_drag;
+    float dt_mpc;  // dtMPC snapshot; the worker never reads shared members
+    Mat3<float> rBody;  // body<-world rotation snapshot for force conversion
+    // Robot parameters travel with the problem (race-free snapshot; the
+    // RobotState statics are written by the control thread).
+    float mass;
+    float inertia_diag[3];
+    // Episode stamp: initialize() bumps _async_generation; the worker
+    // discards problems staged for an episode that ended.
+    uint32_t generation = 0;
+    double contact_mu;
+    double use_jcqp, jcqp_max_iter, jcqp_rho, jcqp_sigma, jcqp_alpha,
+        jcqp_terminate;
+  };
+
+  // Runs the real solve (setup_problem ... get_solution) into the caller's
+  // force buffers. Thread-confined: called from the control thread in
+  // synchronous mode, from the worker in async mode -- never both.
+  void _solveDenseInto(const DenseSolveInput& in, Vec3<float> f_out[4],
+                       Vec3<float> fr_out[4]);
+  // Snapshots everything a solve needs (also advances the x-drag integral
+  // accumulator exactly where the old inline solve did).
+  void _buildDenseInput(DenseSolveInput& in, int* mpcTable,
+                        const quadruped::StateEstimate<float>& state_est);
+  void _postDenseAsync(const DenseSolveInput& in);  // stage + kick worker
+  void _pollDenseAsync();  // apply the freshest published solution, if any
+  void _asyncWorkerMain();
+  // Zero the per-foot output buffers (constructor and initialize()).
+  void _zeroFootTargets();
+  // initialize()'s async episode discard: staged input, in-flight solve
+  // (via the generation counter) and published result.
+  void _resetAsyncEpisode();
+  // Degrade to synchronous solves when the worker stops producing.
+  void _checkAsyncWatchdog();
+
+  bool _async_dense = false;  // latched at construction from cmpc_async_solve
+  std::atomic<bool> _async_error{false};  // worker died -> sync fallback
+  std::atomic<bool> _async_run{false};
+  std::thread _async_thread;
+  std::mutex _async_in_mtx;
+  std::condition_variable _async_kick;
+  bool _async_input_ready = false;  // guarded by _async_in_mtx
+  DenseSolveInput _async_in{};      // guarded by _async_in_mtx
+  std::mutex _async_out_mtx;
+  struct DenseSolveOutput {
+    Vec3<float> f_ff[4];
+    Vec3<float> fr_des[4];
+    uint64_t seq = 0;
+  } _async_out;                      // guarded by _async_out_mtx
+  uint64_t _async_consumed_seq = 0;  // control thread only
+  // Release/acquire pair with the worker's post-solve store: lets
+  // _pollDenseAsync skip the mutex when nothing new was published.
+  std::atomic<uint64_t> _async_published_seq{0};
+  std::atomic<uint32_t> _async_generation{0};  // bumped by initialize()
+  // Robot-parameter snapshot for DenseSolveInput (control thread only).
+  float _dense_mass = 0.f;
+  float _dense_inertia[3] = {0.f, 0.f, 0.f};
+  std::atomic<float> _diag_solve_ms{0.f};
+  std::atomic<int64_t> _diag_solution_stamp_us{0};
+
   int iterationsBetweenMPC;
   int horizonLength;
   int default_iterations_between_mpc;

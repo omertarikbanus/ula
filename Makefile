@@ -127,15 +127,24 @@ run: ## build + install + smoke, with timing
 # Bazel builds the simulation and robot executables in the dev container (the
 # same Ubuntu as the host, so they also run natively). The install target puts
 # them next to the wrapper scripts in src/controller/bin, where the evaluation
-# harness looks for them (it runs `bin/sim.sh`).
+# harness looks for them (it runs `bin/sim.sh`). The Go2 executables go there
+# too; their DDS libraries go to src/controller/lib (the binaries' runpath is
+# $ORIGIN/../lib) and LibTorch comes from the dev image's venv.
 
 CONTROLLER_BIN := src/controller/bin
+CONTROLLER_LIB := src/controller/lib
+GO2_TARGETS    := //src/controller:go2robot //src/controller:go2bench //src/controller:go2probe
 
-.PHONY: controller test train
+.PHONY: controller go2 test train
 
 controller: ## Build simulation + robot with Bazel and install them with sim.sh/robot.sh into src/controller/bin
 	$(call in_container,bazel build --jobs=$(BAZEL_JOBS) //src/controller:simulation //src/controller:robot)
 	$(call in_container,install -D -m 0755 -t $(CONTROLLER_BIN) bazel-bin/src/controller/simulation bazel-bin/src/controller/robot src/controller/scripts/sim.sh src/controller/scripts/robot.sh)
+
+go2: ## Build the Go2 executables (go2robot, go2bench, go2probe) and install them with their launchers into src/controller/bin
+	$(call in_container,bazel build --jobs=$(BAZEL_JOBS) $(GO2_TARGETS))
+	$(call in_container,install -D -m 0755 -t $(CONTROLLER_BIN) bazel-bin/src/controller/go2robot bazel-bin/src/controller/go2bench bazel-bin/src/controller/go2probe src/controller/scripts/go2*.sh)
+	$(call in_container,install -D -m 0755 -t $(CONTROLLER_LIB) third-party/unitree_sdk2/thirdparty/lib/\$$(uname -m)/libddsc.so.0 third-party/unitree_sdk2/thirdparty/lib/\$$(uname -m)/libddscxx.so.0)
 
 test: ## Run all Bazel tests (controller C++ tests) in the container
 	$(call in_container,bazel test --jobs=$(BAZEL_JOBS) //...)

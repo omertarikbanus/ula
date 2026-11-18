@@ -35,8 +35,30 @@ void MdlLegController::init() {
     }
   }
 
-  _quadruped_storage = std::make_unique<Quadruped<float>>(
-      ParseURDFtoQuadruped<float>(urdf_path, RobotType::MINI_CHEETAH));
+  // B4: a failed URDF parse is fatal. The parser's fallback model is empty
+  // (and uninitialized) -- continuing would mean controlling the robot with
+  // garbage kinematics, which is exactly how the 2026-10-21 loopback runs
+  // "passed" with the URDF silently missing.
+  bool urdf_ok = false;
+  try {
+    _quadruped_storage = std::make_unique<Quadruped<float>>(
+        ParseURDFtoQuadruped<float>(urdf_path, RobotType::MINI_CHEETAH,
+                                    &urdf_ok));
+  } catch ( const std::exception& e ) {
+    // The parser's number reads throw on unparsable values; fail cleanly
+    // like every other parse error instead of terminating during init.
+    _mgr->fatalError(LEGCONTROLLER_NAME,
+                     "URDF parse threw for '%s': %s",
+                     urdf_path.c_str(), e.what());
+    return;
+  }
+  if (!urdf_ok) {
+    _mgr->fatalError(LEGCONTROLLER_NAME,
+                     "URDF parse failed for '%s' -- refusing to run with an "
+                     "empty robot model",
+                     urdf_path.c_str());
+    return;
+  }
   _quadruped = _quadruped_storage.get();
   _legController = std::make_unique<LegController<float>>(*_quadruped);
 

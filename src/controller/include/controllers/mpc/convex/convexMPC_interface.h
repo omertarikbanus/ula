@@ -35,6 +35,10 @@ struct update_data_t
   double rho, sigma, solver_alpha, terminate;
   int use_jcqp;
   float x_drag;
+  // Robot parameters travel with the update: the async worker must not
+  // read the RobotState globals the control thread refreshes every tick.
+  float mass;
+  float inertia_diag[3];
 };
 
 EXTERNC void setup_problem(double dt, int horizon, double mu, double f_max);
@@ -46,7 +50,9 @@ EXTERNC void update_problem_data_floats(const float* p, const float* v,
                                         const float* r, float yaw,
                                         const float* weights,
                                         const float* state_trajectory,
-                                        float alpha, const int* gait);
+                                        float alpha, const int* gait,
+                                        float mass,
+                                        const float* inertia_diag);
 
 void update_x_drag(float x_drag);
 #endif

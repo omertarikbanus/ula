@@ -30,16 +30,18 @@ class ContactEstimator : public GenericEstimator<T> {
 
 /**
  * @brief Orientation estimator that consumes IMU measurements.
+ *
+ * The IMU reports an absolute (world-referenced) orientation, which is passed
+ * through unchanged so the estimator's world frame is the IMU's world frame.
+ * The previous behavior latched the first sample and removed its yaw, which
+ * silently rotated the whole world frame whenever the robot did not start at
+ * yaw zero (for example after a random reset).
  */
 template <typename T>
 class ImuOrientationEstimator : public GenericEstimator<T> {
  public:
   void run() override;
-  void setup() override { _firstVisit = true; }
-
- private:
-  bool _firstVisit = true;
-  Vec4<T> _oriInitInv = Vec4<T>::Zero();
+  void setup() override {}
 };
 
 /**
@@ -54,6 +56,19 @@ class LinearKFPositionVelocityEstimator : public GenericEstimator<T> {
 
   void run() override;
   void setup() override;
+
+  /**
+   * @brief Seeds the filter state from the robot's current state.
+   *
+   * Call once at initialization or reset, before the first run(), when the
+   * robot's current base pose is known: the filter starts at the actual
+   * position/velocity instead of assuming rest at the origin, and the
+   * per-foot world positions are seeded from the current leg kinematics so
+   * the first measurement update is consistent rather than pulling the state
+   * toward an assumed origin. Requires result->rBody to already reflect the
+   * current orientation.
+   */
+  void initialize(const Vec3<T>& position, const Vec3<T>& velocity);
 
  private:
   Vec18<T> _xhat = Vec18<T>::Zero();

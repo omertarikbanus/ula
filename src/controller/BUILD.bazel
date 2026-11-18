@@ -8,10 +8,14 @@
 #   modules          the remaining rtcore modules (MPC, stand-up, ...)
 #   mujoco_sim       MuJoCo simulation driver and simulated hardware
 #   robot_hw         real-robot drivers (CAN motors, IMU, clock)
+#   unitreehw        Unitree Go2 driver over DDS (unitree_sdk2)
+#   rlpolicy_torch   LibTorch inference backend of the RL policy module
 #   supervisor       supervisor state machine
 #   rl_runtime       module graph the RL environment steps (//src/rl_env)
 #   core             module registry of the executables
 #   simulation/robot the executables; installed by `make controller`
+#   go2robot/go2bench/go2probe
+#                    Go2 executables and tools; installed by `make go2`
 #
 # Eigen runs without vectorization in the whole build (--copt in .bazelrc).
 
@@ -68,6 +72,17 @@ cc_library(
     ],
 )
 
+# Helpers shared by the executables, the RL runtime and the MPC: the control
+# period from the config and the scheduling of helper threads.
+cc_library(
+    name = "core_support",
+    srcs = [
+        "src/core/ControllerPeriod.cc",
+        "src/core/ThreadScheduling.cc",
+    ],
+    deps = [":headers"],
+)
+
 cc_library(
     name = "input",
     srcs = glob(["src/input/*.cpp"]),
@@ -109,6 +124,7 @@ cc_library(
     srcs = glob(["src/controllers/mpc/**/*.cpp"]),
     hdrs = glob(["include/controllers/mpc/**/*.h"]),
     deps = [
+        ":core_support",
         ":dynamics",
         ":headers",
         ":utilities",
@@ -125,10 +141,12 @@ cc_library(
         "src/modules/MdlControlParams.cc",
         "src/modules/MdlCtGaitScheduler.cc",
         "src/modules/MdlFootstepPlanner.cc",
+        "src/modules/MdlGo2Safety.cc",
         "src/modules/MdlLegController.cc",
         "src/modules/MdlRLCommandSource.cc",
         "src/modules/MdlRLJointPD.cc",
         "src/modules/MdlRLLocomotionState.cc",
+        "src/modules/MdlRLPolicy.cc",
         "src/modules/MdlStateEstimator.cc",
         "src/modules/MdlWBIC.cc",
     ],
@@ -170,9 +188,8 @@ cc_library(
     ],
 )
 
-# Simulated hardware shared by both MuJoCo driver variants. SimHW.cc and
-# robothw/SimHW.cc both implement hardware/SimHW.hh; never link both into one
-# binary.
+# Simulated hardware shared by both MuJoCo driver variants (SimHW.cc implements
+# hardware/SimHW.hh).
 cc_library(
     name = "mujoco_sim_hw",
     srcs = [
@@ -238,6 +255,46 @@ cc_library(
     deps = [":headers"],
 )
 
+# Wire mapping between the controller's joint convention and the Go2's. Header
+# only and free of DDS, so its test builds without the SDK.
+cc_library(
+    name = "unitree_joint_map",
+    hdrs = ["src/hardware/unitreehw/UnitreeJointMap.hh"],
+    includes = ["src/hardware/unitreehw"],
+    deps = [":headers"],
+)
+
+# Unitree Go2 hardware: low-level DDS driver (LowCmd/LowState) and the
+# MotorHW/IMUHW/ClockHW implementations on top of it.
+cc_library(
+    name = "unitreehw",
+    srcs = glob(["src/hardware/unitreehw/*.cc"]),
+    hdrs = glob(["src/hardware/unitreehw/*.hh"]),
+    includes = ["src/hardware/unitreehw"],
+    deps = [
+        ":core_support",
+        ":headers",
+        ":unitree_joint_map",
+        "@rtrobot//:rtcore",
+        "@unitree_sdk2",
+    ],
+)
+
+# LibTorch backend of MdlRLPolicy. It registers itself from a static
+# initializer, so it is linked unconditionally, and only into the Go2
+# executables: the torch dependency stays out of simulation, robot and the
+# environment extension. LibTorch's headers need C++20.
+cc_library(
+    name = "rlpolicy_torch",
+    srcs = ["src/modules/MdlRLPolicyTorch.cc"],
+    copts = ["-std=c++20"],
+    alwayslink = True,
+    deps = [
+        ":headers",
+        "@torch",
+    ],
+)
+
 cc_library(
     name = "supervisor",
     srcs = [
@@ -247,6 +304,7 @@ cc_library(
     hdrs = ["src/supervisor/Supervisor.hh"],
     includes = ["src/supervisor"],
     deps = [
+        ":core_support",
         ":headers",
         ":modules",
         ":rl_modules",
@@ -261,6 +319,7 @@ cc_library(
     hdrs = ["include/supervisor/RLPipelineRuntime.hh"],
     visibility = ["//src/rl_env:__pkg__"],
     deps = [
+        ":core_support",
         ":headers",
         ":mujoco_sim_offscreen",
         ":rl_modules",
@@ -286,6 +345,7 @@ cc_binary(
     srcs = ["src/supervisor/main.cc"],
     deps = [
         ":core",
+        ":core_support",
         ":mujoco_sim",
         ":supervisor",
         "@rtrobot//:rtclient",
@@ -298,11 +358,63 @@ cc_binary(
     srcs = ["src/supervisor/main.cc"],
     deps = [
         ":core",
+        ":core_support",
         ":robot_hw",
         ":supervisor",
         "@rtrobot//:rtclient",
         "@rtrobot//:rtcore",
     ],
+)
+
+# The DDS libraries are installed in ../lib next to bin/ by `make go2`.
+GO2_LINKOPTS = ["-Wl,-rpath,$$ORIGIN/../lib"]
+
+# Go2 hardware process (real robot, or the unitree_mujoco loopback simulator).
+#
+# qpOASES' BLASReplacement.cpp defines global sgemm_/dgemm_. Exported from the
+# executable they interpose libtorch's own BLAS, and the first policy forward
+# segfaults in qpOASES' toy sgemm. go2robot.lds keeps every symbol of the
+# executable out of the dynamic table; qpOASES' replacement BLAS is always
+# linked (third-party/qpOASES/BUILD.bazel), so qpOASES stays bound to its own
+# copy whatever the link order.
+cc_binary(
+    name = "go2robot",
+    srcs = ["src/supervisor/main.cc"],
+    additional_linker_inputs = ["go2robot.lds"],
+    linkopts = GO2_LINKOPTS + ["-Wl,--version-script=$(location go2robot.lds)"],
+    deps = [
+        ":core",
+        ":core_support",
+        ":supervisor",
+        ":unitreehw",
+        ":rlpolicy_torch",
+        "@rtrobot//:rtclient",
+        "@rtrobot//:rtcore",
+    ],
+)
+
+# Low-level bench tool: scripted exercises of the hardware layer, no
+# supervisor.
+cc_binary(
+    name = "go2bench",
+    srcs = ["src/supervisor/go2bench.cc"],
+    linkopts = GO2_LINKOPTS,
+    deps = [
+        ":core_support",
+        ":headers",
+        ":unitree_joint_map",
+        ":unitreehw",
+        "@rtrobot//:rtclient",
+        "@rtrobot//:rtcore",
+    ],
+)
+
+# Independent DDS observer for the testing pipeline and fault injection.
+cc_binary(
+    name = "go2probe",
+    srcs = ["src/supervisor/go2probe.cc"],
+    linkopts = GO2_LINKOPTS,
+    deps = ["@unitree_sdk2"],
 )
 
 cc_test(
@@ -325,4 +437,11 @@ cc_test(
         ":dynamics",
         ":headers",
     ],
+)
+
+cc_test(
+    name = "test_unitree_joint_map",
+    srcs = ["src/tests/test_unitree_joint_map.cc"],
+    copts = ["-UNDEBUG"],
+    deps = [":unitree_joint_map"],
 )

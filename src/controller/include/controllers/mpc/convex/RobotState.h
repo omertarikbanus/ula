@@ -13,6 +13,15 @@ class RobotState
     public:
         static void setRobotParameters(fpt mass,
                                        const Matrix<fpt,3,1>& inertia_diag);
+        static fpt robotMass() { return _mass; }
+        static Matrix<fpt,3,1> robotInertiaDiag() { return _inertia_diag; }
+        // Explicit-parameter variant: the async MPC worker solves a snapshot
+        // and must not read the static parameters the control thread
+        // refreshes (race on _mass/_inertia_diag).
+        void set(flt* p, flt* v, flt* q, flt* w, flt* r, flt yaw,
+                 fpt mass, const fpt* inertia_diag);
+        // Uses the last setRobotParameters() values; synchronous callers
+        // only (control thread).
         void set(flt* p, flt* v, flt* q, flt* w, flt* r, flt yaw);
         //void compute_rotations();
         void print();

@@ -9,6 +9,12 @@
 #include <stdio.h>
 #include <memory>
 
+#ifdef __linux__
+#include <unistd.h>
+#endif
+
+#include "core/ThreadScheduling.hh"
+
 #include "rtcore/ModuleManager.hh"
 #include "rtcore/LogServer.hh"
 #include "rtcore/ConfigTable.hh"
@@ -28,6 +34,8 @@
 #include "modules/MdlFootstepPlanner.hh"
 #include "modules/MdlWBIC.hh"
 #include "modules/MdlStandUp.hh"
+#include "modules/MdlRLJointPD.hh"
+#include "modules/MdlRLPolicy.hh"
 
 #include "Supervisor.hh"
 #include "supervisor/SupervisorStates.hh"
@@ -56,95 +64,138 @@ Supervisor::~Supervisor() {
 
 #define LOGTHREAD_USLEEP 10000
 #define LOGTHREAD_MAX_RETRY 3
+// Variables can register after this thread starts looking for them: module
+// activation order is not fixed (MdlUnitreeDriver, for one, is activated
+// during initHardware() -- before the LogServer module exists -- and
+// registers its variables on its first update()). Wait this many 10 ms
+// passes before giving up on the stragglers, then log with whatever
+// registered. Aborting instead silently disables logging and leaves the
+// previous run's log file in place, which looks exactly like fresh data.
+#define LOGTHREAD_VAR_WAIT_PASSES 15
 
 void Supervisor::threadEnter() {
   DBGPRINT("Supervisor::threadEnter\n");
 
-  bool querydone = false;
+  // Demote the inherited FIFO/control-cpuset scheduling (see
+  // core/ThreadScheduling.hh): a CSV logger on the control CPUs stalled the
+  // 500 Hz loop for 29.6 ms once, and the logger's ThreadUtil realtime
+  // default could preempt the loop if the loop itself failed to get FIFO.
+  if (!quadruped::unpinCurrentThreadToAllCpus())
+    _mgr->warning("Supervisor", "locallog: could not un-pin CPU affinity");
+  if (!quadruped::setCurrentThreadNormalScheduler())
+    _mgr->warning("Supervisor",
+                  "locallog: could not demote to SCHED_OTHER");
 
-  // Try to successfully register all variables
-  while (!querydone) {
-    double t = _mgr->readTime();
+  std::vector<std::string> missing(_logvars);
+  int wait_passes = 0;
+  const char* start_message = nullptr;
 
-    if (_logclient->query()) {
-      // Create a new log task if necessary
-      if (!_logtask) _logtask = _logclient->newLog();
-
-      // Attempt to add all the requested variables
-      bool alladded = true;
-      for (const auto& varname : _logvars) {
-        DBGPRINT("Supervisor: Registering variable %s for logging.\n", varname.c_str());
-        if (!_logtask->addVar(varname.c_str())) {
-          _mgr->warning("Supervisor", "Failed to add %s for logging.", varname.c_str());
-          alladded = false;
-          _logtask = nullptr;
-          _logretries++;
-          if (_logretries > LOGTHREAD_MAX_RETRY) {
-            _mgr->warning("Supervisor", "Too many retries to register logging variables (%d). Aborting.", _logretries);
-            _logenable = false; 
-            setFinish(true); // Stop the thread
-            querydone = true;
-            break;
-          }
-          _logclient->query();
-          break;
-        }
-      }
-      if (alladded) {
-        if (_logformat == "ascii") {
-          _logwriter = new rtclient::WriteASCII(_logfile.c_str(), _logtask->varList(),
-                                                "Supervisor local data log");
-        } else if (_logformat == "raw") {
-          _logwriter = new rtclient::WriteRaw(_logfile.c_str(), _logtask->varList(),
-                                              "Supervisor local data log");
-        } else if (_logformat == "matlab") {
-          _logwriter = new rtclient::WriteML(_logfile.c_str(), _logtask->varList(),
-                                             "Supervisor local data log");
-        } else if (_logformat == "csv") {
-          _logwriter = new rtclient::WriteCSV(_logfile.c_str(), _logtask->varList(),
-                                              "Supervisor local data log");
-        }
-        t = _mgr->readTime();
-        _mgr->message("Supervisor: Found all variables at t=%.3f s", t);
-        querydone = true;
-        break;
-      }
-    } else {
+  // Register the variables that exist; retry the ones that do not (yet):
+  // a failed addVar() leaves the task untouched (rtclient simply does not
+  // know that name yet), so the missing set can be retried in place.
+  while (start_message == nullptr) {
+    // Short query timeout: a wedged LogServer must not stretch the retry
+    // passes (each pass also sleeps 10 ms below).
+    if (!_logclient->query(50)) {
       DBGPRINT("Supervisor: Unable to query LogServer\n");
-      _logretries++;
-      if (_logretries > LOGTHREAD_MAX_RETRY) {
+      if (++_logretries > LOGTHREAD_MAX_RETRY) {
         _mgr->warning("Supervisor", "Too many retries to register logging variables (%d). Aborting.", _logretries);
-        _logenable = false; 
-        setFinish(true); // Stop the thread
-        querydone = true;
-        break;
+        _logenable = false;
+        setFinish(true);  // stop the thread
+        return;
       }
-}
-    if (!querydone) usleep(10000);
+      usleep(10000);
+      continue;
+    }
+
+    if (!_logtask) _logtask = _logclient->newLog();
+    for (auto it = missing.begin(); it != missing.end();) {
+      DBGPRINT("Supervisor: Registering variable %s for logging.\n", it->c_str());
+      if (_logtask->addVar(it->c_str())) {
+        it = missing.erase(it);
+      } else {
+        ++it;
+      }
+    }
+
+    if (missing.empty()) {
+      start_message = "Supervisor: Found all variables at t=%.3f s";
+      break;
+    }
+    if (++wait_passes >= LOGTHREAD_VAR_WAIT_PASSES) {
+      if (_logtask->varList()->empty()) {
+        _mgr->warning("Supervisor",
+                      "No loggable variables after %.1f s; aborting logging.",
+                      wait_passes * 0.01);
+        _logenable = false;
+        setFinish(true);  // stop the thread
+        return;
+      }
+      std::string names = missing.front();
+      for (size_t i = 1; i < missing.size() && i < 5; ++i)
+        names += ", " + missing[i];
+      _mgr->warning("Supervisor",
+                    "Logging with %d variables; %d never registered "
+                    "(%.1f s wait): %s%s",
+                    (int)_logtask->varList()->size(), (int)missing.size(),
+                    wait_passes * 0.01, names.c_str(),
+                    missing.size() > 5 ? ", ..." : "");
+      start_message = "Supervisor: Logging starts at t=%.3f s";
+      break;
+    }
+    usleep(10000);
   }
+
+  // The variable list is final: create the writer (once) and announce.
+  // Unknown formats were normalized to a valid one when the config was
+  // read, so a miss here is a programming error -- say so instead of
+  // silently logging nothing.
+  if (_logformat == "ascii") {
+    _logwriter = new rtclient::WriteASCII(_logfile.c_str(), _logtask->varList(),
+                                          "Supervisor local data log");
+  } else if (_logformat == "raw") {
+    _logwriter = new rtclient::WriteRaw(_logfile.c_str(), _logtask->varList(),
+                                        "Supervisor local data log");
+  } else if (_logformat == "matlab") {
+    _logwriter = new rtclient::WriteML(_logfile.c_str(), _logtask->varList(),
+                                       "Supervisor local data log");
+  } else if (_logformat == "csv") {
+    _logwriter = new rtclient::WriteCSV(_logfile.c_str(), _logtask->varList(),
+                                        "Supervisor local data log");
+  } else {
+    _mgr->warning("Supervisor",
+                  "internal error: unknown log format '%s'; not logging",
+                  _logformat.c_str());
+    _logenable = false;
+    setFinish(true);  // stop the thread
+    return;
+  }
+  _mgr->message(start_message, _mgr->readTime());
 }
 
 void Supervisor::threadLoop() {
-  double t = _mgr->readTime();
-
-  if (!_logstarted) {
-    if (_logenable) {
-      if (t < _logstart) waitSync(); 
-      t = _mgr->readTime();
-      _mgr->message("Supervisor: Starting logging at t=%.3f s", t);
-      _logtask->startLog(_logperiod, 0);
-      _logstarted = true;
-    }
-  } else {
+  if (_logstarted) {
     log_line_t *d;
     while(_logtask && _logwriter && (d = _logtask->getData(0))) _logwriter->appendLine(d);
-    if (_logtask->isDone()) {
+    if (_logtask && _logtask->isDone()) {
       _logstarted = false;
       _logtask = nullptr;
     }
-  } 
+  } else if (_logenable) {
+    if (!_logtask) {
+      // threadEnter() aborted before building a task (or the variables
+      // never appeared): do not spin on a null task.
+      _logenable = false;
+      return;
+    }
+    if (_mgr->readTime() < _logstart) waitSync();
+    _mgr->message("Supervisor: Starting logging at t=%.3f s",
+                  _mgr->readTime());
+    _logtask->startLog(_logperiod, 0);
+    _logstarted = true;
+  }
 
-  usleep(LOGTHREAD_USLEEP); // Convert milliseconds to microseconds
+  usleep(LOGTHREAD_USLEEP);
 }
 
 void Supervisor::threadExit() {
@@ -181,6 +232,22 @@ void Supervisor::init() {
   _rlLocomotionState = std::make_unique<quadruped::RLLocomotionState>();
   _currentState = _passiveState.get();
   _nextState = quadruped::SupervisorStateName::PASSIVE;
+
+  // RL deployment line selection ([rl_policy] in config): the joint_pd line
+  // commands joints through MdlRLJointPD; the residual line keeps the
+  // WBIC-based chain (not yet wired in the supervisor binary).
+  {
+    ConfigTable rlConfig;
+    if ( _mgr->getConfigTable( "rl_policy", rlConfig ) ) {
+      _rlEnabled = rlConfig.getBool( "enabled", false );
+      const std::string line = rlConfig.getString( "line", "joint_pd" );
+      _rlJointPdLine = ( line == "joint_pd" );
+    }
+    if ( auto* rlState = dynamic_cast<quadruped::RLLocomotionState*>(
+             _rlLocomotionState.get() ) ) {
+      rlState->setJointPdLine( _rlJointPdLine );
+    }
+  }
 
   ConfigTable config;
   bool hasConfig = _mgr->getConfigTable("supervisor", config);
@@ -230,13 +297,25 @@ void Supervisor::init() {
 
       _logenable = false; // Disable until all parameters check out
       if (logenable_config && _logvars.size() != 0) {
-        _mgr->message("Supervisor: Logging enabled to %s with %d variables", _logfile.c_str(), 
-                      (int)_logvars.size());
-        _logclient = new rtclient::LogClient("localhost", _logserver->getPort(), _logserver->getChannel());
-        if (_logclient) {
-          _logenable = true;
-          _logstarted = false;
-          start( "locallog", 0 ); // Start logging at low priority
+        if (!_logserver) {
+          _mgr->warning("Supervisor",
+                        "logging requested but no LogServer module; "
+                        "not logging");
+        } else {
+          _mgr->message("Supervisor: Logging enabled to %s with %d variables", _logfile.c_str(), 
+                        (int)_logvars.size());
+          // Remove any file previous runs left at this path: the writers
+          // truncate on open, but a run that aborts before the writer is
+          // constructed (or one with logging disabled) would leave the old
+          // CSV in place, and a stale file must never masquerade as this
+          // run's output.
+          remove(_logfile.c_str());
+          _logclient = new rtclient::LogClient("localhost", _logserver->getPort(), _logserver->getChannel());
+          if (_logclient) {
+            _logenable = true;
+            _logstarted = false;
+            start( "locallog", 0 ); // Start logging at low priority
+          }
         }
       }
     } else {
@@ -395,6 +474,14 @@ void Supervisor::_refreshModules() {
     _standUp = dynamic_cast<quadruped::MdlStandUp*>(
         _mgr->findModule(STANDUPMODULE_NAME, 0));
   }
+  if (!_rlPolicy) {
+    _rlPolicy = dynamic_cast<quadruped::MdlRLPolicy*>(
+        _mgr->findModule(RLPOLICY_NAME, 0));
+  }
+  if (!_rlJointPD) {
+    _rlJointPD = dynamic_cast<quadruped::MdlRLJointPD*>(
+        _mgr->findModule(RLJOINTPD_NAME, 0));
+  }
 }
 
 void Supervisor::_applyModuleOwnership(const quadruped::SupervisorState* state) {
@@ -404,6 +491,11 @@ void Supervisor::_applyModuleOwnership(const quadruped::SupervisorState* state) 
   const bool want_rl = state ? state->useRLLocomotion() : false;
   const bool want_wbic = state ? state->useWbc() : false;
   const bool want_standup = state ? state->useStandUp() : false;
+  // RL deployment modules (joint_pd line): the policy feeds MdlRLJointPD,
+  // which writes the leg commands directly. The gait/footstep modules are
+  // only consumed by the residual line.
+  const bool want_rl_deploy = want_rl && _rlEnabled;
+  const bool want_gait_chain = want_rl && !_rlJointPdLine;
 
   struct ModuleEntry {
     rtcore::Module* module;
@@ -413,10 +505,12 @@ void Supervisor::_applyModuleOwnership(const quadruped::SupervisorState* state) 
 
   ModuleEntry entries[] = {
       {_convexMpc, want_mpc, &_grab_mpc},
-      {_ctGaitScheduler, want_rl, &_grab_gait},
-      {_footstepPlanner, want_rl, &_grab_footsteps},
+      {_ctGaitScheduler, want_gait_chain, &_grab_gait},
+      {_footstepPlanner, want_gait_chain, &_grab_footsteps},
       {_wbic, want_wbic, &_grab_wbic},
       {_standUp, want_standup, &_grab_standup},
+      {_rlPolicy, want_rl_deploy, &_grab_rlpolicy},
+      {_rlJointPD, want_rl_deploy && _rlJointPdLine, &_grab_rljointpd},
   };
 
   for (auto &e : entries) {

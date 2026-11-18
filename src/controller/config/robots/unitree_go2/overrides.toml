@@ -1,0 +1,189 @@
+# Instance overrides for the real Unitree Go2 (DDS domain 0).
+
+[unitree_sdk2]
+domain_id = 0
+network_interface = "enp2s0"     # NIC facing the robot (192.168.123.0/24)
+lowcmd_topic = "rt/lowcmd"
+lowstate_topic = "rt/lowstate"
+motor_cmd_mode = 1               # 0x01: Go2 servo (PMSM) mode
+release_motion_service = true    # real robot only; loopback has none
+state_timeout_us = 20000         # lowstate staleness -> damping
+stall_timeout_us = 20000         # loop-stall watchdog; monitor thread force-damps after this much silence between update() calls
+# Remote freshness window: with deadman_required this is the deadman's
+# loss-of-remote detection (a powered-off remote reports zero buttons and
+# goes stale here). 0.5 s -- 3 s would let a robot walk for seconds with
+# no operator.
+remote_timeout_us = 500000      # wireless remote all-zero timeout
+lock_memory = true
+kd_damp = 2.0
+# Joint-friction feedforward (B8): Coulomb + viscous friction of the Go2
+# actuators, from Unitree's own go2 model (frictionloss / damping). The
+# driver adds sign-aware compensation in the wire frame; 0 disables a term.
+joint_friction_tau = 0.2
+joint_friction_damping = 0.1
+min_soc = 20                     # percent; refuse to start below
+joint_limit_margin = 0.05
+# Signs map quadcontrol's joint convention to the Go2 wire convention
+# (quadcontrol's Unitree-ROS-derived model flexes thigh/knee opposite to the
+# SDK). Verified by default-pose parity and empirically at Stage 2 / H2.
+joint_signs   = [1, -1, -1, 1, -1, -1, 1, -1, -1, 1, -1, -1]
+joint_offsets = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+[go2_safety]
+# max_* clamp the RL command line (MdlRLPolicy). fall_* and deadman are
+# enforced by MdlGo2Safety (audit B3): once the robot has been upright for
+# 0.5 s, a violation latches the driver estop and every command becomes
+# damping. The fall limits match the RL training termination thresholds;
+# fall_height sits between the collapsed pose (~0.12 m) and the RL gait
+# (~0.20 m). With deadman_required, any non-passive mode needs the
+# operator's R1 held on the remote (disable for tethered bench tests).
+max_vx = 0.8
+max_vy = 0.5
+max_wz = 1.0
+fall_roll = 0.8
+fall_height = 0.15
+fall_pitch = 1.0
+deadman_required = true
+
+[desired_state]
+# Safety override of config/default's left_stick = [0.0, 0.8]: with no RC
+# attached the robot must not have a standing 0.8 m/s forward command. Trot
+# in place unless a remote or operator asks for motion.
+left_stick = [0.0, 0.0]
+right_stick = [0.0, 0.0]
+
+[supervisor]
+exit_time = -1.0          # run until quit; 15.5 is an evaluation cutoff
+auto_transitions = false  # operator-driven transitions only
+
+[supervisor.log]
+# The default [supervisor.log] vars list names MdlSimDriver_* variables that
+# do not exist in go2robot: the locallog registration then retries, aborts,
+# and -- worst of all -- silently leaves the previous run's logs.csv in
+# place, which looks like fresh data. This list contains only variables that
+# exist in the go2 executables, so logging works when enabled, and it writes
+# to a distinct file name so a stale file can never masquerade as this run
+# (the supervisor also removes the file when logging is enabled).
+# Deliberately duplicated verbatim in the unitree_go2_loopback overrides
+# (no include mechanism in the config system; the names are go2-specific).
+# Keep the two copies in sync.
+enable = false
+start = 0
+period = 1
+vars=[
+        "MdlLegController_q",
+        "MdlLegController_qd",
+        "MdlLegController_tau_cmd",
+        "MdlLegController_q_des",
+        "MdlLegController_qd_des",
+        "MdlLegController_tau_ff",
+        "MdlWBIC_wbc_contact_est",
+        "MdlWBIC_wbc_Fr_des",
+        "MdlWBIC_wbc_Fr",
+        "MdlWBIC_wbc_body_ori_cmd",
+        "MdlWBIC_wbc_body_pos_cmd",
+        "MdlWBIC_wbc_body_vel_cmd",
+        "MdlWBIC_wbc_body_ang_vel_cmd",
+        "MdlWBIC_wbc_body_pos",
+        "MdlWBIC_wbc_body_vel",
+        "MdlWBIC_wbc_body_ori",
+        "MdlWBIC_wbc_body_ang_vel",
+        "MdlWBIC_wbc_foot_pos_cmd",
+        "MdlWBIC_wbc_foot_vel_cmd",
+        "MdlWBIC_wbc_foot_acc_cmd",
+        "MdlWBIC_wbc_foot_acc_numeric",
+        "MdlWBIC_wbc_foot_pos",
+        "MdlWBIC_wbc_foot_vel",
+        "MdlWBIC_wbc_foot_local_pos",
+        "MdlWBIC_wbc_foot_local_vel",
+        "MdlWBIC_wbc_jpos_cmd",
+        "MdlWBIC_wbc_jvel_cmd",
+        "MdlWBIC_wbc_jacc_cmd",
+        "MdlWBIC_wbc_jpos",
+        "MdlWBIC_wbc_jvel",
+        "MdlWBIC_wbc_vision_loc",
+        "supervisor_state",
+        "supervisor_next_state",
+        "supervisor_control_mode",
+        "supervisor_active",
+        "MdlStandUp_standup_active",
+        "MdlStandUp_standup_iter",
+        "MdlStandUp_standup_control_mode",
+        "MdlStandUp_standup_progress",
+        "MdlStandUp_standup_foot_z_des",
+        "MdlConvexMPC_mpc_run",
+        "MdlConvexMPC_mpc_control_mode",
+        "MdlConvexMPC_mpc_body_pos_cmd",
+        "MdlConvexMPC_mpc_body_vel_cmd",
+        "MdlConvexMPC_mpc_body_acc_cmd",
+        "MdlConvexMPC_mpc_body_rpy_cmd",
+        "MdlConvexMPC_mpc_body_ang_vel_cmd",
+        "MdlConvexMPC_mpc_foot_pos_cmd",
+        "MdlConvexMPC_mpc_foot_vel_cmd",
+        "MdlConvexMPC_mpc_foot_acc_cmd",
+        "MdlConvexMPC_mpc_foot_final_pos",
+        "MdlConvexMPC_mpc_Fr_des",
+        "MdlConvexMPC_mpc_contact",
+        "MdlDesiredState_desired_gamepad_left",
+        "MdlDesiredState_desired_gamepad_right",
+        "MdlDesiredState_desired_gamepad_triggers",
+        "MdlDesiredState_desired_trigger_pressed",
+        "MdlDesiredState_desired_rc_mode",
+        "MdlDesiredState_desired_rc_rpy",
+        "MdlDesiredState_desired_rc_height",
+        "MdlStateEstimator_p",
+        "MdlStateEstimator_contact",
+        "MdlStateEstimator_vWorld",
+        "MdlStateEstimator_vBody",
+        "MdlStateEstimator_rpy",
+        "MdlStateEstimator_omegaBody",
+        "MdlStateEstimator_omegaWorld",
+        "MdlStateEstimator_quat",
+        "MdlConvexMPC_mpc_solve_ms",
+        "MdlConvexMPC_mpc_solution_age_ms",
+        "MdlUnitreeDriver_state_age_us",
+        "MdlUnitreeDriver_lowcmd_hz",
+        "MdlUnitreeDriver_estop_flags",
+        "MdlUnitreeDriver_remote_buttons",
+        "MdlUnitreeDriver_wire_tau",
+        "MdlUnitreeDriver_joint_pos",
+        "MdlUnitreeDriver_overrun_count",
+        "MdlUnitreeDriver_max_gap_ms",
+        "MdlRLPolicy_infer_us",
+        "MdlRLPolicy_cmd",
+        "MdlRLPolicy_action",
+        "MdlRLPolicy_obs_slice"
+        ]
+
+file_format = "csv"
+file_name   = "../data/current/logs_go2.csv"
+
+[state_estimator]
+# The default "noisy_truth" silently falls back to the KF on hardware (the
+# SimStateProvider lookup fails); be explicit.
+state_source = "estimator"
+
+[simulation]
+# MdlLegController/MdlStateEstimator read the URDF from [simulation]; without
+# it they fall back to a hardcoded path that does not exist outside the
+# training container.
+urdf_path = "../models/go2/go2.urdf"
+
+[rl_joint_pd]
+# RL deployment parity constants (QuadrupedPD-v1 / Rudin line).
+stiffness = 20.0
+damping = 0.5
+action_scale = 0.25
+default_joint_positions = [
+  -0.1, -0.8, 1.5,
+   0.1, -0.8, 1.5,
+  -0.1, -1.0, 1.5,
+   0.1, -1.0, 1.5,
+]
+
+[go2_bench]
+# Low-level bench gains (go2bench stand; not policy parity -- see
+# docs/GO2_TESTING_PIPELINE.md Stage 3). Official stand-example values.
+stiffness = 60.0
+damping = 5.0
+ramp_s = 2.0

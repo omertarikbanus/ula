@@ -5,7 +5,36 @@ package(default_visibility = ["//visibility:public"])
 # qpOASES active-set QP solver (dense MPC); included as <qpOASES.hpp>.
 cc_library(
     name = "qpoases",
-    srcs = glob(["src/*.cpp"]),
+    srcs = glob(
+        ["src/*.cpp"],
+        exclude = [
+            "src/BLASReplacement.cpp",
+            "src/LAPACKReplacement.cpp",
+        ],
+    ),
+    deps = [
+        ":headers",
+        ":blas_lapack_replacement",
+    ],
+)
+
+# qpOASES' own minimal BLAS/LAPACK (sgemm_, dgemm_, dpotrf_, ...). Always
+# linked, so qpOASES resolves these symbols to its own implementation whatever
+# the link order, even when another library on the link line (libtorch in the
+# go2 executables) defines them too.
+cc_library(
+    name = "blas_lapack_replacement",
+    srcs = [
+        "src/BLASReplacement.cpp",
+        "src/LAPACKReplacement.cpp",
+    ],
+    alwayslink = True,
+    visibility = ["//visibility:private"],
+    deps = [":headers"],
+)
+
+cc_library(
+    name = "headers",
     hdrs = glob([
         "include/**/*.hpp",
         "include/**/*.ipp",
@@ -17,4 +46,5 @@ cc_library(
         "__NO_COPYRIGHT__",
     ],
     includes = ["include"],
+    visibility = ["//visibility:private"],
 )

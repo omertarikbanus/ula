@@ -128,6 +128,8 @@ void MdlControlParams::_loadConfig() {
         user.getDouble("cmpc_x_drag", _userParams.cmpc_x_drag);
     _userParams.cmpc_use_sparse =
         user.getDouble("cmpc_use_sparse", _userParams.cmpc_use_sparse);
+    _userParams.cmpc_async_solve =
+        user.getDouble("cmpc_async_solve", _userParams.cmpc_async_solve);
     _userParams.use_wbc = user.getDouble("use_wbc", _userParams.use_wbc);
     _userParams.cmpc_bonus_swing =
         user.getDouble("cmpc_bonus_swing", _userParams.cmpc_bonus_swing);

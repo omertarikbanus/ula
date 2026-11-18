@@ -70,7 +70,7 @@ class MdlConvexMPC : public rtcore::Module {
   class MdlLegController* _leg_controller_module = nullptr;
 
   rtcore::LogServer* _logserver = nullptr;
-  uintptr_t _logIds[13] = {};
+  uintptr_t _logIds[15] = {};
   int _log_run = 0;
   int _log_control_mode = -1;
   float _log_body_pos_cmd[3] = {};
@@ -84,6 +84,8 @@ class MdlConvexMPC : public rtcore::Module {
   float _log_foot_final_pos[12] = {};
   float _log_fr_des[12] = {};
   float _log_contact[4] = {};
+  float _log_solve_ms = 0.f;
+  float _log_solution_age_ms = 0.f;
 };
 
 }  // namespace quadruped

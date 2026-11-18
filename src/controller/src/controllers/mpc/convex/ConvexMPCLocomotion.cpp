@@ -1,14 +1,33 @@
 #include <iostream>
 #include <utilities/Utilities_print.h>
 
+#include <chrono>
+
+#include <algorithm>
+
 #include "controllers/mpc/convex/ConvexMPCLocomotion.h"
 #include "controllers/mpc/convex/convexMPC_interface.h"
 #include "controllers/mpc/convex/Gait.h"
 #include "controllers/mpc/convex/RobotState.h"
+#include "core/ThreadScheduling.hh"
 
 //#define DRAW_DEBUG_SWINGS
 //#define DRAW_DEBUG_PATH
 #define GAIT_LENGTH 20
+
+namespace {
+// Monotonic microsecond clock shared by the solve diagnostics (main thread
+// and the async worker).
+int64_t steadyClockUs() {
+  static const auto epoch = std::chrono::steady_clock::now();
+  return std::chrono::duration_cast<std::chrono::microseconds>(
+             std::chrono::steady_clock::now() - epoch)
+      .count();
+}
+// Worker-hang watchdog limit, in MPC periods, with an absolute floor.
+constexpr int kAsyncAgeLimitPeriods = 8;
+constexpr float kAsyncMinAgeLimitMs = 150.f;
+}  // namespace
 
 ////////////////////
 // Controller
@@ -40,6 +59,13 @@ ConvexMPCLocomotion::ConvexMPCLocomotion(float _dt, int _iterations_between_mpc,
   dtMPC = dt * iterationsBetweenMPC;
   default_iterations_between_mpc = iterationsBetweenMPC;
   printf("[Convex MPC] dt: %.3f iterations: %d, dtMPC: %.3f\n", dt, iterationsBetweenMPC, dtMPC);
+  // Latch the dense-solve mode for this object's lifetime: the solver
+  // globals (SolverMPC.cpp / convexMPC_interface.cpp) are not thread-safe,
+  // so the solve must run on exactly one thread -- the control thread in
+  // synchronous mode, the worker in async mode.
+  _async_dense = _parameters && _parameters->cmpc_async_solve > 0.5;
+  printf("[Convex MPC] dense solve: %s\n",
+         _async_dense ? "async worker" : "synchronous");
   setup_problem(dtMPC, horizonLength, quadruped::MIT_UserParameters().contact_mu, 650);
   rpy_comp[0] = 0;
   rpy_comp[1] = 0;
@@ -53,18 +79,29 @@ ConvexMPCLocomotion::ConvexMPCLocomotion(float _dt, int _iterations_between_mpc,
 
   initSparseMPC();
 
-   pBody_des.setZero();
-   vBody_des.setZero();
-   aBody_des.setZero();
-   for (int i = 0; i < 4; ++i) {
-     f_ff[i].setZero();
-     Fr_des[i].setZero();
-     pFoot_des[i].setZero();
-     vFoot_des[i].setZero();
-     aFoot_des[i].setZero();
-     pFoot_final[i].setZero();
-   }
-  contact_state.setZero();
+  pBody_des.setZero();
+  vBody_des.setZero();
+  aBody_des.setZero();
+  _zeroFootTargets();
+
+  // Start the async worker here, not lazily on the first MPC tick: a lazy
+  // start pays pthread_create plus the thread's first-touch allocations
+  // inside one 500 Hz tick. Last statement of the constructor -- the worker
+  // only waits on _async_kick until staged input exists, but it does read
+  // the atomics/mutexes, so all members must be initialized by now.
+  if (_async_dense) {
+    _async_run.store(true);
+    _async_thread = std::thread(&ConvexMPCLocomotion::_asyncWorkerMain, this);
+  }
+}
+
+ConvexMPCLocomotion::~ConvexMPCLocomotion() {
+  // Stop the async worker before this object (and the process) goes away;
+  // a solve in flight finishes first (milliseconds) and then the thread
+  // exits. Never called from the worker itself.
+  _async_run.store(false);
+  _async_kick.notify_all();
+  if (_async_thread.joinable()) _async_thread.join();
 }
 
 void ConvexMPCLocomotion::_updateRobotParams(::Quadruped<float>* quad) {
@@ -79,7 +116,13 @@ void ConvexMPCLocomotion::_updateRobotParams(::Quadruped<float>* quad) {
   Vec3<float> inertia_diag(body_inertia(0, 0), body_inertia(1, 1),
                            body_inertia(2, 2));
 
-  RobotState::setRobotParameters(total_mass, inertia_diag);
+  // Stash for the dense-solve snapshot (DenseSolveInput). The async worker
+  // must not read the RobotState statics while the control thread refreshes
+  // them; both solve modes consume the snapshot taken at build time.
+  _dense_mass = total_mass;
+  _dense_inertia[0] = inertia_diag(0);
+  _dense_inertia[1] = inertia_diag(1);
+  _dense_inertia[2] = inertia_diag(2);
 
   if (!_sparse_params_set) {
     constexpr double kSparseMaxForce = 120.0;
@@ -94,6 +137,11 @@ void ConvexMPCLocomotion::_updateRobotParams(::Quadruped<float>* quad) {
 void ConvexMPCLocomotion::initialize(){
   for(int i = 0; i < 4; i++) firstSwing[i] = true;
   firstRun = true;
+  _zeroFootTargets();
+  _resetAsyncEpisode();
+}
+
+void ConvexMPCLocomotion::_zeroFootTargets() {
   for (int i = 0; i < 4; ++i) {
     f_ff[i].setZero();
     Fr_des[i].setZero();
@@ -103,6 +151,29 @@ void ConvexMPCLocomotion::initialize(){
     pFoot_final[i].setZero();
   }
   contact_state.setZero();
+}
+
+void ConvexMPCLocomotion::_resetAsyncEpisode() {
+  // A re-activation starts a fresh episode: nothing staged or in flight for
+  // the old episode may be applied. Three things are discarded:
+  //   1. a staged, not-yet-solved input (cleared under the input mutex),
+  //   2. a solve already running (its generation is now stale; the worker
+  //      checks before publishing),
+  //   3. an already-published result (consumed by advancing the seq).
+  // The first ticks of the new episode then run on the zeroed forces, until
+  // its own first solve lands -- the same startup the synchronous path has.
+  // The two mutex scopes are deliberately separate (different members).
+  _async_generation.fetch_add(1, std::memory_order_release);
+  {
+    std::lock_guard<std::mutex> lock(_async_in_mtx);
+    _async_input_ready = false;
+  }
+  {
+    std::lock_guard<std::mutex> lock(_async_out_mtx);
+    _async_consumed_seq = _async_out.seq;
+    _async_published_seq.store(_async_consumed_seq,
+                               std::memory_order_release);
+  }
 }
 
 void ConvexMPCLocomotion::recompute_timing(int iterations_per_mpc) {
@@ -581,15 +652,49 @@ void ConvexMPCLocomotion::updateMPCIfNeeded(
     if(_parameters->cmpc_use_sparse > 0.5) {
       solveSparseMPC(mpcTable, state_est);
     } else {
-      solveDenseMPC(mpcTable, state_est);
+      DenseSolveInput in{};
+      _buildDenseInput(in, mpcTable, state_est);
+      if (_async_dense && !_async_error.load(std::memory_order_relaxed)) {
+        _postDenseAsync(in);
+      } else {
+        _solveDenseInto(in, f_ff, Fr_des);
+      }
     }
     //printf("TOTAL SOLVE TIME: %.3f\n", solveTimer.getMs());
   }
 
+  // Async mode: apply the freshest published solution every tick. Until the
+  // worker's first result lands the forces stay at their previous values;
+  // between MPC updates the last solution keeps being applied, exactly as
+  // the synchronous path does between solves.
+  if (_async_dense && !_async_error.load(std::memory_order_relaxed)) {
+    _pollDenseAsync();
+    _checkAsyncWatchdog();
+  }
 }
 
-void ConvexMPCLocomotion::solveDenseMPC(
-    int* mpcTable, const quadruped::StateEstimate<float>& state_est) {
+void ConvexMPCLocomotion::_checkAsyncWatchdog() {
+  // Worker-hang watchdog: a worker that died loudly falls back via
+  // _async_error; one that hangs silently would leave the forces frozen
+  // on a stale solution forever (the driver watchdogs only watch the
+  // loop, not the solver). Past this many MPC periods without a fresh
+  // solve, degrade to the synchronous path -- the next MPC tick blocks
+  // once on the control thread and control continues correctly.
+  const float age_ms = denseSolutionAgeMs();
+  const float limit_ms =
+      std::max(kAsyncMinAgeLimitMs, kAsyncAgeLimitPeriods * dtMPC * 1e3f);
+  if (age_ms > limit_ms) {
+    _async_error.store(true, std::memory_order_relaxed);
+    fprintf(stderr,
+            "[Convex MPC] async worker produced no solution for %.0f ms "
+            "(limit %.0f ms); falling back to synchronous dense solves\n",
+            age_ms, limit_ms);
+  }
+}
+
+void ConvexMPCLocomotion::_buildDenseInput(
+    DenseSolveInput& in, int* mpcTable,
+    const quadruped::StateEstimate<float>& state_est) {
   const auto& seResult = state_est;
 
   //float Q[12] = {0.25, 0.25, 10, 2, 2, 20, 0, 0, 0.3, 0.2, 0.2, 0.2};
@@ -597,8 +702,6 @@ void ConvexMPCLocomotion::solveDenseMPC(
   float Q[12] = {0.25, 0.25, 10, 2, 2, 50, 0, 0, 0.3, 0.2, 0.2, 0.1};
 
   //float Q[12] = {0.25, 0.25, 10, 2, 2, 40, 0, 0, 0.3, 0.2, 0.2, 0.2};
-  float yaw = seResult.rpy[2];
-  float* weights = Q;
   float alpha = 4e-7; // make setting eventually
   //float alpha = 4e-7; // make setting eventually: DH
   const float* p = seResult.position.data();
@@ -606,9 +709,8 @@ void ConvexMPCLocomotion::solveDenseMPC(
   const float* w = seResult.omegaWorld.data();
   const float* q = seResult.orientation.data();
 
-  float r[12];
   for(int i = 0; i < 12; i++)
-    r[i] = pFoot[i%4][i/4]  - seResult.position[i/4];
+    in.r[i] = pFoot[i%4][i/4]  - seResult.position[i/4];
 
   //printf("current posistion: %3.f %.3f %.3f\n", p[0], p[1], p[2]);
 
@@ -617,15 +719,14 @@ void ConvexMPCLocomotion::solveDenseMPC(
     alpha = 1e-5;
   }
 
-  Vec3<float> pxy_act(p[0], p[1], 0);
-  Vec3<float> pxy_des(world_position_desired[0], world_position_desired[1], 0);
-  //Vec3<float> pxy_err = pxy_act - pxy_des;
   float pz_err = p[2] - _body_height;
   Vec3<float> vxy(seResult.vWorld[0], seResult.vWorld[1], 0);
 
   dtMPC = dt * iterationsBetweenMPC;
-  setup_problem(dtMPC,horizonLength,_parameters->contact_mu,650);
-  update_x_drag(x_comp_integral);
+  // The solve consumes the integral accumulated so far; today's increment
+  // (which needs dtMPC) applies after the snapshot, preserving the old
+  // inline ordering (update_x_drag ran before the integral update).
+  const float x_drag_now = x_comp_integral;
   if(vxy[0] > 0.3 || vxy[0] < -0.3) {
     //x_comp_integral += _parameters->cmpc_x_drag * pxy_err[0] * dtMPC / vxy[0];
     x_comp_integral += _parameters->cmpc_x_drag * pz_err * dtMPC / vxy[0];
@@ -633,12 +734,53 @@ void ConvexMPCLocomotion::solveDenseMPC(
 
   //printf("pz err: %.3f, pz int: %.3f\n", pz_err, x_comp_integral);
 
-  update_solver_settings(_parameters->jcqp_max_iter, _parameters->jcqp_rho,
-      _parameters->jcqp_sigma, _parameters->jcqp_alpha, _parameters->jcqp_terminate, _parameters->use_jcqp);
+  for(int i = 0; i < 3; i++) {
+    in.p[i] = p[i];
+    in.v[i] = v[i];
+    in.w[i] = w[i];
+  }
+  for(int i = 0; i < 4; i++) in.q[i] = q[i];
+  in.yaw = seResult.rpy[2];
+  for(int i = 0; i < 12; i++) in.weights[i] = Q[i];
+  in.alpha = alpha;
+  in.x_drag = x_drag_now;
+  in.dt_mpc = dtMPC;
+  in.rBody = seResult.rBody;
+  for(int i = 0; i < horizonLength; i++)
+    for(int j = 0; j < 12; j++)
+      in.traj[12*i+j] = trajAll[12*i+j];
+  for(int i = 0; i < horizonLength; i++)
+    for(int j = 0; j < 4; j++)
+      in.gait[4*i+j] = mpcTable[4*i+j];
+  in.contact_mu = _parameters->contact_mu;
+  in.mass = _dense_mass;
+  in.inertia_diag[0] = _dense_inertia[0];
+  in.inertia_diag[1] = _dense_inertia[1];
+  in.inertia_diag[2] = _dense_inertia[2];
+  in.generation = _async_generation.load(std::memory_order_relaxed);
+  in.use_jcqp = _parameters->use_jcqp;
+  in.jcqp_max_iter = _parameters->jcqp_max_iter;
+  in.jcqp_rho = _parameters->jcqp_rho;
+  in.jcqp_sigma = _parameters->jcqp_sigma;
+  in.jcqp_alpha = _parameters->jcqp_alpha;
+  in.jcqp_terminate = _parameters->jcqp_terminate;
+}
+
+void ConvexMPCLocomotion::_solveDenseInto(const DenseSolveInput& in,
+                                          Vec3<float> f_out[4],
+                                          Vec3<float> fr_out[4]) {
+  const auto solve_start = std::chrono::steady_clock::now();
+
+  setup_problem(in.dt_mpc,horizonLength,in.contact_mu,650);
+  update_x_drag(in.x_drag);
+  update_solver_settings(in.jcqp_max_iter, in.jcqp_rho,
+      in.jcqp_sigma, in.jcqp_alpha, in.jcqp_terminate, in.use_jcqp);
   //t1.stopPrint("Setup MPC");
 
   //cout << "dtMPC: " << dtMPC << "\n";
-  update_problem_data_floats(p,v,q,w,r,yaw,weights,trajAll,alpha,mpcTable);
+  update_problem_data_floats(in.p,in.v,in.q,in.w,in.r,in.yaw,in.weights,
+                             in.traj,in.alpha,in.gait,in.mass,
+                             in.inertia_diag);
   //t2.stopPrint("Run MPC");
   //printf("MPC Solve time %f ms\n", t2.getMs());
 
@@ -650,10 +792,106 @@ void ConvexMPCLocomotion::solveDenseMPC(
 
     //printf("[%d] %7.3f %7.3f %7.3f\n", leg, f[0], f[1], f[2]);
 
-    f_ff[leg] = -seResult.rBody * f;
+    f_out[leg] = -in.rBody * f;
     // Update for WBC
-    Fr_des[leg] = f;
+    fr_out[leg] = f;
   }
+
+  _diag_solve_ms.store(
+      std::chrono::duration<float, std::milli>(
+          std::chrono::steady_clock::now() - solve_start).count(),
+      std::memory_order_relaxed);
+  _diag_solution_stamp_us.store(steadyClockUs(),
+                                std::memory_order_relaxed);
+}
+
+void ConvexMPCLocomotion::_postDenseAsync(const DenseSolveInput& in) {
+  // The worker is created in the constructor (async mode only); here we
+  // only stage the problem and kick.
+  {
+    std::lock_guard<std::mutex> lock(_async_in_mtx);
+    // Drop-stale: if the worker is still busy, the newest problem wins.
+    _async_in = in;
+    _async_input_ready = true;
+  }
+  _async_kick.notify_one();
+}
+
+void ConvexMPCLocomotion::_pollDenseAsync() {
+  // Lock-free fast path: the release-stored published seq pairs with the
+  // acquire load here, so a miss guarantees the forces are visible under
+  // the mutex below.
+  if (_async_published_seq.load(std::memory_order_acquire) ==
+      _async_consumed_seq)
+    return;
+  std::lock_guard<std::mutex> lock(_async_out_mtx);
+  if (_async_out.seq == _async_consumed_seq) return;
+  for (int leg = 0; leg < 4; ++leg) {
+    f_ff[leg] = _async_out.f_ff[leg];
+    Fr_des[leg] = _async_out.fr_des[leg];
+  }
+  _async_consumed_seq = _async_out.seq;
+}
+
+void ConvexMPCLocomotion::_asyncWorkerMain() {
+  // Demote the inherited FIFO-98/control-cpuset scheduling (see
+  // core/ThreadScheduling.hh): co-resident with the loop, this thread's
+  // multi-ms solve would stall the 500 Hz tick -- the exact stall the
+  // async split was built to remove. No manager pointer here: the result
+  // is intentionally unused.
+  quadruped::unpinCurrentThreadToAllCpus();
+  quadruped::setCurrentThreadNormalScheduler();
+
+  DenseSolveInput local{};
+  while (_async_run.load(std::memory_order_relaxed)) {
+    std::unique_lock<std::mutex> lock(_async_in_mtx);
+    _async_kick.wait(lock, [this] {
+      return _async_input_ready ||
+             !_async_run.load(std::memory_order_relaxed);
+    });
+    if (!_async_run.load(std::memory_order_relaxed)) break;
+    local = _async_in;
+    _async_input_ready = false;
+    lock.unlock();
+
+    // Discard problems staged before a re-activation (initialize()
+    // bumped the generation): their episode is over, and applying the
+    // solution would violate the zeroed-forces startup contract.
+    if (local.generation !=
+        _async_generation.load(std::memory_order_relaxed)) {
+      continue;
+    }
+
+    try {
+      Vec3<float> f[4], fr[4];
+      _solveDenseInto(local, f, fr);
+      std::lock_guard<std::mutex> out(_async_out_mtx);
+      for (int leg = 0; leg < 4; ++leg) {
+        _async_out.f_ff[leg] = f[leg];
+        _async_out.fr_des[leg] = fr[leg];
+      }
+      ++_async_out.seq;
+      _async_published_seq.store(_async_out.seq,
+                                 std::memory_order_release);
+    } catch (...) {
+      // An exception escaping a std::thread calls std::terminate; degrade
+      // to the synchronous path instead (loud in the log, control
+      // continues on the control thread from the next MPC tick on).
+      fprintf(stderr,
+              "[Convex MPC] async worker exception; falling back to "
+              "synchronous dense solves\n");
+      _async_error.store(true);
+      return;
+    }
+  }
+}
+
+float ConvexMPCLocomotion::denseSolutionAgeMs() const {
+  const int64_t stamp =
+      _diag_solution_stamp_us.load(std::memory_order_relaxed);
+  // -1 = "no solution yet" (startup); a fresh stamp reports its real age.
+  if (stamp == 0) return -1.f;
+  return static_cast<float>(double(steadyClockUs() - stamp) * 1e-3);
 }
 
 void ConvexMPCLocomotion::solveSparseMPC(
