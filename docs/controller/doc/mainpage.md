@@ -34,7 +34,8 @@ set three environment variables, `CONFIG_DIR`, `VERSION_DIR` and `ROBOT_DIR`,
 which the executables use to search the extended TOML configuration files
 through `ConfigInput::addDirectoryLast()`:
 
-- `CONFIG_DIR` is set to `../config/default` (relative to `bin/`) and contains
+- `CONFIG_DIR` is set to `$PWD/../config/default`, so run the scripts from
+  `bin/`; it contains
   configuration files common to all robot versions and instances.
 - `VERSION_DIR` is set to a subdirectory of `../config/versions` (e.g.
   `versions/sim` or `versions/robotv1`) and contains configuration files

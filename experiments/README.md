@@ -17,13 +17,20 @@ It runs `src/training/train.py` inside the `ula-dev` container and writes:
 `data/` is gitignored. `SIM_CONFIG` overrides the simulator TOML (default
 `/app/src/controller/config/robots/sim/envpool_train_v1.toml`).
 
-Example: the v1 "ours" recipe (20M steps at 1e-5 from scratch):
+Example: stage 1 of the v1 "ours" recipe (20M steps at 1e-5 from scratch):
 
 ```bash
 experiments/train.sh v1_ours \
-  --adaptive-lr 0 --target-kl 0.01 --checkpoint-freq 2000000 \
+  --adaptive-lr 0 --target-kl 0.01 --checkpoint-freq 1000000 --randomize-init \
   --total-timesteps 20000000 --learning-rate 1e-5 --force-new
 ```
+
+The full recipe has three stages (see `archive/run_v1_ours_add.sh`): this one,
+then 10M steps and another 10M steps at 1e-6 with `--continue-training`. Each
+stage runs under its own run name, seeded by copying the previous stage's
+`quadruped_ppo_model.zip` and `quadruped_ppo_model_vecnormalize.pkl` into the new
+`data/<run-name>/`; all stages use `--adaptive-lr 0 --target-kl 0.01
+--checkpoint-freq 1000000 --randomize-init`.
 
 The old per-run shell scripts are in [`archive/`](archive/); they target the
 pass-1 toolchain and are kept as records only.

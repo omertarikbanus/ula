@@ -36,8 +36,10 @@ Verification against `pass1` (statistical; the physics engine changed):
 | Rudin `model_500.pt`, 4 push cases | 3 survive, fwd 47.46 N·s falls at 1.67 s | same outcomes, metrics within 0.2° |
 | Kim, headless, 7 scenario/seed pairs | 2 falls | the same 2 falls, distances within 0.04 m |
 
-Rollouts are bitwise reproducible run to run; ASan/UBSan runs of the env, the
-simulator and the tests are clean apart from third-party UBSan notes.
+Rollouts are bitwise reproducible run to run once the command seed is fixed
+(`policy_random_seed`; the default `-1` seeds from `std::random_device`).
+ASan/UBSan runs of the env, the simulator and the tests are clean apart from
+third-party UBSan notes.
 
 ## Open items
 

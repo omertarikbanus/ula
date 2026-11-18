@@ -2,7 +2,7 @@ FROM ubuntu:24.04
 ARG DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential ca-certificates cmake curl wget git unzip zip pkg-config rsync \
+    build-essential ca-certificates curl wget git unzip pkg-config \
     sudo vim tmux htop swig \
     python3 python3-venv python3-pip \
     libgl1-mesa-dev libosmesa6-dev libegl1-mesa-dev libegl-dev libopengl-dev \

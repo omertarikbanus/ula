@@ -60,8 +60,9 @@ _RETIRED_HELP = (
     "controller {key!r} is RETIRED and cannot be evaluated on this build.\n"
     "  Its checkpoint ({run}) predates Gamma1, which changed the shared\n"
     "  observation/action dims (46->54, 24->25); VecNormalize.load() will\n"
-    "  raise a shape mismatch. The model is archived under\n"
-    "  envpool/data/_archive/ -- see that directory's README.\n"
+    "  raise a shape mismatch. The model is archived in the old workspace\n"
+    "  at ~/quadruped_ws/envpool/data/_archive/ -- see that directory's\n"
+    "  README.\n"
     "  Published numbers for it stand as historical record only and must not\n"
     "  appear in new figures. Current arms: kim, rudin, ours."
 )

@@ -35,6 +35,7 @@ from . import results as R
 from . import metrics as M
 from . import trace as T
 from . import initstate as I
+from . import controllers as C
 from .forces import ForceSpec
 
 BIN_DIR = R.QUADCONTROL_DIR / "bin"
@@ -73,9 +74,10 @@ def _host_path_for_container(path: str) -> Optional[Path]:
 # The WBIC arm's canonical key. This used to be compared against the bare
 # literal "B", which resolve_controllers never produces -- it always returns
 # "kim" -- so the baseline was silently routed down the RL branch and failed
-# with "RL controller requires model_path". Dispatch through this instead.
+# with "RL controller requires model_path". Dispatch through the shared
+# spelling test instead, so this file and run.py cannot drift apart.
 def _is_wbic(controller: str) -> bool:
-    return controller == "kim"
+    return C.is_wbic_spec(controller)
 
 
 def _controller_artifact(controller: str,

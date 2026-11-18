@@ -1,10 +1,6 @@
-# Verification-only: Z training config with logging on and an early fixed onset,
-# so the curriculum's response to repeated pulses is observable in one episode.
+# Verification-only: Z training config with logging on, so the curriculum's
+# response to repeated pulses is observable in one episode.
 %include envpool_train_Z.toml
-
-[simulation]
-external_force_onset_min = 0.8
-external_force_onset_max = 0.8
 
 [logserver]
 enabled = true

@@ -90,18 +90,31 @@ void RLPipelineRuntime::shutdown() {
 
   // Stop the log job before deleting any log variable.
   //
-  // rtrobot's LogEntry::_count/_deleted are not synchronized with the log
-  // server thread: LogJob::kill() calls release() (and deletes an entry whose
-  // count reaches zero) while deleteVar() reads inUse() under _dict_lock only.
-  // Disconnecting first leaves the job running concurrently with the
-  // deleteVar() calls below and was an intermittent double free at teardown.
+  // rtrobot now synchronizes LogEntry ownership itself (branch
+  // fix/logentry-refcount-race), so this ordering is a second line of defence,
+  // not the only one. Before that fix LogEntry::_count/_deleted were not
+  // synchronized with the log server thread: LogJob::kill() calls release()
+  // (and deletes an entry whose count reaches zero) while deleteVar() reads
+  // inUse() under _dict_lock only. Disconnecting first left the job running
+  // concurrently with the deleteVar() calls below and was an intermittent
+  // double free at teardown.
   // A RESET makes the listener thread delete the job and acknowledge it before
   // returning (LogClient::reset() waits for the ACK), so every later
-  // deleteVar() stays sequential with it.
+  // deleteVar() stays sequential with it. If the reset fails the job may still
+  // be running, so the variables stay registered and are leaked: leaking at
+  // shutdown is safe, racing the log server is not.
+  bool log_job_stopped = true;
   if (logclient_) {
-    logclient_->reset();
+    log_job_stopped = logclient_->reset();
+    if (!log_job_stopped) {
+      std::cerr << "[RLPipelineRuntime] LogClient reset failed; leaving env "
+                   "debug log variables registered (leaked at shutdown)."
+                << std::endl;
+    }
   }
-  unregisterEnvDebugLogs_();
+  if (log_job_stopped) {
+    unregisterEnvDebugLogs_();
+  }
   shutdownLocalLogging();
   destroyPipelineModules_();
   if (!disabled_) {

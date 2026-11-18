@@ -39,11 +39,16 @@ def _data_root(env_var: str, name: str) -> Path:
 
     Records and figures are data, so they never live in the checkout; the
     environment variable is what points a script at a record kept elsewhere
-    (e.g. the old workspace's evaluations/analysis).
+    (e.g. the old workspace's evaluations/analysis). A relative value is
+    resolved against the repository root, not the current directory, so the
+    same export means the same tree from any working directory.
     """
     configured = os.environ.get(env_var)
     if configured:
-        return Path(configured).expanduser().resolve()
+        path = Path(configured).expanduser()
+        if not path.is_absolute():
+            path = REPO_ROOT / path
+        return path.resolve()
     return REPO_ROOT / "data" / "evaluation" / name
 
 
@@ -70,15 +75,6 @@ PREPUSH_FIELDS = (
     "prepush_last_time",
     "prepush_sha256",
 ) + MIRROR_PREPUSH_FIELDS
-
-# Default mirror tolerances. The undisturbed settled limit cycle satisfies the
-# mirror relation to 0.006 m/s (vx), 0.004 m/s (vy), 0.0016 rad (yaw),
-# 0.0007 rad (roll) and 0.0003 m (z); these are several times that, so a
-# violation means a genuinely asymmetric pre-push state, not sampling jitter.
-MIRROR_TOL_VEL = 0.03      # m/s
-MIRROR_TOL_ANG = 0.02      # rad
-MIRROR_TOL_POS = 0.01      # m
-MIRROR_TOL_ONSET = 0.01    # s — right onset must equal left onset + T/2
 
 
 def prepush_fingerprint(rows: list[dict],
@@ -360,103 +356,6 @@ def prepush_pair_report(left_path: Path, right_path: Path,
             report["mismatches"].append({
                 "pair": pair_i,
                 "differences": differing,
-            })
-
-    report["valid"] = not report["mismatches"]
-    if report["valid"]:
-        _add_paired_outcomes(report, left_rows, right_rows)
-    return report
-
-
-def mirror_pair_report(left_path: Path, right_path: Path,
-                       index_col: str = "episode",
-                       half_period: float = 0.270) -> dict:
-    """Report whether each left/right pair is a true mirror counterfactual.
-
-    `prepush_pair_report` asks whether the two runs started from the *same*
-    state. That is the wrong question for a directional comparison: the trot
-    gait maps onto itself under a left/right mirror combined with a half-period
-    time shift, so at a fixed instant a left push and a right push land on
-    legs in opposite phases. Comparing them at the same instant therefore
-    measures a phase difference, not a directional one.
-
-    The right cell's onset window is shifted by half a gait period (see
-    forces.MIRROR_ONSET_SHIFT), which makes the correct check: the right run's
-    pre-push state must be the *mirror image* of the left run's — lateral
-    velocity, roll and yaw negated, forward velocity and height unchanged.
-    """
-    report = {
-        "valid": False,
-        "check": "mirror",
-        "half_period_s": half_period,
-        "left_summary": str(left_path),
-        "right_summary": str(right_path),
-        "pair_count": 0,
-        "mismatches": [],
-    }
-
-    try:
-        with open(left_path, newline="") as f:
-            left_rows = list(csv.DictReader(f))
-        with open(right_path, newline="") as f:
-            right_rows = list(csv.DictReader(f))
-    except OSError as exc:
-        report["mismatches"].append({"error": str(exc)})
-        return report
-
-    if len(left_rows) != len(right_rows):
-        report["mismatches"].append({
-            "error": "row_count",
-            "left": len(left_rows),
-            "right": len(right_rows),
-        })
-        return report
-
-    report["pair_count"] = len(left_rows)
-    tolerances = {
-        "prepush_vx": MIRROR_TOL_VEL, "prepush_vy": MIRROR_TOL_VEL,
-        "prepush_roll": MIRROR_TOL_ANG, "prepush_yaw": MIRROR_TOL_ANG,
-        "prepush_z": MIRROR_TOL_POS,
-    }
-    required = (index_col, "onset_time", *MIRROR_PREPUSH_FIELDS)
-    for pair_i, (left, right) in enumerate(zip(left_rows, right_rows), 1):
-        missing = [name for name in required
-                   if name not in left or name not in right]
-        if missing:
-            report["mismatches"].append({
-                "pair": pair_i, "error": "missing_fields", "fields": missing,
-            })
-            continue
-
-        differing = []
-        try:
-            onset_gap = float(right["onset_time"]) - float(left["onset_time"])
-        except (TypeError, ValueError):
-            onset_gap = float("nan")
-        if not abs(onset_gap - half_period) <= MIRROR_TOL_ONSET:
-            differing.append({
-                "field": "onset_time",
-                "expected_gap": half_period,
-                "actual_gap": onset_gap,
-            })
-
-        for name in MIRROR_PREPUSH_FIELDS:
-            sign = -1.0 if name in MIRROR_ODD_FIELDS else 1.0
-            try:
-                delta = float(right[name]) - sign * float(left[name])
-            except (TypeError, ValueError):
-                delta = float("nan")
-            if not abs(delta) <= tolerances[name]:
-                differing.append({
-                    "field": name,
-                    "left": left.get(name),
-                    "right": right.get(name),
-                    "mirror_residual": delta,
-                    "tolerance": tolerances[name],
-                })
-        if differing:
-            report["mismatches"].append({
-                "pair": pair_i, "differences": differing,
             })
 
     report["valid"] = not report["mismatches"]

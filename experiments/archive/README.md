@@ -2,7 +2,8 @@
 
 These shell scripts are the per-run training campaign launchers from the
 pass-1 migration of the old `envpool` / `quadcontrol` workspace: the `run_v*`,
-`run_gamma*`, `run_rudin*` and ablation scripts, plus `reproduce_v9.sh` and
+`run_gamma5`, `run_epsilon_seeds12`, `run_rudin*`, `run_height_*`, `run_ramp123`,
+`run_add_pipeline` and `run_ablation_train` scripts, plus `reproduce_v9.sh` and
 `apply_height_term.sh` (whose height-term change is already applied in
 `src/rl_env`).
 

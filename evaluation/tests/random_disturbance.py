@@ -37,13 +37,14 @@ def add_args(p):
                    help="override the RL+WBIC model path (container); also the generic slot for ad hoc checkpoints")
     # Defaults match config/robots/sim/envpool.toml, the config Alpha trained
     # under: fx,fy ~ U(-40,40) N, fz ~ U(-20,20) N, 0.2s on / 0.2s off, world
-    # frame, first draw in [2,4]s (no curriculum).
+    # frame, onset phase drawn U(0,1) after 3 whole gait cycles (no curriculum).
     p.add_argument("--force-max", default="40,40,20",
                    help="comma Fx,Fy,Fz max magnitude in N (per-axis uniform)")
     p.add_argument("--on-duration", type=float, default=0.2)
     p.add_argument("--off-duration", type=float, default=0.2)
-    p.add_argument("--onset-min", type=float, default=2.0)
-    p.add_argument("--onset-max", type=float, default=4.0)
+    p.add_argument("--onset-phase", type=float, default=None,
+                   help="pinned onset gait phase in [0, 1); default: drawn per "
+                        "episode from the force RNG")
     p.add_argument("--force-frame", choices=FORCE_FRAMES, default="world")
     p.add_argument("--seed", type=int, default=42)
 

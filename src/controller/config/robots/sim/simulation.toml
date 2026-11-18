@@ -94,8 +94,6 @@ external_force_frame = "body_latched_at_onset"
 external_force = [0.0, 0.0, 0.0]
 external_force_max = [20.0, 20.0, 20.0]
 external_force_interval = 0.2
-external_force_onset_min = 6.864  # force onset sampled uniformly from [min, max]
-external_force_onset_max = 9.024
 external_force_seed = 42
 
 # Real-time simulation. Slows down simulation if faster than realtime. Default: false

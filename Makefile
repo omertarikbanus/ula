@@ -93,13 +93,20 @@ docker-logs: ## Follow the dev container's logs
 
 BAZEL_JOBS ?= 6
 
-.PHONY: build install smoke run
+.PHONY: build install _install-wheel smoke run
 
 build: ## Build the ula_envs wheel with Bazel in the container (BAZEL_JOBS=6)
 	$(call in_container,bazel build --jobs=$(BAZEL_JOBS) //src/rl_env:wheel)
 
 install: ## pip-install the built ula_envs wheel into the container's /opt/venv
-	$(call in_container,wheel=\$$(bazel cquery --jobs=$(BAZEL_JOBS) --output=files //src/rl_env:wheel) && pip install --force-reinstall --no-deps "\$$wheel")
+	$(call in_container,make --no-print-directory _install-wheel)
+
+# Runs inside the container (via install): ask Bazel for the wheel's path.
+_install-wheel:
+	@wheels=$$(bazel cquery --output=files //src/rl_env:wheel 2>/dev/null | grep '\.whl$$'); \
+	test -n "$$wheels" || { echo 'no .whl in the //src/rl_env:wheel output; run make build' >&2; exit 1; }; \
+	test $$(printf '%s\n' $$wheels | wc -l) -eq 1 || { echo "ambiguous wheel output: $$wheels" >&2; exit 1; }; \
+	pip install --force-reinstall --no-deps $$wheels
 
 smoke: ## Run src/training/env_step.py against the installed wheel (in the container)
 	$(call in_container,mkdir -p data/current && python3 src/training/env_step.py)

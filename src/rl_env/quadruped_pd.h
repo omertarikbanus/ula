@@ -1,6 +1,6 @@
 // End-to-end joint-position PD policy on the Unitree Go2. The environment ports
 // unitree_rl_gym's Go2 task (GO2RoughCfg over LeggedRobotCfg, commit 276801e)
-// into the quadcontrol runtime. The official paper recipe adds a documented
+// into the controller runtime. The official paper recipe adds a documented
 // 500-iteration height-adjustment warm start; see
 // docs/controller/docs/ICRA_PAPER_REFERENCE.md.
 //
@@ -77,6 +77,9 @@ class QuadrupedPDEnvFns {
     return MakeDict(
         "frame_skip"_.Bind(10), "post_constraint"_.Bind(true),
         "terminate_when_unhealthy"_.Bind(true),
+        // Accepted for interface symmetry with QuadrupedWBC-*: the training
+        // code passes `verbose` to every task. This env prints no reset or
+        // fall diagnostics, so the value is never read.
         "verbose"_.Bind(false),
         "sim_config_path"_.Bind(
             std::string("/app/src/controller/config/robots/sim/envpool.toml")),

@@ -44,7 +44,8 @@ make help                        # all targets
 `make docker-exec` opens a shell in the container; `make docker-run` starts a
 throwaway interactive one. The wheel is installed into the running container
 only, so run `make install` again after `make docker-up`. The `simulation`
-binary also runs on the host (same OS); `src/controller/bin/sim.sh` starts it.
+binary also runs on the host (same OS): run `./sim.sh` from `src/controller/bin`
+(the wrapper resolves `../config` and `./simulation` from the current directory).
 
 Using the environments:
 

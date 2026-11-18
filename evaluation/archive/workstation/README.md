@@ -1,5 +1,10 @@
 # Workstation runbook — channel-ablation campaign
 
+> **Historical.** This is the pre-monorepo workstation runbook. Its paths are
+> relative to the old `~/quadruped_ws/quadcontrol/evaluations`; the live harness
+> is described in [`../../README.md`](../../README.md). The scripts here
+> (`campaign.sh`, `preflight.sh`) are kept as a record, not as current tooling.
+
 Everything here is evaluation only. **No training is launched by any of it.**
 
 ## Quick start
@@ -62,22 +67,22 @@ invites (the laptop grid ran 95.2% survival overall).
 
 ```bash
 # Survival thresholds with Wilson + bootstrap intervals and explicit censoring
-python3 expA_v50.py --ablated 'results/ws_grid_s0_*' --out analysis/s0_v50.csv
+python3 ../../expA_v50.py --ablated 'results/ws_grid_s0_*' --out analysis/s0_v50.csv
 
 # Compare against a separately collected reference ladder
-python3 expA_v50.py --ablated 'results/ws_grid_s0_*' \
+python3 ../../expA_v50.py --ablated 'results/ws_grid_s0_*' \
     --reference results/20260914_epsilon_s0_n100 --out analysis/s0_v50.csv
 
 # Journal metrics (CoT, torque, power, tracking, recovery) -- traced runs only
-python3 run.py analyse --run <run-dir> --expected-runs 30
+python3 ../../run.py analyse --run <run-dir> --expected-runs 30
 
 # Nominal cost per channel, joined across arms
-python3 ablation_analysis.py --prefix <nominal run prefix> --out analysis/nominal.csv
+python3 ../../ablation_analysis.py --prefix <nominal run prefix> --out analysis/nominal.csv
 ```
 
 `journal_metrics.py` understands both disturbance protocols. Velocity cells
 (`up_3mps`) populate `magnitude_mps`; legacy force cells (`fwd_8Ns`) populate
-`impulse_Ns`. They are never written to the same column — ICRA_PAPER_REFERENCE
+`impulse_Ns`. They are never written to the same column — `docs/controller/docs/ICRA_PAPER_REFERENCE.md`
 forbids mixing m/s with N.s.
 
 ## Checkpoints
@@ -94,15 +99,15 @@ One per training seed, all at 85,016,320 transitions:
 
 ## Results so far
 
-**Superseded twice over.** `docs/_archive/CHANNEL_MASKING_STUDY_SUPERSEDED.md`
-(formerly `docs/ABLATION_RESULTS.md`) held seed-0 findings: foothold residual
+**Superseded twice over.** `docs/controller/docs/_archive/CHANNEL_MASKING_STUDY_SUPERSEDED.md`
+(formerly `docs/controller/docs/ABLATION_RESULTS.md`) held seed-0 findings: foothold residual
 carries lateral recovery (-39% / -28% v50 in left / right), gait rate is a
 vertical contributor (-24% in up) and the costliest ablation at nominal (+32%
 CoT), and three channels are recovery-silent. Those numbers came from censored
 ablated arms; `grid0` (the 3-seed workstation campaign, itself archived at
-`docs/_archive/CHANNEL_MASKING_STUDY_SUPERSEDED.md`) superseded them. That
+`docs/controller/docs/_archive/CHANNEL_MASKING_STUDY_SUPERSEDED.md`) superseded them. That
 entire eval-time-only methodology was in turn superseded 2026-09-16 by the
-training-time ablation in `docs/ABLATION_RESULTS.md` — see that document for
+training-time ablation in `docs/controller/docs/ABLATION_RESULTS.md` — see that document for
 the current result of record.
 
 ## Notes

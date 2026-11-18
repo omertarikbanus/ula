@@ -157,11 +157,16 @@ def main(argv=None):
     # overwrite each other's settings silently. Do not re-enable parallelism
     # for any path that still writes a shared file.
     controllers = getattr(args, "controllers", "") or ""
+    parts = [part.strip() for part in controllers.split(",") if part.strip()]
     wbic_involved = is_wbic_spec(controllers)
-    wbic_parallel = getattr(args, "wbic_workers", 1) > 1 and wbic_involved
-    if getattr(args, "survival_only", False) and not wbic_involved:
-        return _dispatch(args)
-    if wbic_parallel:
+    # Parallel workers only make sense when EVERY selected controller is the
+    # native WBIC arm: the override gives each worker its own port and CSV
+    # path, which an RL cell cannot use. A mix such as `kim,ours` therefore
+    # still holds the lock.
+    wbic_parallel = (getattr(args, "wbic_workers", 1) > 1 and bool(parts)
+                     and all(is_wbic_spec(part) for part in parts))
+    if ((getattr(args, "survival_only", False) and not wbic_involved)
+            or wbic_parallel):
         return _dispatch(args)
 
     try:

@@ -102,7 +102,7 @@ Other Cheetah states are excluded for now.
 - `src/controller/BUILD.bazel` defines the controller libraries in layers
   (`:headers`, `:utilities`, `:dynamics`, `:input`, `:parameters`,
   `:estimators`, `:controllers`, `:mpc`, `:rl_modules`, `:modules`,
-  `:mujoco_sim`, `:mujoco_sim_hw`, `:robot_hw`, `:supervisor`, `:rl_runtime`,
+  `:mujoco_sim`, `:mujoco_sim_offscreen`, `:mujoco_sim_hw`, `:robot_hw`, `:supervisor`, `:rl_runtime`,
   `:core`) plus the `:simulation` and `:robot` binaries and the C++ tests.
 - MuJoCo is linked from the Bazel build (no system-MuJoCo option). The vendored
   optimization libraries (qpOASES, osqp, JCQP, Goldfarb) are built by their own

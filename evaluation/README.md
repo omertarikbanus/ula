@@ -71,6 +71,9 @@ in `core/results.py`, and each can be moved with an environment variable:
 
 Both defaults sit in the gitignored `data/` tree, relative to the repository
 root (`/app/data/...` in the container, which mounts the repository at `/app`).
+A **relative** value in either variable is resolved against the repository root
+too, not against the current working directory, so `ULA_EVAL_RESULTS=data/foo`
+means the same tree from anywhere; only an absolute value is taken as given.
 
 The ICRA/analysis record and the old sweep outputs live in the old workspace
 (`~/quadruped_ws/quadcontrol/evaluations/{results,analysis}`) and are read in
@@ -128,8 +131,11 @@ force auditable even for either body-frame mode. `cell_meta.json` records the
 configured frame, seed, target body, and exact controller/model artifact hashes.
 Every enabled force-pulse cell requires at least one archived trace;
 `force_audit.json` verifies magnitude, duration, frame behavior, and integrated
-impulse. Velocity-change cells instead verify that no generalized force leaked
-into the episode and record the requested velocity delivery.
+impulse. Velocity-change cells have no force to integrate, so their audit
+compares the logged peak disturbance (`MdlSimDriver_external_force_applied_world`,
+read as m/s in this mode) against the requested kick, and records the requested
+and delivered delta-v; it does not assert "no force leaked". Only a disabled
+(`noforce`) cell asserts that the applied force stayed zero.
 
 ## Disturbance convention
 
@@ -142,8 +148,8 @@ change, adapted from legged_gym's `_push_robots`. The sweep axis is **delta-v
 (m/s)**; cells are named
 `<dir>_<v>mps` (e.g. `fwd_2p5mps`). `on_duration` only schedules the window; it
 is not a divisor. No force is applied, so `xfrc_applied` stays zero for the whole
-episode and the force-integral audit in `trace.py` is replaced by an assertion
-that no force leaked into a velocity cell. All three components are applied, so
+episode and the force-integral audit in `trace.py` is replaced by a check that
+the logged peak disturbance equals the requested kick. All three components are applied, so
 the `up`/`down` directions work even though legged_gym's own push is x/y only.
 `--push-semantics add` (the default since 2026-09-13) superposes a true
 delta-v on the current motion, so the ladder's label is the disturbance.
@@ -178,7 +184,8 @@ both types.
 > `envpool.toml` and override the magnitude in Newtons, so the base config keeps
 > `external_force_type = "force"` and velocity is opted into per config
 > (`envpool_train_v1.toml`). `MdlSimDriver` additionally refuses a velocity
-> magnitude above 10 m/s rather than training against nonsense.
+> magnitude above 20 m/s (`kMaxPlausiblePushMps = 20.0`) rather than training
+> against nonsense.
 
 ## Survival rule: intended protocol versus current code
 
@@ -212,7 +219,9 @@ re-measured for every checkpoint; a fixed time window could never map to a fixed
 phase distribution for a learned gait. The re-measure-per-policy gotcha is now
 structurally gone.
 
-**Deleted along with the time window:** `external_force_onset_min` / `_max`,
+**Deleted along with the time window:** `external_force_onset_min` / `_max`
+(also removed from `envpool.toml`, `simulation.toml` and
+`envpool_train_Z_verify.toml`; `MdlSimDriver` never reads them),
 `forces.ONSET_START` / `ONSET_SPAN` / `onset_window()` / `MIRROR_SHIFT_CYCLES`,
 every `controllers.GAIT_PERIOD_*`, and `--rl-gait-period-X`. If you find a
 reference to any of them, it is stale.
@@ -251,16 +260,13 @@ a seed, so they draw the same phase and reach the same pre-push state — no T/2
 shift is applied or needed. Verified: `valid=True`, 0 mismatches, identical
 onsets on both sides.
 
-The sweep still writes `mirror_pair_left_right_<J>Ns.json`, which requires for
-every pair that the right run's pre-push `vy`, `roll` and `yaw` are the
-**negation** of the left run's (`vx` and `z` unchanged), each within tolerance.
-The report includes paired outcome counts, Wilson intervals, and an exact
-McNemar test.
-
-Tolerances (`results.MIRROR_TOL_*`) sit several times above the measured
-limit-cycle mirror residual: undisturbed WBIC mirrors to 0.004 m/s in `vy` and
-0.0016 rad in yaw. RL is looser — a learned policy carries no symmetry
-constraint — but still lands 3.5× inside tolerance in the worst field.
+The sweep writes `mirror_pair_left_right_<mag><unit>.json` (e.g.
+`..._2p5mps.json`) via `results.prepush_pair_report`, which requires **exact
+equality** of the left and right pre-push state for every pair (same onset,
+row count, fingerprint hash and pre-push scalars). The report includes paired
+outcome counts, Wilson intervals, and an exact McNemar test.
+The earlier negated-state check with tolerances (`mirror_pair_report`) was
+removed: nothing called it.
 
 
 ## Per-run randomization
@@ -349,6 +355,8 @@ strict all-pairs CVD check in both light and dark mode; any 4th/5th series
 (Z/Z2 ablations) always carries a distinct marker + dash on top of its color so
 identity never depends on hue alone.
 
+Run these from `evaluation/` (or prefix the scripts with `evaluation/`):
+
 ```bash
 python3 plot.py --test <run>              # fig3_survival_{curves,heatmap,overall}
 python3 j50.py --run <run>                # fig_survival_curves, fig_j50 (dose-response)
@@ -375,7 +383,10 @@ python3 journal_plots.py --run <run> \    # fig_tracking, fig_effort,
   dataviz-anti-pattern and unreadable to red-green colorblind readers, which
   matters more than usual on a chart about push-recovery *failure*.
 
-## Usage (run from the HOST, at the repository root)
+## Usage (run from the HOST)
+
+The commands below are written as `run.py ...`: `cd evaluation/` first, or
+prefix them with `evaluation/` when running from the repository root.
 
 ```bash
 
@@ -412,7 +423,10 @@ runs the requested controllers serially and holds the shared nonblocking
 `src/controller/data/current/.simulator.lock` for every simulator-using command.
 This prevents a final evaluation, another evaluation process, and autotuning
 from overlapping; a conflicting invocation fails immediately and reports the
-recorded lock owner. Plotting does not acquire the simulator lock.
+recorded lock owner. There are exactly two exceptions: RL-only `--survival-only`
+runs (their config disables the LogServer) and Kim-only sweeps with
+`--wbic-workers > 1`. Everything else, including runs that mix kim with RL,
+takes the lock. `plot` and `analyse` never take it.
 
 For a **Kim/WBIC-only** sweep, `--wbic-workers N` is the explicit exception:
 each native process receives a distinct LogServer port (starting at
@@ -422,8 +436,9 @@ small matched-seed serial/parallel validation before using a new host or a
 larger worker count for archival data.
 
 `--skip-existing` is accepted only when the force specification, seed, and
-controller/model artifact hashes match `cell_meta.json`. Enabled-force cells
-also require `--trace-runs >= 1` so delivery can be audited.
+controller/model artifact hashes match `cell_meta.json`. Every traced
+(non-`--survival-only`) cell requires `--trace-runs >= 1`, no-force controls
+included, so delivery can be audited.
 
 ## Layout
 
@@ -440,10 +455,18 @@ core/
   results.py           the only definition of RESULTS_DIR / ANALYSIS_DIR
                        (<test>/<tag>/<cell>/summary.csv layout) and the
                        host->container path map
+  initstate.py         per-run mirror-symmetric initial-state / speed jitter
+  configscan.py        reads %include-flavoured TOML and the MJCF (tests/tooling)
+  paper_stats.py       paper estimands: survival AUC, multiplicity-aware inference
+  _obs_adapter.py      pads/slices a checkpoint's observation width to the env's
 tests/
   sweep.py             direction × impulse grid (also backs `probe`)
   ablation.py          toggle a force feature on/off
   inspect.py           scan one force parameter
+  random_disturbance.py  RPY under the continuous random-push process of training
+  robustness.py        held-out friction / sensor-noise / impulse-duration matrix
+checkpoint_screen.py   `run.py select`: screen saved checkpoints on six directions
+final_eval.py          test a checkpoint against the baseline J50 per direction
 plot.py                survival figures -> $ULA_EVAL_ANALYSIS/<run>/
 j50.py                 dose-response (J50) figures + tables -> $ULA_EVAL_ANALYSIS/
 journal_metrics.py     episode + aggregate journal CSV tables (no plots)

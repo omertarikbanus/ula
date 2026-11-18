@@ -433,9 +433,10 @@ def parse_args():
     parser.add_argument("--command-yaw-range", default=None, metavar="MIN,MAX",
                         help="Override the training yaw-rate range in rad/s.")
     parser.add_argument("--max-episode-steps", type=int, default=None,
-                        help="Training horizon at 100 Hz. Default: the task's "
-                             "registered max_episode_steps (1000 for the WBC "
-                             "envs, 1001 for QuadrupedPD-v1).")
+                        help="Training horizon in control steps. Defaults: the "
+                             "task's registered max_episode_steps -- 1000 for "
+                             "QuadrupedWBC-v0/v1 (100 Hz, 10 s) and 1001 for "
+                             "QuadrupedPD-v1 (50 Hz, 20 s).")
     parser.add_argument("--randomize-init", action="store_true",
                         help="Randomise each episode's initial CONDITION (WBC envs "
                              "only): base x/y, attitude and joint angles are "

@@ -10,7 +10,8 @@ bazel_dep(name = "rules_cc", version = "0.2.22")
 bazel_dep(name = "rules_python", version = "2.3.2")
 
 # Python 3.12, the dev image's runtime: headers for the extension module and
-# the interpreter for py_wheel.
+# the interpreter for py_wheel. Keep in step with abi/python_tag in
+# src/rl_env/BUILD.bazel.
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
 python.toolchain(
     is_default = True,

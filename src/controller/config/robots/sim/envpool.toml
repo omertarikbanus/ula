@@ -66,8 +66,6 @@ external_force_interval = 0.2
 external_force_on_duration = 0.2
 external_force_off_duration = 0.2
 external_force_curriculum_enable = false
-external_force_onset_min = 2.0  # force onset sampled uniformly from [min, max]
-external_force_onset_max = 4.0
 external_force_seed = 1
 
 # Real-time simulation. Slows down simulation if faster than realtime. Default: false

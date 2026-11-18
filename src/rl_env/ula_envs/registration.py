@@ -12,16 +12,16 @@ from envpool.registration import register
 # v0 is v1 with the trailing 7 simulator-truth values withheld; see
 # quadruped_wbc.h.
 for version, privileged in [("v0", False), ("v1", True)]:
-  register(
-    task_id=f"QuadrupedWBC-{version}",
-    import_path="ula_envs",
-    spec_cls="QuadrupedWBCEnvSpec",
-    dm_cls="QuadrupedWBCDMEnvPool",
-    gymnasium_cls="QuadrupedWBCGymnasiumEnvPool",
-    post_constraint=True,
-    max_episode_steps=1000,
-    privileged_observations=privileged,
-  )
+    register(
+        task_id=f"QuadrupedWBC-{version}",
+        import_path="ula_envs",
+        spec_cls="QuadrupedWBCEnvSpec",
+        dm_cls="QuadrupedWBCDMEnvPool",
+        gymnasium_cls="QuadrupedWBCGymnasiumEnvPool",
+        post_constraint=True,
+        max_episode_steps=1000,
+        privileged_observations=privileged,
+    )
 
 # End-to-end joint-position PD task: an exact recreation of unitree_rl_gym's
 # Go2 recipe (see quadruped_pd.h). v1, not v0: v0 was an
@@ -33,12 +33,12 @@ for version, privileged in [("v0", False), ("v1", True)]:
 #   max_episode_steps 1001: legged_gym times out when episode_length_buf >
 #   max_episode_length (1000). The env reports timeouts in info["time_out"].
 register(
-  task_id="QuadrupedPD-v1",
-  import_path="ula_envs",
-  spec_cls="QuadrupedPDEnvSpec",
-  dm_cls="QuadrupedPDDMEnvPool",
-  gymnasium_cls="QuadrupedPDGymnasiumEnvPool",
-  post_constraint=True,
-  frame_skip=10,
-  max_episode_steps=1001,
+    task_id="QuadrupedPD-v1",
+    import_path="ula_envs",
+    spec_cls="QuadrupedPDEnvSpec",
+    dm_cls="QuadrupedPDDMEnvPool",
+    gymnasium_cls="QuadrupedPDGymnasiumEnvPool",
+    post_constraint=True,
+    frame_skip=10,
+    max_episode_steps=1001,
 )

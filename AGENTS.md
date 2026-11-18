@@ -46,9 +46,12 @@ environment registers with EnvPool 1.2.8: `import ula_envs` before
 
 ## Rules for agents
 
-- Do not modify `third-party/envpool` or `third-party/rtrobot`; they are pinned
-  upstream submodules. EnvPool is consumed unmodified, and our environment code
-  lives in `src/rl_env/`.
+- Do not modify `third-party/envpool`: it is a pinned upstream submodule,
+  consumed unmodified, and our environment code lives in `src/rl_env/`.
+  `third-party/rtrobot` is the owner's own repository: changes to it are made
+  and reviewed in that repository (on a branch, pushed only with the owner's
+  approval), never as local edits in the ula tree. The submodule currently
+  points at the fix branch `fix/logentry-refcount-race`.
 - Never commit data, checkpoints, results, logs or generated files. They belong
   in the gitignored `data/`, or in the old workspace `~/quadruped_ws` (which is
   read-only for this repo).

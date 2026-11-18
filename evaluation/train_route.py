@@ -81,10 +81,6 @@ def host_path(path):
     return ROOT / Path(path).relative_to("/app")
 
 
-def container_path(path):
-    return "/app/" + str(Path(path).resolve().relative_to(ROOT))
-
-
 def copy_policy(source, destination):
     source, destination = Path(source), Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -120,7 +116,7 @@ def main():
     args = ap.parse_args()
     output = Path(args.output).resolve()
     # Fail before copying anything if the destination is outside the mount.
-    container_path(output)
+    R.container_path(output)
     if output.exists():
         raise FileExistsError(f"Use a fresh output directory: {output}")
     selection = json.loads((R.RESULTS_DIR / args.selection_run / "selection.json").read_text())
@@ -183,8 +179,8 @@ def main():
             copy_policy(host_path(current["model"]), model_path)
             command = ["docker", "exec", "-w", "/app", "ula-dev", "python3", "-u", "src/training/train.py",
                 "--sim-config-path", "/app/src/controller/config/robots/sim/envpool_train_Gamma6.toml",
-                "--model-save-path", container_path(model_path.with_suffix("")),
-                "--tb-log-dir", container_path(block / "tb"),
+                "--model-save-path", R.container_path(model_path.with_suffix("")),
+                "--tb-log-dir", R.container_path(block / "tb"),
                 "--total-timesteps", str(args.steps_per_block), "--checkpoint-freq", str(args.steps_per_block),
                 "--continue-training", "--adaptive-lr", "0", "--learning-rate", "1e-5", "--target-kl", "0.01",
                 "--ent-coef", "0.001", "--std-min", "0.05", "--std-max", "0.30",
@@ -211,7 +207,7 @@ def main():
             record["recovery_rates"] = rates = recovery_rates(block / "tb/progress.csv")
             evaluation = output.name + f"_block_{index:02d}"
             cmd = [sys.executable, "-u", str(HERE / "run.py"), "select", "--candidate",
-                   f"block_{index:02d}={container_path(model_path)}", "--runs", str(args.eval_runs),
+                   f"block_{index:02d}={R.container_path(model_path)}", "--runs", str(args.eval_runs),
                    "--run-dir", evaluation]
             with (block / "evaluation.log").open("w") as log:
                 subprocess.run(cmd, cwd=HERE, stdout=log, stderr=subprocess.STDOUT, check=True)

@@ -47,6 +47,7 @@ py_package(
 
 py_wheel(
     name = "wheel",
+    # abi/python_tag must match the Python toolchain in MODULE.bazel (3.12).
     abi = "cp312",
     distribution = "ula_envs",
     platform = "linux_x86_64",

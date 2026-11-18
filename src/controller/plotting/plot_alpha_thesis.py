@@ -30,7 +30,7 @@ if str(EVALUATIONS.parent) not in sys.path:
 
 from evaluation.core import pubstyle as S  # noqa: E402
 from evaluation.core import results as R  # noqa: E402
-from config import FIGURES_DIR as FIGURES  # noqa: E402
+from src.controller.plotting.config import FIGURES_DIR as FIGURES  # noqa: E402
 
 ALPHA = WORKSPACE / "data" / "alpha"
 RESULTS = R.RESULTS_DIR / "20260805_alpha_vs_wbic_full4to72"

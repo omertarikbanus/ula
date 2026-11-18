@@ -10,31 +10,31 @@ Importing this package registers the task ids with EnvPool:
 from envpool.python.api import py_env
 
 from ula_envs._quadruped import (
-  _QuadrupedPDEnvPool,
-  _QuadrupedPDEnvSpec,
-  _QuadrupedWBCEnvPool,
-  _QuadrupedWBCEnvSpec,
+    _QuadrupedPDEnvPool,
+    _QuadrupedPDEnvSpec,
+    _QuadrupedWBCEnvPool,
+    _QuadrupedWBCEnvSpec,
 )
 
 (
-  QuadrupedWBCEnvSpec,
-  QuadrupedWBCDMEnvPool,
-  QuadrupedWBCGymnasiumEnvPool,
+    QuadrupedWBCEnvSpec,
+    QuadrupedWBCDMEnvPool,
+    QuadrupedWBCGymnasiumEnvPool,
 ) = py_env(_QuadrupedWBCEnvSpec, _QuadrupedWBCEnvPool)
 
 (
-  QuadrupedPDEnvSpec,
-  QuadrupedPDDMEnvPool,
-  QuadrupedPDGymnasiumEnvPool,
+    QuadrupedPDEnvSpec,
+    QuadrupedPDDMEnvPool,
+    QuadrupedPDGymnasiumEnvPool,
 ) = py_env(_QuadrupedPDEnvSpec, _QuadrupedPDEnvPool)
 
 from ula_envs import registration  # noqa: E402,F401  (needs the classes above)
 
 __all__ = [
-  "QuadrupedWBCEnvSpec",
-  "QuadrupedWBCDMEnvPool",
-  "QuadrupedWBCGymnasiumEnvPool",
-  "QuadrupedPDEnvSpec",
-  "QuadrupedPDDMEnvPool",
-  "QuadrupedPDGymnasiumEnvPool",
+    "QuadrupedWBCEnvSpec",
+    "QuadrupedWBCDMEnvPool",
+    "QuadrupedWBCGymnasiumEnvPool",
+    "QuadrupedPDEnvSpec",
+    "QuadrupedPDDMEnvPool",
+    "QuadrupedPDGymnasiumEnvPool",
 ]
