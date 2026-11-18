@@ -143,4 +143,4 @@ train: ## Run experiments/train.sh NAME=<run> ARGS="..." (e.g. ARGS="--total-tim
 		echo "Writes output under data/<run>/ inside the container."; \
 		exit 1; \
 	fi
-	bash experiments/train.sh $(NAME) $(ARGS)
+	CONTAINER_NAME=$(CONTAINER_NAME) bash experiments/train.sh $(NAME) $(ARGS)

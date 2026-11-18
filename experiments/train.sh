@@ -17,8 +17,9 @@ Usage: experiments/train.sh <run-name> [train.py args...]
                --total-timesteps 20000000 --learning-rate 1e-5 --force-new
 
 Environment:
-  SIM_CONFIG   simulator TOML (default:
-               /app/src/controller/config/robots/sim/envpool_train_v1.toml)
+  SIM_CONFIG      simulator TOML (default:
+                  /app/src/controller/config/robots/sim/envpool_train_v1.toml)
+  CONTAINER_NAME  dev container to run in (default: ula-dev)
 EOF
 }
 
@@ -52,5 +53,5 @@ if [ -f /.dockerenv ]; then
   cd /app
   exec "${CMD[@]}"
 else
-  exec docker exec -w /app ula-dev "${CMD[@]}"
+  exec docker exec -w /app "${CONTAINER_NAME:-ula-dev}" "${CMD[@]}"
 fi
