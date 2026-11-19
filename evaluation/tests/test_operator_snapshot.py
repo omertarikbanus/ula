@@ -1,0 +1,97 @@
+"""Tests for the operator snapshot writer.
+
+The layout is pinned twice: against the C++ header text (so a field reorder in
+either language fails here) and by round-tripping through the writer's own
+packer.  A cross-language check would need the controller binary; that lives
+in the acceptance harness, not in this unit test.
+"""
+
+from __future__ import annotations
+
+import re
+import struct
+from pathlib import Path
+
+import pytest
+
+from evaluation.hardware.operator_snapshot import (
+    BTN_A, BTN_L2, BTN_B, BTN_R1, FLAG_VALID, MAGIC, VERSION, WIRE_FORMAT,
+    WIRE_SIZE, OperatorLevels, OperatorSnapshotWriter, pack_record,
+)
+
+REPO = Path(__file__).resolve().parents[2]
+HEADER = REPO / "src/controller/include/supervisor/OperatorSnapshot.hh"
+REMOTE = REPO / "src/controller/include/core/RemoteState.hh"
+
+
+def test_wire_size_and_offsets_match_the_header():
+    # The header pins these offsets with static_assert; mirror them here so a
+    # change on one side cannot silently pass on the other.
+    assert struct.calcsize(WIRE_FORMAT) == WIRE_SIZE
+    header = HEADER.read_text()
+    assert "kOperatorSnapshotVersion = 1u" in header
+    assert "0x4f505331u" in header.lower()
+    assert VERSION == 1
+    assert MAGIC == 0x4F505331
+    for offset in (0, 8, 12, 14, 16, 24, 32, 40, 44, 48, 52, 56, 60, 64):
+        assert re.search(
+            rf"offsetof\(\s*OperatorSnapshotWire,\s*\w+\s*\)\s*==\s*{offset}",
+            header), f"header no longer pins offset {offset}"
+
+
+def test_pack_roundtrip_fields():
+    raw = pack_record(seq=7, session=3, sequence=42, t=1.5, lx=0.1, ly=0.2,
+                      rx=-0.3, ry=0.4, l2=0.5, r2=0.6, buttons=BTN_R1 | BTN_A)
+    (seq, magic, version, flags, session, sequence, t, lx, ly, rx, ry, l2, r2,
+     buttons, r0, r1, r2_) = struct.unpack(WIRE_FORMAT, raw)
+    assert (seq, magic, version, flags) == (7, MAGIC, VERSION, FLAG_VALID)
+    assert (session, sequence, t) == (3, 42, 1.5)
+    assert [lx, ly, rx, ry, l2, r2] == pytest.approx([0.1, 0.2, -0.3, 0.4, 0.5, 0.6])
+    assert buttons == BTN_R1 | BTN_A
+    assert (r0, r1, r2_) == (0, 0, 0)
+
+
+def test_invalid_sample_publishes_no_flags():
+    levels = OperatorLevels(session=1, sequence=1, t=0.0, levels_valid=False)
+    assert levels.flags() == 0
+
+
+def test_button_bits_match_the_cpp_definitions():
+    header = REMOTE.read_text()
+    expected = {"kRemoteBtnR1": 0, "kRemoteBtnL2": 5, "kRemoteBtnA": 8,
+                "kRemoteBtnB": 9}
+    for name, bit in expected.items():
+        assert f"{name} = 1u << {bit};" in header
+    assert (BTN_R1, BTN_L2, BTN_A, BTN_B) == tuple(1 << b for b in expected.values())
+
+
+def test_writer_publishes_and_clears(tmp_path):
+    if not Path("/dev/shm").is_dir():
+        pytest.skip("no /dev/shm")
+    writer = OperatorSnapshotWriter("ula_test_writer_snapshot")
+    try:
+        writer.publish(OperatorLevels(session=2, sequence=9, t=3.25, ly=0.4,
+                                      buttons=BTN_R1 | BTN_A))
+        raw = Path("/dev/shm/ula_test_writer_snapshot").read_bytes()
+        assert len(raw) == WIRE_SIZE
+        _, magic, version, flags, session, sequence, t = struct.unpack(
+            "<QIHHQQd", raw[:40])
+        assert (magic, version, flags, session, sequence) == (
+            MAGIC, VERSION, FLAG_VALID, 2, 9)
+        assert t == 3.25
+        # Even seqlock once the write completed.
+        assert struct.unpack("<Q", raw[:8])[0] % 2 == 0
+        writer.clear()
+        assert struct.unpack("<Q", Path("/dev/shm/ula_test_writer_snapshot")
+                             .read_bytes()[:8])[0] % 2 == 0
+        assert struct.unpack("<HH", Path("/dev/shm/ula_test_writer_snapshot")
+                             .read_bytes()[12:16])[1] == 0
+    finally:
+        writer.close()
+    assert not Path("/dev/shm/ula_test_writer_snapshot").exists()
+
+
+def test_writer_rejects_bad_names():
+    for name in ("", "/abs", "with/slash", "space name", "x" * 201):
+        with pytest.raises(ValueError):
+            OperatorSnapshotWriter(name)

@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""End-to-end operator acceptance in the unitree_mujoco loopback.
+
+Unlike ``run_loopback.py`` (scripted auto-transitions), this drives the
+*operator path*: a replayed Logitech F710 timeline is published as the one
+shared operator snapshot, and the real ``go2robot`` binary must stand, walk,
+stop and refuse to move again until it is deliberately re-armed.
+
+What is verified here is software arbitration and bounded response in
+simulation.  It is not a hardware-readiness claim: DDS timing, the robot's
+own firmware, RF loss and real contact are out of scope.
+
+Usage (inside the dev container, from the repository root):
+
+    python3 evaluation/hardware/run_operator_acceptance.py
+
+Artefacts go to ``data/loopback/<timestamp>_operator/`` (gitignored).
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, HERE)
+
+import sim_runtime  # noqa: E402
+from operator_snapshot import (  # noqa: E402
+    BTN_A, BTN_B, BTN_L2, BTN_R1, OperatorLevels, OperatorSnapshotWriter,
+)
+import run_loopback  # noqa: E402
+from run_loopback import _stop  # noqa: E402
+
+BIN = os.path.join(ROOT, "src", "controller", "bin")
+CONTROLLER = os.path.join(ROOT, "src", "controller")
+SIM_NAME = "ula_operator_f710"
+PROFILE = "unitree_go2_loopback_operator"
+
+RESULTS = {}
+
+
+def record(stage: str, name: str, passed: bool, detail: str) -> None:
+    RESULTS[f"{stage} {name}"] = (passed, detail)
+    print(f"[{'PASS' if passed else 'FAIL'}] {stage} {name}: {detail}")
+
+
+def summary_text() -> str:
+    return "\n".join(f"{'PASS' if ok else 'FAIL'}  {name}: {detail}"
+                     for name, (ok, detail) in RESULTS.items())
+
+
+def controller_env() -> dict:
+    return {**os.environ,
+            "CONFIG_DIR": f"{CONTROLLER}/config/default",
+            "VERSION_DIR": f"{CONTROLLER}/config/versions/go2",
+            "ROBOT_DIR": f"{CONTROLLER}/config/robots/{PROFILE}"}
+
+
+class Feeder:
+    """Publishes the scripted operator timeline at a fixed rate.
+
+    The feeder never decides anything: it emits levels and a monotonic
+    sequence.  Arming, dwell and latching are the controller's.
+    """
+
+    def __init__(self, writer: OperatorSnapshotWriter, rate_hz: float = 100.0):
+        self.writer = writer
+        self.period = 1.0 / rate_hz
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.sequence = 0
+        self.t0 = time.monotonic()
+
+    def levels(self, t: float) -> tuple[int, float, float, float]:
+        """Buttons + stick levels for scenario time ``t`` (seconds)."""
+        buttons = BTN_R1  # the deadman is held whenever a human would drive
+        vx = 0.0
+        yaw = 0.0
+        if 2.0 <= t < 2.3:      # arm edge 1: clears the startup latch
+            buttons |= BTN_A
+        elif 2.8 <= t < 3.1:    # arm edge 2: request STAND_UP
+            buttons |= BTN_A
+        elif 8.0 <= t < 8.3:    # arm edge 3: request BALANCE_STAND
+            buttons |= BTN_A
+        elif 8.8 <= t < 9.1:    # arm edge 4: request LOCOMOTION
+            buttons |= BTN_A
+        if 9.5 <= t < 22.0:     # drive forward while walking
+            vx = 0.35
+        if 22.0 <= t < 24.0:    # emergency stop chord (L2+B)
+            buttons |= BTN_L2 | BTN_B
+        if 26.0 <= t < 26.3:    # re-arm edge after the latch
+            buttons |= BTN_A
+        return buttons, vx, yaw
+
+    def _run(self) -> None:
+        while not self.stop.is_set():
+            t = time.monotonic() - self.t0
+            buttons, vx, _yaw = self.levels(t)
+            self.sequence += 1
+            self.writer.publish(OperatorLevels(
+                session=1, sequence=self.sequence, t=t,
+                ly=vx, buttons=buttons))
+            time.sleep(self.period)
+
+    def start(self) -> None:
+        self.thread.start()
+
+    def shutdown(self) -> None:
+        self.stop.set()
+        self.thread.join(timeout=2.0)
+
+
+def probe(seconds: float) -> dict:
+    r = subprocess.run([f"{BIN}/go2probe", "lowstate", str(seconds), "1", "lo"],
+                       capture_output=True, text=True, timeout=seconds + 20)
+    out = r.stdout + r.stderr
+    base = re.search(r"PROBE BASE dx=(-?[\d.]+) dy=(-?[\d.]+) "
+                     r"travel_xy=([\d.]+) z_end=([\d.]+) z_min=([\d.]+)", out)
+    low = re.search(r"PROBE RESULT mode=lowstate pass=(\d)", out)
+    return {
+        "pass": bool(low and low.group(1) == "1"),
+        "travel": float(base.group(3)) if base else float("nan"),
+        "z_end": float(base.group(4)) if base else float("nan"),
+        "raw": out,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--keep", action="store_true",
+                        help="keep the artefacts directory path in the output")
+    args = parser.parse_args()
+
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    out = os.path.join(ROOT, "data", "loopback", f"{stamp}_operator")
+    os.makedirs(out, exist_ok=True)
+    print(f"artefacts: {out}")
+
+    sim_exe = sim_runtime.prepare_runtime()
+    run_loopback.SIM_EXE = sim_exe  # the harness class reads the module global
+    display = sim_runtime.VirtualDisplay()
+    display.start()
+    sim = run_loopback.Simulator(display.name, os.path.join(out, "sim.log"))
+    robot = None
+    feeder = None
+    writer = OperatorSnapshotWriter(SIM_NAME)
+    try:
+        sim.start()
+        log = open(os.path.join(out, "go2robot.log"), "w")
+        robot = subprocess.Popen([f"{BIN}/go2robot"], cwd=BIN,
+                                 env=controller_env(), stdout=log,
+                                 stderr=subprocess.STDOUT)
+        time.sleep(2.0)
+        if robot.poll() is not None:
+            record("operator", "robot_started", False,
+                   f"go2robot exited at startup; see {out}/go2robot.log")
+            return 1
+        record("operator", "robot_started", True, "go2robot running")
+
+        feeder = Feeder(writer)
+        feeder.start()
+        time.sleep(1.0)
+
+        # Phase A: stand and walk under operator edges and stick input.
+        walking = probe(13.0)      # covers t=~3..16 of the scenario
+        record("operator", "stands_and_walks",
+               walking["pass"] and walking["z_end"] > 0.25
+               and walking["travel"] > 1.0,
+               f"probe pass={walking['pass']} travel={walking['travel']:.2f} m "
+               f"z_end={walking['z_end']:.3f} m")
+
+        # Phase B: the stop chord must damp the robot.
+        time.sleep(6.0)            # scenario reaches the stop window
+        stopped = probe(5.0)
+        record("operator", "stop_chord_damps",
+               stopped["pass"] and stopped["z_end"] < 0.20,
+               f"z_end={stopped['z_end']:.3f} m (require < 0.20)")
+
+        # Phase C: after the latch, motion requests must not resume by
+        # themselves; the re-arm edge at t=26 only returns to armed passive.
+        time.sleep(5.0)
+        after = probe(6.0)
+        record("operator", "no_resume_after_stop",
+               after["pass"] and after["travel"] < 0.30,
+               f"travel={after['travel']:.2f} m (require < 0.30)")
+
+        log.flush()
+        log_text = open(os.path.join(out, "go2robot.log")).read()
+        bad = [ln for ln in log_text.splitlines()
+               if re.search(r"reattach|rejected|not available|not enabled", ln)]
+        record("operator", "operator_input_accepted", not bad,
+               "no transport/config rejection in the log" if not bad
+               else f"{len(bad)} rejection line(s), first: {bad[0][:120]}")
+        record("operator", "operator_module_loaded",
+               "MdlOperatorInput" in log_text,
+               "MdlOperatorInput is in the module list of this process")
+    finally:
+        if feeder is not None:
+            feeder.shutdown()
+        writer.clear()
+        writer.close()
+        _stop(robot)
+        sim.stop()
+        display.stop()
+
+    summary = summary_text()
+    with open(os.path.join(out, "RESULTS.txt"), "w") as f:
+        f.write(summary + "\n")
+    print(summary)
+    if args.keep:
+        print(f"kept: {out}")
+    return 0 if all(ok for ok, _ in RESULTS.values()) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

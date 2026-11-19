@@ -25,9 +25,15 @@ namespace quadruped {
  */
 struct OperatorPlantInput {
   bool state_valid = false;  // finite estimator state
-  double height = 0.0;       // m, estimated base height
-  double roll = 0.0;         // rad
-  double pitch = 0.0;        // rad
+  // Measured stand-up pose reached: the joint controllers track their
+  // commanded trajectory within tolerance.  This is the completion signal,
+  // not an elapsed-time proxy and not the estimated base height: the height
+  // estimator is not observable while the robot is still lying down, so a
+  // height threshold could never be met (it deadlocks the handoff).
+  bool standup_pose_reached = false;
+  double standup_joint_error = 0.0;  // m foot tracking error, diagnostics
+  double roll = 0.0;         // rad, IMU
+  double pitch = 0.0;        // rad, IMU
   double v_body = 0.0;       // m/s, norm
   double omega_body = 0.0;   // rad/s, norm
   bool driver_fresh = false; // lowstate received within the driver timeout
@@ -35,13 +41,13 @@ struct OperatorPlantInput {
 };
 
 struct OperatorPlantMonitorConfig {
-  // Sensed stand-up completion: the body must be measurably up and level
-  // for a dwell.  This is not an elapsed-time proxy; the timer only debounces
-  // the measured condition.  Defaults match the loopback harness's upright
-  // bar (z > 0.17 m) and a conservative tilt limit.
-  double standup_min_height = 0.17;
+  // Sensed stand-up completion: the joint controllers must track the
+  // stand-up trajectory within a tolerance, and the IMU must stay level, for
+  // a dwell.  The timer only debounces the measured condition.
   double standup_max_tilt = 0.5;
   double standup_dwell_s = 0.30;
+  // Metres of foot-position tracking error still counted as "reached".
+  double standup_pose_tolerance = 0.02;
   // Sensed balance readiness for a gait handoff.
   double balance_max_speed = 0.20;
   double balance_max_omega = 0.60;
@@ -66,15 +72,13 @@ class OperatorPlantMonitor {
     const bool healthy = in.state_valid && in.driver_fresh &&
                          in.estop_flags == 0;
 
-    const bool upright = in.state_valid &&
-                         std::isfinite(in.height) &&
-                         std::isfinite(in.roll) &&
-                         std::isfinite(in.pitch) &&
-                         in.height >= config_.standup_min_height &&
-                         std::fabs(in.roll) <= config_.standup_max_tilt &&
-                         std::fabs(in.pitch) <= config_.standup_max_tilt;
+    const bool level = in.state_valid &&
+                       std::isfinite(in.roll) && std::isfinite(in.pitch) &&
+                       std::fabs(in.roll) <= config_.standup_max_tilt &&
+                       std::fabs(in.pitch) <= config_.standup_max_tilt;
 
-    const bool standup_candidate = in_standup && healthy && upright;
+    const bool standup_candidate =
+        in_standup && healthy && level && in.standup_pose_reached;
     if (!standup_candidate) {
       _standup_since = -1.0;
       _standup_complete = false;
@@ -92,7 +96,7 @@ class OperatorPlantMonitor {
     out.healthy = healthy;
     out.standup_complete = in_standup && healthy && _standup_complete;
     out.balance_settled =
-        in_balance && healthy && upright &&
+        in_balance && healthy && level &&
         std::isfinite(in.v_body) && std::isfinite(in.omega_body) &&
         std::fabs(in.v_body) <= config_.balance_max_speed &&
         std::fabs(in.omega_body) <= config_.balance_max_omega;

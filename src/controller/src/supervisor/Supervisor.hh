@@ -104,6 +104,7 @@ private:
   quadruped::PlantHealthProvider* _plantHealth = nullptr;
   std::unique_ptr<quadruped::OperatorModeArbiter> _operatorArbiter;
   std::unique_ptr<quadruped::OperatorPlantMonitor> _plantMonitor;
+  quadruped::OperatorPlantMonitorConfig _operatorPlantConfig;
   quadruped::OperatorCommand _operatorCommand{};
   quadruped::PlantObservation _operatorPlant{};
   bool _operatorConfigured = false;  // [operator_input] enabled = true

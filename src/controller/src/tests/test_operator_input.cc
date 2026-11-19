@@ -272,7 +272,7 @@ void testLegalTransitionGate() {
 OperatorPlantInput healthyPlant() {
   OperatorPlantInput p;
   p.state_valid = true;
-  p.height = 0.30;
+  p.standup_pose_reached = true;
   p.roll = 0.02;
   p.pitch = 0.03;
   p.v_body = 0.01;
@@ -286,12 +286,12 @@ void testPlantMonitorRequiresSensedStandup() {
   OperatorPlantMonitor monitor;
   OperatorPlantInput p = healthyPlant();
 
-  // Standing, but the Supervisor has not requested stand-up yet.
+  // Pose reached, but the Supervisor has not requested stand-up yet.
   PlantObservation o = monitor.update( 0.0, p, false, false );
   CHECK( o.healthy );
   CHECK( !o.standup_complete );
 
-  // Requested: completion needs both the measured upright pose and a dwell.
+  // Requested: completion needs a measured pose and a dwell.
   o = monitor.update( 1.0, p, true, false );
   CHECK( !o.standup_complete );
   o = monitor.update( 1.2, p, true, false );
@@ -326,6 +326,14 @@ void testPlantMonitorRejectsUnhealthyAndTilted() {
   CHECK( !o.balance_settled );
   o = monitor.update( 1.0, p, true, false );
   CHECK( !o.standup_complete );
+
+  // A pose that is not reached holds completion off regardless of time.
+  p = healthyPlant();
+  p.standup_pose_reached = false;
+  for (int i = 0; i < 50; ++i) {
+    o = monitor.update( 5.0 + 0.02 * i, p, true, false );
+    CHECK( !o.standup_complete );
+  }
 
   // Balance also requires the measured motion to be small.
   p = healthyPlant();

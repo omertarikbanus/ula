@@ -562,8 +562,8 @@ void Supervisor::_loadOperatorConfig() {
 
   OperatorPlantMonitorConfig pc;
   const bool plant_ok =
-      inRange(cfg.getDouble("standup_min_height", pc.standup_min_height), 0.1,
-              0.5) &&
+      inRange(cfg.getDouble("standup_pose_tolerance",
+                            pc.standup_pose_tolerance), 0.005, 0.2) &&
       inRange(cfg.getDouble("standup_max_tilt", pc.standup_max_tilt), 0.05,
               1.2) &&
       inRange(cfg.getDouble("standup_dwell_s", pc.standup_dwell_s), 0.05, 2.0) &&
@@ -577,8 +577,8 @@ void Supervisor::_loadOperatorConfig() {
                 "[operator_input] has an out-of-range plant-sensing limit; "
                 "using the safe defaults");
   } else {
-    pc.standup_min_height =
-        cfg.getDouble("standup_min_height", pc.standup_min_height);
+    pc.standup_pose_tolerance = cfg.getDouble(
+        "standup_pose_tolerance", pc.standup_pose_tolerance);
     pc.standup_max_tilt =
         cfg.getDouble("standup_max_tilt", pc.standup_max_tilt);
     pc.standup_dwell_s =
@@ -588,6 +588,7 @@ void Supervisor::_loadOperatorConfig() {
     pc.balance_max_omega =
         cfg.getDouble("balance_max_omega", pc.balance_max_omega);
   }
+  _operatorPlantConfig = pc;
   _plantMonitor = std::make_unique<OperatorPlantMonitor>(pc);
 
   _mgr->message(
@@ -662,7 +663,6 @@ quadruped::OperatorPlantInput Supervisor::_readPlantInput() const {
                      std::isfinite(est.omegaBody[0]) &&
                      std::isfinite(est.omegaBody[1]) &&
                      std::isfinite(est.omegaBody[2]);
-    in.height = est.position[2];
     in.roll = est.rpy[0];
     in.pitch = est.rpy[1];
     in.v_body = est.vBody.norm();
@@ -671,6 +671,22 @@ quadruped::OperatorPlantInput Supervisor::_readPlantInput() const {
   if (_plantHealth) {
     in.driver_fresh = _plantHealth->stateFresh();
     in.estop_flags = _plantHealth->estopFlags();
+  }
+  // Sensed stand-up completion: every joint must track its commanded
+  // stand-up pose.  The base-height estimate is deliberately not used: it is
+  // unobservable while the robot is still lying down, so a height threshold
+  // could never be reached and would deadlock the handoff.
+  if (_legController && _legController->legController()) {
+    // Stand-up (like the WBIC path) commands foot positions, so completion is
+    // measured in Cartesian tracking error, not joint angles.
+    auto* legs = _legController->legController();
+    double worst = 0.0;
+    for (int i = 0; i < 4; ++i) {
+      const auto e = (legs->commands[i].pDes - legs->datas[i].p).norm();
+      if (std::isfinite(e) && e > worst) worst = e;
+    }
+    in.standup_joint_error = worst;
+    in.standup_pose_reached = worst < _operatorPlantConfig.standup_pose_tolerance;
   }
   return in;
 }
