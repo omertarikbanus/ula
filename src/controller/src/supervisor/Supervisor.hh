@@ -21,6 +21,8 @@
 #include "rtclient/LogWriter.hh"
 #include "control/ControlParams.hh"
 #include "control/ControlMessages.hh"
+#include "supervisor/OperatorModeArbiter.hh"
+#include "supervisor/OperatorPlantMonitor.hh"
 
 namespace quadruped {
 class MdlControlParams;
@@ -36,6 +38,8 @@ class MdlRLPolicy;
 class MdlRLJointPD;
 class SupervisorState;
 enum class SupervisorStateName;
+class MdlOperatorInput;
+class PlantHealthProvider;
 }
 
 /** \brief Top-level supervisor module for quadruped control
@@ -78,6 +82,13 @@ private:
   void _refreshModules();
   void _applyModuleOwnership(const quadruped::SupervisorState* state);
 
+  // Operator path.  Only the explicit simulator operator profile enables
+  // it; everything below is inert otherwise.
+  void _loadOperatorConfig();
+  void _updateOperator(double now);
+  quadruped::OperatorPlantInput _readPlantInput() const;
+  void _applyOperatorRequest(quadruped::OperatorMode requested);
+
   quadruped::MdlControlParams* _controlParams = nullptr;
   quadruped::MdlDesiredState* _desiredState = nullptr;
   quadruped::MdlStateEstimator* _stateEstimator = nullptr;
@@ -89,6 +100,17 @@ private:
   quadruped::MdlStandUp* _standUp = nullptr;
   quadruped::MdlRLPolicy* _rlPolicy = nullptr;
   quadruped::MdlRLJointPD* _rlJointPD = nullptr;
+  quadruped::MdlOperatorInput* _operatorInput = nullptr;
+  quadruped::PlantHealthProvider* _plantHealth = nullptr;
+  std::unique_ptr<quadruped::OperatorModeArbiter> _operatorArbiter;
+  std::unique_ptr<quadruped::OperatorPlantMonitor> _plantMonitor;
+  quadruped::OperatorCommand _operatorCommand{};
+  quadruped::PlantObservation _operatorPlant{};
+  bool _operatorConfigured = false;  // [operator_input] enabled = true
+  bool _operatorConfigError = false; // enabled but unusable config
+  uint64_t _operatorPlantSeq = 0;
+  bool _operatorRequestRejected = false;
+  bool _autoTransitionsRequested = true;
   bool _rlEnabled = false;
   bool _rlJointPdLine = true;
 
@@ -115,11 +137,22 @@ private:
   double _autoBalanceTime = 8.0;
   double _autoLocomotionTime = 10.0;
 
-  uintptr_t _logIds[4] = {};
+  uintptr_t _logIds[16] = {};
   int _log_state = -1;
   int _log_next_state = -1;
   int _log_control_mode = -1;
   int _log_active = 0;
+  int _log_operator_enabled = 0;
+  int _log_operator_latched = 1;
+  int _log_operator_latch = 0;
+  int _log_operator_armed = 0;
+  int _log_operator_request = 0;
+  int _log_operator_applied = 0;
+  int _log_operator_plant_healthy = 0;
+  int _log_operator_standup_complete = 0;
+  int _log_operator_balance_settled = 0;
+  int _log_operator_input_new = 0;
+  int _log_operator_request_rejected = 0;
   bool _has_control_params = false;
   quadruped::RobotControlParameters _control_params_cache{};
   quadruped::ControlMode _control_mode_cache = quadruped::ControlMode::kInvalid;

@@ -1,0 +1,368 @@
+/*
+ * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
+ *
+ * This file is part of the RoboMETU robot control software library
+ * collection. Unauthorized copying of this file, via any medium, is
+ * strictly prohibited.
+ */
+
+/** \file test_operator_input.cc
+ *
+ * Integration tests for the operator path that do not need DDS, hardware or
+ * a simulator:
+ *
+ *  - the shared-memory snapshot reader/writer contract (seqlock, malformed
+ *    records, name validation);
+ *  - OperatorSnapshotInput's cached-tick and freshness rules, which are what
+ *    stop a control-rate poll from extending operator input validity;
+ *  - the legal-transition gate between the arbiter and the Supervisor;
+ *  - the sensed stand-up/balance monitor.
+ *
+ * The test creates and owns its own POSIX shm object; nothing here touches a
+ * running controller, a device or a network interface.
+ */
+
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+#include "core/RemoteState.hh"
+#include "supervisor/OperatorModeRequest.hh"
+#include "supervisor/OperatorPlantMonitor.hh"
+#include "supervisor/OperatorSnapshot.hh"
+#include "supervisor/OperatorSnapshotInput.hh"
+
+using namespace quadruped;
+
+namespace {
+
+int g_failures = 0;
+
+#define CHECK( cond )                                              \
+  do {                                                             \
+    if ( !( cond ) ) {                                             \
+      ++g_failures;                                                \
+      std::printf( "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond ); \
+    }                                                              \
+  } while ( 0 )
+
+// A test-owned POSIX shm object with a movable writer window.  The writer
+// mirrors what the Python feeder does: an odd seqlock while writing, an even
+// one when the record is complete.
+class SharedRecord {
+ public:
+  explicit SharedRecord( std::string name ) : name_( std::move( name ) ) {
+    ::shm_unlink( ( "/" + name_ ).c_str() );
+    fd_ = ::shm_open( ( "/" + name_ ).c_str(), O_CREAT | O_RDWR | O_EXCL, 0600 );
+  }
+
+  ~SharedRecord() {
+    close();
+    ::shm_unlink( ( "/" + name_ ).c_str() );
+  }
+
+  bool ok() const { return fd_ >= 0; }
+
+  void close() {
+    if ( fd_ >= 0 ) {
+      ::close( fd_ );
+      fd_ = -1;
+    }
+  }
+
+  bool prepare() {
+    if ( ::ftruncate( fd_, sizeof( OperatorSnapshotWire ) ) != 0 ) return false;
+    void* map = ::mmap( nullptr, sizeof( OperatorSnapshotWire ), PROT_READ | PROT_WRITE,
+                        MAP_SHARED, fd_, 0 );
+    if ( map == MAP_FAILED ) return false;
+    wire_ = static_cast< OperatorSnapshotWire* >( map );
+    return true;
+  }
+
+  OperatorSnapshotWire* wire() { return wire_; }
+
+  /** Write one complete record (the caller fills the fields first). */
+  void publish() {
+    __atomic_store_n( &wire_->seq, 1u, __ATOMIC_RELEASE );  // writer inside
+    __atomic_store_n( &wire_->seq, 2u, __ATOMIC_RELEASE );  // stable
+  }
+
+ private:
+  std::string name_;
+  int fd_ = -1;
+  OperatorSnapshotWire* wire_ = nullptr;
+};
+
+void fillFrame( OperatorSnapshotWire* w, std::uint64_t session,
+                std::uint64_t sequence ) {
+  w->magic = kOperatorSnapshotMagic;
+  w->version = kOperatorSnapshotVersion;
+  w->flags = kSnapshotPresent | kSnapshotReaderAlive | kSnapshotStateFresh;
+  w->session = session;
+  w->sequence = sequence;
+  w->t = 1.0;
+  w->lx = 0.0f;
+  w->ly = 0.5f;
+  w->rx = 0.0f;
+  w->ry = 0.0f;
+  w->l2 = 0.0f;
+  w->r2 = 0.0f;
+  w->buttons = static_cast< std::uint16_t >( kRemoteBtnR1 | kRemoteBtnA );
+}
+
+// ---------------------------------------------------------------------------
+
+void testSnapshotNameValidation() {
+  CHECK( isValidOperatorSnapshotName( "ula_operator_1" ) );
+  CHECK( isValidOperatorSnapshotName( "a.b-c_9" ) );
+  CHECK( !isValidOperatorSnapshotName( "" ) );
+  CHECK( !isValidOperatorSnapshotName( "/absolute" ) );
+  CHECK( !isValidOperatorSnapshotName( "with/slash" ) );
+  CHECK( isValidOperatorSnapshotName( ".." ) );  // the alphabet allows dots
+  CHECK( !isValidOperatorSnapshotName( "space name" ) );
+}
+
+void testMissingObjectFailsClosed() {
+  std::string error;
+  OperatorSnapshotReader reader;
+  CHECK( !reader.attach( "ula_test_missing_object", &error ) );
+  CHECK( !error.empty() );
+  CHECK( !reader.attached() );
+}
+
+// A tick with no readable record, a malformed record and an invalid
+// (disconnected) record must all yield unusable levels, never a fabricated
+// press and never a fresh sample.
+void testMalformedAndInvalidRecordsFailClosed() {
+  SharedRecord rec( "ula_test_operator_bad" );
+  CHECK( rec.ok() );
+  CHECK( rec.prepare() );
+
+  OperatorSnapshotInput input;
+  std::string error;
+  CHECK( input.attach( "ula_test_operator_bad", &error ) );
+
+  // Nothing published yet: flags/magic are zero -> readable false.
+  OperatorSample s = input.poll( 1.0 );
+  CHECK( !s.levels_valid );
+  CHECK( !s.frame.fresh );
+  CHECK( !s.frame.new_frame );
+  CHECK( !s.frame.arm );
+
+  // Malformed magic.
+  fillFrame( rec.wire(), 7, 1 );
+  rec.wire()->magic = 0u;
+  rec.publish();
+  s = input.poll( 1.1 );
+  CHECK( !s.levels_valid );
+
+  // Valid record but the source says disconnected/stale.
+  fillFrame( rec.wire(), 7, 2 );
+  rec.wire()->flags = 0u;
+  rec.publish();
+  s = input.poll( 1.2 );
+  CHECK( !s.levels_valid );
+  CHECK( !s.frame.fresh );
+  CHECK( !s.frame.arm );
+  CHECK( input.receivedFrames() > 0 );
+}
+
+// The core anti-replay property: one received record produces exactly one
+// new frame; later control ticks reuse it without creating an edge, and the
+// cached levels stop being usable once the local timeout passes.
+void testCachedTicksDoNotExtendValidity() {
+  OperatorSnapshotInputConfig cfg;
+  cfg.input_timeout_s = 0.10;
+  OperatorSnapshotInput input( cfg );
+
+  SharedRecord rec( "ula_test_operator_cached" );
+  CHECK( rec.ok() );
+  CHECK( rec.prepare() );
+  std::string error;
+  CHECK( input.attach( "ula_test_operator_cached", &error ) );
+
+  fillFrame( rec.wire(), 3, 41 );
+  rec.publish();
+
+  OperatorSample first = input.poll( 2.000 );
+  CHECK( first.frame.new_frame );
+  CHECK( first.levels_valid );
+  CHECK( first.frame.fresh );
+  CHECK( first.frame.deadman );
+  CHECK( first.frame.arm );
+  CHECK( !first.frame.stop );
+  CHECK( !first.frame.passive );
+  CHECK( !first.frame.sticks_neutral );  // ly = 0.5
+  CHECK( std::fabs( first.ly - 0.5f ) < 1e-6f );
+
+  // Same record polled again: cached, no new frame, still within timeout.
+  OperatorSample cached = input.poll( 2.050 );
+  CHECK( !cached.frame.new_frame );
+  CHECK( cached.frame.fresh );
+  CHECK( cached.levels_valid );
+
+  // Past the local timeout the cached sample must go neutral and unusable.
+  OperatorSample expired = input.poll( 2.500 );
+  CHECK( !expired.frame.new_frame );
+  CHECK( !expired.frame.fresh );
+  CHECK( !expired.levels_valid );
+  CHECK( !expired.frame.deadman );
+  CHECK( !expired.frame.arm );
+  CHECK( expired.lx == 0.0f && expired.ly == 0.0f );
+
+  CHECK( input.receivedFrames() == 1u );
+}
+
+// A new session (decoder restart) must be delivered as a new frame so the
+// arbiter can latch a reconnect instead of treating it as a continuation.
+void testNewSessionIsANewFrame() {
+  OperatorSnapshotInput input;
+  SharedRecord rec( "ula_test_operator_session" );
+  CHECK( rec.ok() );
+  CHECK( rec.prepare() );
+  std::string error;
+  CHECK( input.attach( "ula_test_operator_session", &error ) );
+
+  fillFrame( rec.wire(), 10, 1 );
+  rec.publish();
+  OperatorSample a = input.poll( 3.0 );
+  CHECK( a.frame.new_frame );
+  CHECK( a.frame.session == 10u );
+
+  fillFrame( rec.wire(), 11, 1 );  // restart: same sequence, new session
+  rec.publish();
+  OperatorSample b = input.poll( 3.01 );
+  CHECK( b.frame.new_frame );
+  CHECK( b.frame.session == 11u );
+  CHECK( input.receivedFrames() == 2u );
+}
+
+// ---------------------------------------------------------------------------
+
+void testLegalTransitionGate() {
+  using M = OperatorMode;
+  // Legal single steps.
+  CHECK( operatorStepAllowed( M::Passive, M::StandUp ) );
+  CHECK( operatorStepAllowed( M::StandUp, M::BalanceStand ) );
+  CHECK( operatorStepAllowed( M::BalanceStand, M::Locomotion ) );
+  // Idempotent.
+  CHECK( operatorStepAllowed( M::Locomotion, M::Locomotion ) );
+  // PASSIVE is always reachable (fault fallback).
+  CHECK( operatorStepAllowed( M::Locomotion, M::Passive ) );
+  CHECK( operatorStepAllowed( M::RlLocomotion, M::Passive ) );
+  // Skips and reverse steps are rejected.
+  CHECK( !operatorStepAllowed( M::Passive, M::Locomotion ) );
+  CHECK( !operatorStepAllowed( M::Passive, M::BalanceStand ) );
+  CHECK( !operatorStepAllowed( M::StandUp, M::Locomotion ) );
+  CHECK( operatorStepAllowed( M::BalanceStand, M::Passive ) );
+  CHECK( !operatorStepAllowed( M::Locomotion, M::BalanceStand ) );
+  CHECK( !operatorStepAllowed( M::Locomotion, M::RlLocomotion ) );
+  // The RL line is refused until its modules are wired.
+  CHECK( !operatorStepAllowed( M::BalanceStand, M::RlLocomotion ) );
+  CHECK( operatorStepAllowed( M::BalanceStand, M::RlLocomotion, true ) );
+}
+
+// ---------------------------------------------------------------------------
+
+OperatorPlantInput healthyPlant() {
+  OperatorPlantInput p;
+  p.state_valid = true;
+  p.height = 0.30;
+  p.roll = 0.02;
+  p.pitch = 0.03;
+  p.v_body = 0.01;
+  p.omega_body = 0.02;
+  p.driver_fresh = true;
+  p.estop_flags = 0;
+  return p;
+}
+
+void testPlantMonitorRequiresSensedStandup() {
+  OperatorPlantMonitor monitor;
+  OperatorPlantInput p = healthyPlant();
+
+  // Standing, but the Supervisor has not requested stand-up yet.
+  PlantObservation o = monitor.update( 0.0, p, false, false );
+  CHECK( o.healthy );
+  CHECK( !o.standup_complete );
+
+  // Requested: completion needs both the measured upright pose and a dwell.
+  o = monitor.update( 1.0, p, true, false );
+  CHECK( !o.standup_complete );
+  o = monitor.update( 1.2, p, true, false );
+  CHECK( !o.standup_complete );
+  o = monitor.update( 1.4, p, true, false );
+  CHECK( o.standup_complete );
+
+  // Leaving stand-up clears the completion, so a later gait handoff cannot
+  // rely on a stale one.
+  o = monitor.update( 1.5, p, false, false );
+  CHECK( !o.standup_complete );
+}
+
+void testPlantMonitorRejectsUnhealthyAndTilted() {
+  OperatorPlantMonitor monitor;
+  OperatorPlantInput p = healthyPlant();
+
+  p.driver_fresh = false;
+  PlantObservation o = monitor.update( 0.0, p, true, true );
+  CHECK( !o.healthy );
+  CHECK( !o.balance_settled );
+
+  p = healthyPlant();
+  p.estop_flags = 1u;
+  o = monitor.update( 0.1, p, true, true );
+  CHECK( !o.healthy );
+
+  p = healthyPlant();
+  p.roll = 1.0;  // beyond standup_max_tilt
+  o = monitor.update( 0.2, p, true, true );
+  CHECK( o.healthy );
+  CHECK( !o.balance_settled );
+  o = monitor.update( 1.0, p, true, false );
+  CHECK( !o.standup_complete );
+
+  // Balance also requires the measured motion to be small.
+  p = healthyPlant();
+  p.v_body = 0.9;
+  o = monitor.update( 1.1, p, false, true );
+  CHECK( !o.balance_settled );
+  p.v_body = 0.01;
+  o = monitor.update( 1.2, p, false, true );
+  CHECK( o.balance_settled );
+}
+
+void testPlantMonitorAdvancesItsOwnSequence() {
+  OperatorPlantMonitor monitor;
+  OperatorPlantInput p = healthyPlant();
+  const PlantObservation a = monitor.update( 0.0, p, false, false );
+  const PlantObservation b = monitor.update( 0.002, p, false, false );
+  CHECK( b.sequence == a.sequence + 1u );
+  CHECK( b.time > a.time );
+}
+
+}  // namespace
+
+int main() {
+  testSnapshotNameValidation();
+  testMissingObjectFailsClosed();
+  testMalformedAndInvalidRecordsFailClosed();
+  testCachedTicksDoNotExtendValidity();
+  testNewSessionIsANewFrame();
+  testLegalTransitionGate();
+  testPlantMonitorRequiresSensedStandup();
+  testPlantMonitorRejectsUnhealthyAndTilted();
+  testPlantMonitorAdvancesItsOwnSequence();
+
+  if ( g_failures ) {
+    std::printf( "operator input: %d check(s) failed\n", g_failures );
+    return 1;
+  }
+  std::printf( "operator input: all checks passed\n" );
+  return 0;
+}

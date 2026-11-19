@@ -7,8 +7,14 @@ phase references P0-P4 below map to its work breakdown).
 
 Monorepo build: `make go2` (Bazel, in the dev container) installs `go2robot`,
 `go2bench`, `go2probe` and the `go2*.sh` launchers into `src/controller/bin`
-(`bin/` below) and the DDS libraries into `src/controller/lib`. The CMake
+(`bin/` below) and the DDS libraries into `src/controller/lib`; `make
+loopback` additionally builds the simulator and runs stages 1-7. The CMake
 options and `build/` paths named in this record predate the import.
+
+Plant version: the simulator now builds against **MuJoCo 3.11.0** (`@mujoco`,
+the one MuJoCo of the Bazel graph), not the system MuJoCo 3.4.1 of the
+2026-10 runs recorded below. Same model, same 1 ms harness timestep; contact
+and solver defaults are MuJoCo's own and changed between those releases.
 
 As-built entry points:
 - Stage 0: `make test` + `python3 -m pytest
@@ -16,7 +22,9 @@ As-built entry points:
 - Stages 1-5 + regression: `python3 evaluation/hardware/run_loopback.py
   --stage all` (set `GO2_LOOPBACK=1` for the pytest wrapper
   `evaluation/tests/test_go2_loopback.py`)
-- Simulator bootstrap: `evaluation/hardware/bootstrap_sim.sh`
+- Simulator build + runtime directory: `bazel build
+  @unitree_mujoco//:unitree_mujoco` and `evaluation/hardware/sim_runtime.py`
+  (both driven by `run_loopback.py`)
 - Probes: `bin/go2probe {lowstate,lowcmd}`, `bin/go2bench
   {listen,damping,probe-signs,probe-sat,stand}` (via `bin/go2*_sim.sh`)
 
@@ -74,49 +82,50 @@ Verified against the vendored source (`unitree_mujoco` @ `1eb6642`):
 ### 3.1 Layout
 
 ```
-unitree_mujoco               VENDORED at quadcontrol/third-party/unitree_mujoco
-                              (upstream github.com/unitreerobotics/
-                              unitree_mujoco, go2 model only, ~29 MB; the
-                              dead "fmt" link entry is already removed from
-                              simulate/CMakeLists.txt)
-unitree_sdk2                 vendored at quadcontrol/third-party/unitree_sdk2
-                              (shared with the build; also installed into the
-                              scratch prefix for the simulator's CMake)
+third-party/unitree_mujoco   unmodified upstream submodule (github.com/
+                              unitreerobotics/unitree_mujoco @ 1eb6642, go2
+                              model only, ~29 MB); built through the Bazel
+                              overlay bazel/unitree_mujoco.BUILD, which drops
+                              the dead "fmt" link of simulate/CMakeLists.txt
+third-party/unitree_sdk2     submodule, @unitree_sdk2 overlay (prebuilt static
+                              SDK + CycloneDDS), shared with the go2 binaries
+@mujoco / @mujoco_simulate   MuJoCo 3.11.0 from source: the library (EnvPool's
+                              BUILD file) and the simulate UI
+                              (bazel/mujoco_simulate.BUILD)
 ```
 
-### 3.2 Bootstrap (once per machine)
+### 3.2 Build and runtime directory (no bootstrap step)
 
-`evaluation/hardware/bootstrap_sim.sh` (idempotent; sources from the
-vendored tree, builds into it, installs the harness scenes):
+`run_loopback.py` calls `sim_runtime.prepare_runtime()`, which builds
+`@unitree_mujoco//:unitree_mujoco` with Bazel and lays out
+`data/loopback/sim/` (gitignored, recreated per run):
 
-```bash
-# 1. Simulator dependencies not installed system-wide (yaml-cpp; MuJoCo is
-#    a system dependency: source at ~/mujoco, libraries in /usr/local/lib,
-#    exposed through the ./mujoco shim the simulator's CMake expects)
-#    -> built into a scratch prefix by the bootstrap itself
-
-# 2. Install the vendored SDK into the scratch prefix (the simulator's
-#    find_package sees the prefix first; it hard-codes /opt/unitree_robotics)
-
-# 3. Build the vendored simulator in place
-#    third-party/unitree_mujoco/simulate/build/unitree_mujoco
-
-# 4. Install the versioned harness scenes (evaluation/hardware/scenes/)
-#    into third-party/unitree_mujoco/unitree_robots/go2/
 ```
+bin/unitree_mujoco   copy of the Bazel-built simulator
+lib/                 libddsc.so.0, libddscxx.so.0 (runpath $ORIGIN/../lib)
+config.yaml          upstream config with robot go2, domain 1, interface lo
+                     and the absolute scene path (read from <bin>/..)
+model/go2.xml,assets symlinks into the submodule
+model/scene_*.xml    the harness scenes (evaluation/hardware/scenes/)
+model/go2_track.xml  go2.xml + a trackcom camera on base_link (generated;
+                     fails loudly if the base_link anchor moved)
+```
+
+Nothing is written into the submodule; there is no scratch prefix and no
+system MuJoCo.
 
 ### 3.3 Running the simulator (harness-managed, never manual)
 
+The runner starts one simulator per stage from the runtime directory, on a
+private Xvfb display it owns (`--display :N` reuses an existing one):
+
 ```bash
-xvfb-run -a -s "-screen 0 1280x1024x24" \
-  "$UNITREE_MUJOCO_DIR/simulate/build/unitree_mujoco" \
-    -r go2 -s scene.xml -i <domain_id> -n lo
+DISPLAY=:<xvfb> data/loopback/sim/bin/unitree_mujoco
 ```
 
-- `-s` accepts **absolute paths** — stage scripts pass a custom scene when
-  needed (e.g. a flat-only copy of `scene.xml` for Stage 3/5 determinism).
-- Config file lives at `<exe_dir>/../config.yaml`; CLI flags override. The
-  harness always passes `-i`/`-n` explicitly.
+- Domain, interface and scene come from `config.yaml`; CLI flags (`-r`,
+  `-s`, `-i`, `-n`) still override it for manual runs, and `-s` accepts
+  absolute paths.
 - Domain allocation: loopback default **1**; parallel workers use
   `100 + worker_id`. One simulator per domain — two sims on one domain
   cross-talk silently.
@@ -126,6 +135,8 @@ xvfb-run -a -s "-screen 0 1280x1024x24" \
 - LogServer contention: each worker's config sets a distinct
   `[logserver] server_port` (5501, 5502, …) — do not run parallel workers
   against the default 5500.
+- Screenshots use ImageMagick's `import` on the viewer's 3D viewport; when
+  it is not installed the stages run without screenshots.
 
 ### 3.4 Probe tooling
 
@@ -275,7 +286,7 @@ timing is nondeterministic.
 quadcontrol/
   pytest.ini                          # registers markers: loopback, go2_hardware, rl_export
   evaluation/hardware/
-    bootstrap_sim.sh                  # §3.2
+    sim_runtime.py                    # §3.2: Bazel build + runtime dir + Xvfb
     sim_launcher.py                   # start/stop simulator: domain, scene, xvfb, PID, logs
     probe_lowstate.py                 # independent lowstate subscriber (§3.4)
     spy_lowcmd.py                     # lowcmd verifier: CRC, sentinels, damping frames

@@ -3,6 +3,8 @@ ROOT           := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 APP            := /app
 IMAGE          ?= ula:dev
 CONTAINER_NAME ?= ula-dev
+PLATFORM       ?=
+DOCKER_PLATFORM = $(if $(PLATFORM),--platform $(PLATFORM))
 DOCKER_GPU_FLAGS ?= #--gpus all -e NVIDIA_VISIBLE_DEVICES=all -e NVIDIA_DRIVER_CAPABILITIES=all
 EXTRA_DOCKER_RUN_ARGS ?=
 NOTEBOOK_PORT  ?= 8888
@@ -14,7 +16,7 @@ TTY_FLAGS      := $(shell [ -t 0 ] && echo -it || echo -i)
 XAUTH_FILE     := $(shell test -n "$$XAUTHORITY" && echo "$$XAUTHORITY" || echo "/tmp/.Xauthority")
 
 # ~/ula is mounted at /app.
-DOCKER_RUN_FLAGS = --network=host \
+DOCKER_RUN_FLAGS = $(DOCKER_PLATFORM) --network=host \
 	-v $(ROOT):$(APP) \
 	-v $(HOME)/.cache:/root/.cache \
 	--shm-size=4gb \
@@ -50,7 +52,7 @@ help: ## Show common Make targets
 .PHONY: docker-build docker-run docker-up docker-exec docker-exec-run docker-stop docker-rm docker-logs docker-run-jupyter docker-up-jupyter
 
 docker-build: ## Build the dev image $(IMAGE) from docker/Dockerfile
-	docker build --network=host -t $(IMAGE) -f docker/Dockerfile docker
+	docker build $(DOCKER_PLATFORM) --network=host -t $(IMAGE) -f docker/Dockerfile docker
 
 docker-run: ## Interactive disposable dev container (bash), repo mounted at /app
 	docker run $(DOCKER_RUN_FLAGS) -it --rm $(IMAGE)
@@ -135,7 +137,7 @@ CONTROLLER_BIN := src/controller/bin
 CONTROLLER_LIB := src/controller/lib
 GO2_TARGETS    := //src/controller:go2robot //src/controller:go2bench //src/controller:go2probe
 
-.PHONY: controller go2 test train
+.PHONY: controller go2 loopback test train
 
 controller: ## Build simulation + robot with Bazel and install them with sim.sh/robot.sh into src/controller/bin
 	$(call in_container,bazel build --jobs=$(BAZEL_JOBS) //src/controller:simulation //src/controller:robot)
@@ -145,6 +147,10 @@ go2: ## Build the Go2 executables (go2robot, go2bench, go2probe) and install the
 	$(call in_container,bazel build --jobs=$(BAZEL_JOBS) $(GO2_TARGETS))
 	$(call in_container,install -D -m 0755 -t $(CONTROLLER_BIN) bazel-bin/src/controller/go2robot bazel-bin/src/controller/go2bench bazel-bin/src/controller/go2probe src/controller/scripts/go2*.sh)
 	$(call in_container,install -D -m 0755 -t $(CONTROLLER_LIB) third-party/unitree_sdk2/thirdparty/lib/\$$(uname -m)/libddsc.so.0 third-party/unitree_sdk2/thirdparty/lib/\$$(uname -m)/libddscxx.so.0)
+
+loopback: go2 ## Run the Go2 loopback stages 1-7 against the unitree_mujoco simulator (builds it; artefacts in data/loopback/)
+	$(call in_container,bazel build --jobs=$(BAZEL_JOBS) @unitree_mujoco//:unitree_mujoco)
+	$(call in_container,python3 evaluation/hardware/run_loopback.py --stage all)
 
 test: ## Run all Bazel tests (controller C++ tests) in the container
 	$(call in_container,bazel test --jobs=$(BAZEL_JOBS) //...)

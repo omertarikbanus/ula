@@ -18,14 +18,14 @@ Stages:
        keep the robot damped)
   all  all of the above in order
 
-The simulator is the in-repo vendored build (third-party/unitree_mujoco,
-built by bootstrap_sim.sh). Each stage runs in its own try block: a harness
-error fails that stage, kills its processes, and the remaining stages and
-the results file are still produced.
+The simulator is third-party/unitree_mujoco, built with Bazel
+(@unitree_mujoco//:unitree_mujoco) and run from a runtime directory under
+data/loopback/sim/ prepared by sim_runtime.py. It renders to a private Xvfb
+display unless --display names an existing one. Each stage runs in its own
+try block: a harness error fails that stage, kills its processes, and the
+remaining stages and the results file are still produced.
 
-Environment:
-  GO2_SIM_PREFIX_LIB simulator dep lib dir (default /tmp/opencode/prefix/lib)
-  DISPLAY            fallback display for the viewer (flag --display wins)
+Run it in the dev container: `make loopback`.
 """
 
 import argparse
@@ -36,23 +36,12 @@ import subprocess
 import sys
 import time
 
+import sim_runtime
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CONTROLLER = os.path.join(ROOT, "src", "controller")
 BIN = os.path.join(CONTROLLER, "bin")
-# The unitree_mujoco simulator is vendored in-repo (third-party/
-# unitree_mujoco, go2 model only); bootstrap_sim.sh builds it and installs
-# the harness scenes into its model directory.
-DEFAULT_SIM_BUILD = os.path.join(ROOT, "third-party", "unitree_mujoco",
-                                 "simulate", "build")
-# scene_track.xml = scene_hwtest.xml (1 ms physics) + a trackcom camera on
-# base_link selected as the initial viewer camera, so screenshots keep the
-# robot in frame while it walks.
-SCENE = os.path.join(ROOT, "third-party", "unitree_mujoco", "unitree_robots",
-                     "go2", "scene_track.xml")
-# Machine-specific dependency locations (overridable so the harness is not
-# hard-wired to one developer box).
-SIM_PREFIX_LIB = os.environ.get("GO2_SIM_PREFIX_LIB",
-                                "/tmp/opencode/prefix/lib")
+SIM_EXE = None  # runtime copy of the simulator, set in main()
 
 RESULTS = {}
 RESULTS_PATH = None
@@ -119,26 +108,28 @@ class Simulator:
         self.log = None
 
     def start(self):
-        env = dict(os.environ)
-        env["DISPLAY"] = self.display
-        env["LD_LIBRARY_PATH"] = (SIM_PREFIX_LIB + ":" +
-                                  env.get("LD_LIBRARY_PATH", ""))
+        env = dict(os.environ, DISPLAY=self.display)
         self.log = open(self.log_path, "w")
-        self.proc = subprocess.Popen(
-            [os.path.join(DEFAULT_SIM_BUILD, "unitree_mujoco"),
-             "-r", "go2", "-s", SCENE, "-i", "1", "-n", "lo"],
-            env=env, stdout=self.log, stderr=subprocess.STDOUT)
+        self.proc = subprocess.Popen([SIM_EXE], env=env, stdout=self.log,
+                                     stderr=subprocess.STDOUT)
         time.sleep(3.0)  # DDS discovery + startup-pose settle
         if self.proc.poll() is not None:
             raise RuntimeError("simulator exited at startup; see "
                                + self.log_path)
 
     def screenshot(self, path):
-        # Crop to the viewer's 3D viewport (the rest is UI panels and
-        # unused virtual-display area).
-        subprocess.run(["import", "-display", self.display, "-window",
-                        "root", "-crop", "314x682+270+0", "+repage", path],
-                       timeout=30)
+        # Grab the viewer's 3D viewport directly from Xvfb. Capture failure
+        # does not invalidate control checks, but must not pass silently.
+        try:
+            subprocess.run(
+                ["ffmpeg", "-nostdin", "-y", "-loglevel", "error",
+                 "-f", "x11grab", "-video_size", "314x682",
+                 "-i", f"{self.display}+270,0", "-frames:v", "1",
+                 "-threads", "1", "-update", "1", path],
+                timeout=10, check=True,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            print(f"[WARN] could not capture {path}: {exc}")
 
     def stop(self):
         _stop(self.proc)
@@ -394,8 +385,9 @@ def fault_stage(out, display, name, extra_config, expect_warning,
         # Logging is on so the estop latch is observable in the CSV; the
         # harness also removes any stale file first (a very early fatal
         # could exit before the supervisor's own unlink runs).
-        csv_path = os.path.join(ROOT, "data", "current", "logs_go2.csv")
-        os.remove(csv_path)
+        csv_path = os.path.join(CONTROLLER, "data", "current", "logs_go2.csv")
+        if os.path.exists(csv_path):
+            os.remove(csv_path)
         extra = (extra_config +
                  f"\n[supervisor]\nexit_time = {exit_s}"
                  "\n[supervisor.log]\nenable = true")
@@ -465,43 +457,28 @@ def fault_stage(out, display, name, extra_config, expect_warning,
         sim.stop()
 
 
-def main():
-    global RESULTS_PATH
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", default="all",
-                        choices=["1", "2", "3", "4", "5", "6", "7", "all"])
-    parser.add_argument("--display", default=":97")
-    args = parser.parse_args()
-
-    out = os.path.join(ROOT, "data", "loopback",
-                       time.strftime("%Y%m%d-%H%M%S"))
-    os.makedirs(out, exist_ok=True)
-    RESULTS_PATH = os.path.join(out, "RESULTS.txt")
-    print(f"artifacts: {out}")
-
-    stages = (["1", "2", "3", "4", "5", "6", "7"] if args.stage == "all"
-              else [args.stage])
+def run_stages(stages, out, display):
     for s in stages:
         try:
             if s == "1":
-                stage1(out, args.display)
+                stage1(out, display)
             elif s == "2":
-                bench_stage(out, args.display, "stage2_signs", "probe-signs",
+                bench_stage(out, display, "stage2_signs", "probe-signs",
                             30, shots=[(4, "stage2_signs.png")])
-                bench_stage(out, args.display, "stage2_sat", "probe-sat", 30)
+                bench_stage(out, display, "stage2_sat", "probe-sat", 30)
             elif s == "3":
-                bench_stage(out, args.display, "stage3", "stand", 14,
+                bench_stage(out, display, "stage3", "stand", 14,
                             shots=[(5, "stage3_mid.png"),
                                    (5, "stage3_hold.png")])  # cumulative
             elif s == "4":
-                robot_stage(out, args.display, "stage4", "", 32,
+                robot_stage(out, display, "stage4", "", 32,
                             shots=[(4, "stage4_standup.png"),
                                    (5, "stage4_balance.png"),
                                    (6, "stage4_trot_a.png"),
                                    (6, "stage4_trot_b.png"),
                                    (8, "stage4_trot_c.png")])
             elif s == "5":
-                robot_stage(out, args.display, "stage5",
+                robot_stage(out, display, "stage5",
                             "[control_parameters]\ncontrol_mode = 5\n"
                             "[supervisor]\nauto_transitions = false\n"
                             "exit_time = 25", 30,
@@ -511,27 +488,55 @@ def main():
                                    (6, "stage5_policy_c.png")],
                             min_dx=1.0)
             elif s == "6":
-                stage6(out, args.display)
+                stage6(out, display)
             elif s == "7":
                 # Roll path: a tiny roll limit arms normally (the arming
                 # hysteresis uses its own thresholds) and then trips.
-                fault_stage(out, args.display, "stage7",
+                fault_stage(out, display, "stage7",
                             "[go2_safety]\nfall_roll = 0.001",
                             "fall detected", 0x8)
                 # Deadman path: no remote exists in loopback, so the first
                 # non-passive mode must trip the deadman.
-                fault_stage(out, args.display, "stage7_deadman",
+                fault_stage(out, display, "stage7_deadman",
                             "[go2_safety]\ndeadman_required = true",
                             "deadman violated", 0x2)
                 # Height path: a height limit above the standing pose trips
                 # the fall gate through the height criterion.
-                fault_stage(out, args.display, "stage7_height",
+                fault_stage(out, display, "stage7_height",
                             "[go2_safety]\nfall_height = 0.5",
                             "fall detected", 0x8)
         except Exception as e:  # noqa: BLE001 - a harness error must not
             # eat the results of the other stages; fail this one and run on.
             record(f"stage{s}", "harness_error", False, f"{type(e).__name__}: "
                                                           f"{e}")
+
+
+def main():
+    global RESULTS_PATH, SIM_EXE
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stage", default="all",
+                        choices=["1", "2", "3", "4", "5", "6", "7", "all"])
+    parser.add_argument("--display",
+                        help="existing X display (default: a private Xvfb)")
+    args = parser.parse_args()
+
+    out = os.path.join(ROOT, "data", "loopback",
+                       time.strftime("%Y%m%d-%H%M%S"))
+    os.makedirs(out, exist_ok=True)
+    RESULTS_PATH = os.path.join(out, "RESULTS.txt")
+    print(f"artifacts: {out}")
+    SIM_EXE = sim_runtime.prepare_runtime()
+    xvfb = sim_runtime.VirtualDisplay()
+    if args.display is None:
+        xvfb.start()
+        args.display = xvfb.name
+
+    stages = (["1", "2", "3", "4", "5", "6", "7"] if args.stage == "all"
+              else [args.stage])
+    try:
+        run_stages(stages, out, args.display)
+    finally:
+        xvfb.stop()
     _write_results()
     print("\n" + _summary())
     if not RESULTS:

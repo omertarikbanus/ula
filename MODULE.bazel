@@ -9,6 +9,11 @@ bazel_dep(name = "pybind11_bazel", version = "3.0.3")
 bazel_dep(name = "rules_cc", version = "0.2.22")
 bazel_dep(name = "rules_python", version = "2.3.2")
 
+# Dependencies of the unitree_mujoco loopback simulator (GLFW comes from the dev
+# image, like GL).
+bazel_dep(name = "boost.program_options", version = "1.90.0.bcr.1")
+bazel_dep(name = "yaml-cpp", version = "0.9.0.bcr.1")
+
 # Python 3.12, the dev image's runtime: headers for the extension module and
 # the interpreter for py_wheel. Keep in step with abi/python_tag in
 # src/rl_env/BUILD.bazel.
@@ -52,6 +57,14 @@ new_local_repository(
     name = "unitree_sdk2",
     build_file = "//bazel:unitree_sdk2.BUILD",
     path = "third-party/unitree_sdk2",
+)
+
+# unitree_mujoco: the MuJoCo-based Go2 simulator that the loopback tests
+# (evaluation/hardware) run the Go2 executables against.
+new_local_repository(
+    name = "unitree_mujoco",
+    build_file = "//bazel:unitree_mujoco.BUILD",
+    path = "third-party/unitree_mujoco",
 )
 
 # LibTorch for the Go2 policy backend, taken from the torch wheel installed in
@@ -107,6 +120,17 @@ http_archive(
         "@envpool//third_party/mujoco:windows_msvc_compat.patch",
         "@envpool//third_party/mujoco:windows_msvc_c11_compat.patch",
     ],
+    sha256 = "f6346a0bab22bc0db5cabfe299fd3819b8b9bab67907c1ec0d243c675635ea3d",
+    strip_prefix = "mujoco-3.11.0",
+    urls = ["https://github.com/google-deepmind/mujoco/archive/refs/tags/3.11.0.tar.gz"],
+)
+
+# The simulate UI of the same MuJoCo release (not part of EnvPool's BUILD file),
+# built on top of @mujoco for unitree_mujoco. Keep URL and sha256 identical to
+# @mujoco above.
+http_archive(
+    name = "mujoco_simulate",
+    build_file = "//bazel:mujoco_simulate.BUILD",
     sha256 = "f6346a0bab22bc0db5cabfe299fd3819b8b9bab67907c1ec0d243c675635ea3d",
     strip_prefix = "mujoco-3.11.0",
     urls = ["https://github.com/google-deepmind/mujoco/archive/refs/tags/3.11.0.tar.gz"],

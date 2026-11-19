@@ -26,6 +26,7 @@
 #include <unitree/robot/channel/channel_subscriber.hpp>
 
 #include "core/EstopLatch.hh"
+#include "core/PlantHealth.hh"
 #include "core/RemoteState.hh"
 #include "hardware/IMUHW.hh"
 #include "hardware/MotorHW.hh"
@@ -54,7 +55,8 @@ class LogServer;
  */
 class MdlUnitreeDriver : public rtcore::Module,
                          public quadruped::EstopLatch,
-                         public quadruped::RemoteStateProvider {
+                         public quadruped::RemoteStateProvider,
+                         public quadruped::PlantHealthProvider {
  public:
   MdlUnitreeDriver();
   ~MdlUnitreeDriver() override;
@@ -108,7 +110,7 @@ class MdlUnitreeDriver : public rtcore::Module,
     kEstopFall = quadruped::estop::kFall,  // MdlGo2Safety fall detection
   };
 
-  uint32_t estopFlags() const { return _estop_flags.load(); }
+  uint32_t estopFlags() const override { return _estop_flags.load(); }
   /** \brief Latch estop bits (fall/deadman: MdlGo2Safety). While any bit is
    * set, assembleAndPublish_() emits damping wire commands. */
   void latchEstop( uint32_t flags ) override;
@@ -116,7 +118,7 @@ class MdlUnitreeDriver : public rtcore::Module,
    * staleness latch (B5); a persisting condition re-latches. No in-tree
    * caller today -- a process restart is currently the only way back. */
   void clearLatchedEstop();
-  bool stateFresh() const;
+  bool stateFresh() const override;
   int64_t stateAgeUs() const;
 
   /** \brief Master servo switch. When false, frames are published with

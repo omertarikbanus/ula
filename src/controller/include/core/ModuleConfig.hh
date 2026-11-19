@@ -52,6 +52,9 @@ const std::map<ModuleId_t, ModuleConfig_t, ModuleCompare_t> moduleConfig = {
   { {"MdlControlParams", -1}, { 1, 0, SENSING_MODULES } },
   { {"MdlLegController", -1}, { 1, 0, SENSING_MODULES + 1 } },
   { {"MdlStateEstimator", -1}, { 1, 0, SENSING_MODULES + 2 } },
+  // Single owner of the simulator operator snapshot: after sensing and
+  // before its consumers (MdlDesiredState, Supervisor).
+  { {"MdlOperatorInput", -1}, { 1, 0, SENSING_MODULES + 3 } },
   { {"MdlDesiredState", -1},  { 1, 0, USER_CONTROLLERS } },
   { {"MdlConvexMPC", -1},     { 1, 0, USER_CONTROLLERS + 1 } },
   { {"MdlCtGaitScheduler", -1}, { 1, 0, USER_CONTROLLERS + 2 } },

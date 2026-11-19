@@ -42,7 +42,7 @@ Fixes made in this audit (all inside `quadcontrol/`):
 | Don't export qpOASES symbols from `go2robot` (`LINKER:--exclude-libs,libqpoases.a`); verified with `nm -D` | `src/supervisor/CMakeLists.txt` (now the version script `src/controller/go2robot.lds` on the `go2robot` target) |
 | `go2probe lowstate` also subscribes to `rt/sportmodestate` and reports base position, travel and minimum height (`PROBE BASE` line) | `src/supervisor/go2probe.cc` |
 | Harness runs controllers from `bin/`; new `controller_ran` check (exit code 0, full duration, no `[EE]`, URDF parsed); upright requires `z > 0.17 m`; new `base_travel` check (stage 5 requires `dx ≥ 1 m`); results keyed by stage; screenshot delays fixed (they are cumulative); fault injection added as stage 6 | `evaluation/hardware/run_loopback.py` |
-| Tracking camera (`trackcom` on `base_link`) so screenshots keep the robot in frame. The harness scenes are now versioned, and bootstrap installs them into the simulator tree (before this, `scene_hwtest.xml` existed only as a hand-edited scratch file) | `evaluation/hardware/scenes/`, `evaluation/hardware/bootstrap_sim.sh` |
+| Tracking camera (`trackcom` on `base_link`) so screenshots keep the robot in frame. The harness scenes are versioned and installed into the runtime model directory (before this, `scene_hwtest.xml` existed only as a hand-edited scratch file) | `evaluation/hardware/scenes/`, `evaluation/hardware/sim_runtime.py` |
 
 ## Stage-4 root cause and fixes (2026-10-25)
 
@@ -365,27 +365,55 @@ Verdicts: **OK** = implemented and matches the SDK contract; **GAP** = missing;
 
 ## How to reproduce
 
-The `unitree_mujoco` simulator is **vendored in the repo** at
-`third-party/unitree_mujoco` (upstream `github.com/unitreerobotics/
-unitree_mujoco`, go2 model only, 29 MB; the dead `fmt` link entry already
-removed from its `simulate/CMakeLists.txt`). `bootstrap_sim.sh` builds it
-in place and installs the harness scenes
-(`evaluation/hardware/scenes/`) into its model directory. Build
-dependencies that stay outside the repo: yaml-cpp and the vendored
-`unitree_sdk2` install into a scratch prefix (default
-`/tmp/opencode/prefix`), and **MuJoCo is a system dependency** (source at
-`~/mujoco`, libraries in `/usr/local/lib`; the bootstrap exposes it to the
-simulator through the `mujoco` shim layout its CMakeLists expects).
+Everything builds and runs in the dev container (`make docker-up`). The
+`unitree_mujoco` simulator is the unmodified upstream submodule at
+`third-party/unitree_mujoco` (`1eb6642`, go2 model only), built with Bazel
+through the overlay `bazel/unitree_mujoco.BUILD`
+(`@unitree_mujoco//:unitree_mujoco`). Its MuJoCo is **3.11.0**, the one
+MuJoCo of the build (`@mujoco`, built from source); the loopback plant
+therefore changed from the system MuJoCo 3.4.1 of the pre-monorepo runs.
+The `simulate` UI comes from the same 3.11.0 archive
+(`bazel/mujoco_simulate.BUILD`); yaml-cpp and Boost.program_options come
+from the Bazel Central Registry, GLFW from the dev image. Nothing is
+written into the submodule and there is no scratch prefix.
 
 ```bash
-make go2
-bash evaluation/hardware/bootstrap_sim.sh        # builds third-party/unitree_mujoco
-Xvfb :97 -screen 0 1280x1024x24 &                 # if no display is running
-DISPLAY=:97 python3 evaluation/hardware/run_loopback.py --stage all
-cat data/loopback/<timestamp>/RESULTS.txt         # screenshots next to it
+make loopback          # builds the simulator + go2 binaries, runs stages 1-7
+cat data/loopback/<timestamp>/RESULTS.txt
+```
+
+`make loopback` is `make go2` plus, in the container:
+
+```bash
+bazel build @unitree_mujoco//:unitree_mujoco
+python3 evaluation/hardware/run_loopback.py --stage all   # or --stage 5
+```
+
+The runner builds/locates the simulator itself and prepares a runtime
+directory under the gitignored `data/loopback/sim/`
+(`evaluation/hardware/sim_runtime.py`): `bin/unitree_mujoco` (copy of the
+Bazel binary), `lib/` (DDS libraries; runpath `$ORIGIN/../lib`),
+`config.yaml` (domain 1, interface `lo`, absolute scene path), and `model/`
+with the submodule's `go2.xml` + `assets` (symlinks), the harness scenes
+from `evaluation/hardware/scenes/` and the generated `go2_track.xml`
+(`go2.xml` plus a `trackcom` camera on `base_link`). It starts its own Xvfb
+on a free display (`--display :N` uses an existing one); screenshots need
+ImageMagick's `import` and are skipped when it is absent.
+
+Stage 5 needs the exported deploy policy at
+`src/controller/data/policies/rudin_v1_seed1/` (gitignored), from the
+rsl_rl checkpoint the pipeline was tuned on:
+
+```bash
+docker exec -w /app/src/controller ula-dev python3 tools/export_deploy_policy.py \
+  --checkpoint /ws/envpool/data/rudin_unitree/v1_seed1/model_1500.pt \
+  --line joint_pd --output data/policies/rudin_v1_seed1/
 ```
 
 Stage 4 (MIT mode) trots in place; stage 5 (RL) walks forward 6+ m at its
-commanded 0.4 m/s. Enable controller-side CSV logging with
+commanded 0.4 m/s. Both are timing-sensitive: with another heavy job on the
+box the plant and the 500 Hz control loop jitter, and stage 5 can dip to the
+0.15 m fall-height limit mid-walk and latch its estop. Enable controller-side
+CSV logging with
 `-c '[supervisor.log]\nenable = true'` (writes `data/current/logs_go2.csv`;
 the logger runs unpinned from the control CPUs).

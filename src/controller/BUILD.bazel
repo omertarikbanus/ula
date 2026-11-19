@@ -159,6 +159,18 @@ cc_library(
     ],
 )
 
+# Single operator snapshot transport and its decoder/adapter.  Header-only
+# consumers (Supervisor, MdlDesiredState) share the one MdlOperatorInput
+# instance; only this library opens the POSIX shm object.
+cc_library(
+    name = "operator_input",
+    srcs = [
+        "src/supervisor/OperatorSnapshot.cc",
+        "src/supervisor/OperatorSnapshotInput.cc",
+    ],
+    deps = [":headers"],
+)
+
 # Modules of the model-predictive pipeline and the stand-up behaviour.
 cc_library(
     name = "modules",
@@ -167,6 +179,7 @@ cc_library(
         "src/modules/MdlDesiredState.cc",
         "src/modules/MdlDrawSquare.cc",
         "src/modules/MdlLegControl.cc",
+        "src/modules/MdlOperatorInput.cc",
         "src/modules/MdlStandUp.cc",
     ],
     hdrs = [
@@ -174,6 +187,7 @@ cc_library(
         "include/modules/MdlDesiredState.hh",
         "include/modules/MdlDrawSquare.hh",
         "include/modules/MdlLegControl.hh",
+        "include/modules/MdlOperatorInput.hh",
         "include/modules/MdlStandUp.hh",
     ],
     deps = [
@@ -183,8 +197,10 @@ cc_library(
         ":headers",
         ":input",
         ":mpc",
+        ":operator_input",
         ":parameters",
         ":utilities",
+        "@rtrobot//:rtcore",
     ],
 )
 
@@ -444,4 +460,28 @@ cc_test(
     srcs = ["src/tests/test_unitree_joint_map.cc"],
     copts = ["-UNDEBUG"],
     deps = [":unitree_joint_map"],
+)
+
+# Pure operator mode arbiter for the isolated Go2/MuJoCo acceptance path.
+# Header-only and free of DDS/motor/policy/platform dependencies, so this
+# test builds and runs without the hardware libraries.
+cc_test(
+    name = "test_operator_mode_arbiter",
+    srcs = [
+        "include/supervisor/OperatorModeArbiter.hh",
+        "src/tests/test_operator_mode_arbiter.cc",
+    ],
+    includes = ["include"],
+    copts = ["-UNDEBUG"],
+)
+
+# Integration test for the shared operator snapshot, the adapter's
+# cached-tick/freshness contract, the legal mode-request gate and the sensed
+# stand-up/plant monitor.  It uses a POSIX shm object created by the test and
+# no DDS, hardware or simulator.
+cc_test(
+    name = "test_operator_input",
+    srcs = ["src/tests/test_operator_input.cc"],
+    copts = ["-UNDEBUG"],
+    deps = [":operator_input"],
 )

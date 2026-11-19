@@ -15,6 +15,7 @@
 #include "modules/MdlControlParams.hh"
 #include "modules/MdlConvexMPC.hh"
 #include "modules/MdlDesiredState.hh"
+#include "modules/MdlOperatorInput.hh"
 #include "modules/MdlLegController.hh"
 #include "modules/MdlCtGaitScheduler.hh"
 #include "modules/MdlFootstepPlanner.hh"
@@ -32,6 +33,7 @@ static quadruped::MdlControlParams* _controlParams = nullptr;
 static quadruped::MdlLegController* _legController = nullptr;
 static MdlStateEstimator* _stateEstimator = nullptr;
 static quadruped::MdlDesiredState* _desiredState = nullptr;
+static quadruped::MdlOperatorInput* _operatorInput = nullptr;
 static quadruped::MdlConvexMPC* _convexMpc = nullptr;
 static quadruped::MdlCtGaitScheduler* _ctGaitScheduler = nullptr;
 static quadruped::MdlFootstepPlanner* _footstepPlanner = nullptr;
@@ -46,6 +48,7 @@ void AddCoreModules( ModuleManager *mgr ) {
   CREATE_MODULE(mgr, quadruped::MdlControlParams, _controlParams);
   CREATE_MODULE(mgr, quadruped::MdlLegController, _legController);
   CREATE_MODULE(mgr, MdlStateEstimator, _stateEstimator );
+  CREATE_MODULE(mgr, quadruped::MdlOperatorInput, _operatorInput);
   CREATE_MODULE(mgr, quadruped::MdlDesiredState, _desiredState);
   CREATE_MODULE(mgr, quadruped::MdlConvexMPC, _convexMpc);
   CREATE_MODULE(mgr, quadruped::MdlCtGaitScheduler, _ctGaitScheduler);
@@ -68,6 +71,7 @@ void ActivateCoreModules(ModuleManager *mgr ) {
   ACTIVATE_MODULE(mgr, _controlParams);
   ACTIVATE_MODULE(mgr, _legController);
   ACTIVATE_MODULE(mgr, _stateEstimator);
+  ACTIVATE_MODULE(mgr, _operatorInput);
   ACTIVATE_MODULE(mgr, _desiredState);
   ACTIVATE_MODULE(mgr, _go2Safety);
   // Behavioral controllers are activated by Supervisor.
@@ -83,6 +87,7 @@ void DeactivateCoreModules(ModuleManager *mgr ) {
   DEACTIVATE_MODULE(mgr, _ctGaitScheduler);
   DEACTIVATE_MODULE(mgr, _convexMpc);
   DEACTIVATE_MODULE(mgr, _desiredState);
+  DEACTIVATE_MODULE(mgr, _operatorInput);
   DEACTIVATE_MODULE(mgr, _stateEstimator);
   DEACTIVATE_MODULE(mgr, _legController);
   DEACTIVATE_MODULE(mgr, _controlParams);
@@ -102,6 +107,7 @@ void RemoveCoreModules(ModuleManager *mgr ) {
   DESTROY_MODULE(mgr, _ctGaitScheduler);
   DESTROY_MODULE(mgr, _convexMpc);
   DESTROY_MODULE(mgr, _desiredState);
+  DESTROY_MODULE(mgr, _operatorInput);
   DESTROY_MODULE(mgr, _stateEstimator);
   DESTROY_MODULE(mgr, _legController);
   DESTROY_MODULE(mgr, _controlParams);
