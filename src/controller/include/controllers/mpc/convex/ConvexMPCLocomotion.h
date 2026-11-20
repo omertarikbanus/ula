@@ -2,7 +2,6 @@
 #define CHEETAH_SOFTWARE_CONVEXMPCLOCOMOTION_H
 
 #include <controllers/FootSwingTrajectory.h>
-#include <controllers/mpc/sparse/SparseCMPC.h>
 #include "control/ControlMessages.hh"
 #include "estimators/StateEstimatorTypes.hh"
 #include "controllers/LegController.h"
@@ -135,7 +134,6 @@ private:
   float _x_vel_des = 0.;
   float _y_vel_des = 0.;
 
-  bool _sparse_params_set = false;
 
   // High speed running
   // Overwritten from _parameters->body_height on every run(); this default is
@@ -149,8 +147,6 @@ private:
   void updateMPCIfNeeded(int* mpcTable, const quadruped::StateEstimate<float>& state_est,
                          bool omniMode);
   void solveDenseMPC(int* mpcTable, const quadruped::StateEstimate<float>& state_est);
-  void solveSparseMPC(int* mpcTable, const quadruped::StateEstimate<float>& state_est);
-  void initSparseMPC();
   int iterationsBetweenMPC;
   int horizonLength;
   int default_iterations_between_mpc;
@@ -181,9 +177,7 @@ private:
   quadruped::MIT_UserParameters* _parameters = nullptr;
   CMPC_Jump jump_state;
 
-  vectorAligned<Vec12<double>> _sparseTrajectory;
 
-  SparseCMPC _sparseCMPC;
 
 };
 

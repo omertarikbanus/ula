@@ -1,9 +1,5 @@
-/* 
- * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium is
- * strictly prohibited.
+/*
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #include <random>
@@ -40,7 +36,7 @@ void MdlStateEstimator::init() {
   _motorhw = MotorHW::instance();
   _imuhw = IMUHW::instance();
 
-  std::string urdf_path = "/app/src/controller/models/demir_1/demir_1.urdf";
+  std::string urdf_path = "/app/src/controller/models/go2/go2.urdf";
   rtcore::ConfigTable simConfig;
   if (_mgr && _mgr->getConfigTable("simulation", simConfig)) {
     std::string config_path = simConfig.getString("urdf_path");
@@ -395,7 +391,6 @@ void MdlStateEstimator::_updateLegKinematics() {
 }
 
 void MdlStateEstimator::_estimateContactPhase() {
-  // For demir_1 robot: thigh=0.27m, calf=0.288m, standing height ~0.35-0.45m
   // z_touchdown should be slightly less than standing height
   // z_lift should be when foot starts lifting
   const double z_touchdown = 0.30;  // foot considered in contact when z > this

@@ -24,8 +24,8 @@ module design and parameter system.
 - Controller Libraries: Ported MIT algorithms live under `include/controllers`
   and `src/controllers`, with shared math/dynamics in `include/dynamics`,
   `include/math`, and `include/utilities`.
-- Third-Party: External libraries live under `third-party` (JCQP, OSQP,
-  Goldfarb, qpOASES). These are used as-is.
+- Third-Party: External libraries live under `third-party` (Goldfarb,
+  qpOASES). These are used as-is.
 
 ## Module Structure
 
@@ -84,7 +84,7 @@ Current Supervisor states:
 - RL_LOCOMOTION (`ControlMode::kRlLocomotion`) -- runs `RLPipelineRuntime`'s
   8-module pipeline (gait scheduler, footstep planner, RL command source,
   locomotion state, WBIC) so a residual-RL policy commands the same WBIC the
-  MPC baseline uses. See `evaluation/README.md` and `docs/controller/docs/archive/gamma-line-record.md`
+  MPC baseline uses. See `evaluation/README.md` (older records: the git tag `pass1`)
   for the trained lines (Beta1-3, Gamma1-4) built on this state.
 
 Other Cheetah states are excluded for now.
@@ -100,20 +100,20 @@ Other Cheetah states are excluded for now.
   the repository root: `MODULE.bazel` pins MuJoCo 3.11 and the third-party
   dependencies, and `bazel/` holds the BUILD files for the source checkouts.
 - `src/controller/BUILD.bazel` defines the controller libraries in layers
-  (`:headers`, `:utilities`, `:dynamics`, `:input`, `:parameters`,
+  (`:headers`, `:utilities`, `:dynamics`, `:input`,
   `:estimators`, `:controllers`, `:mpc`, `:rl_modules`, `:modules`,
-  `:mujoco_sim`, `:mujoco_sim_offscreen`, `:mujoco_sim_hw`, `:robot_hw`, `:supervisor`, `:rl_runtime`,
-  `:core`) plus the `:simulation` and `:robot` binaries and the C++ tests.
+  `:mujoco_sim`, `:mujoco_sim_offscreen`, `:mujoco_sim_hw`, `:supervisor`, `:rl_runtime`,
+  `:core`) plus the `:simulation` binary and the C++ tests.
 - MuJoCo is linked from the Bazel build (no system-MuJoCo option). The vendored
-  optimization libraries (qpOASES, osqp, JCQP, Goldfarb) are built by their own
+  optimization libraries (qpOASES, Goldfarb) are built by their own
   `BUILD.bazel` files under `third-party/`; `rtrobot` is a submodule built from
   `bazel/rtrobot.BUILD`.
-- `make controller` builds and installs the two binaries and their wrapper
-  scripts into `src/controller/bin/`; `make test` runs `bazel test //...` in
+- `make controller` builds and installs the `simulation` binary and its wrapper
+  script into `src/controller/bin/`; `make test` runs `bazel test //...` in
   the `ula-dev` container.
 
 See the repository root `README.md` and `AGENTS.md` for the current build and
-run steps; `docs/controller/docs/archive/` has older notes kept for provenance.
+run steps; older notes are kept in the git tag `pass1`.
 
 ## Codex Agent Change Summary
 

@@ -124,7 +124,7 @@ run: ## build + install + smoke, with timing
 # ---------------------------------------------------------------------------
 # Controller: build, install, test
 # ---------------------------------------------------------------------------
-# Bazel builds the simulation and robot executables in the dev container (the
+# Bazel builds the simulation executable in the dev container (the
 # same Ubuntu as the host, so they also run natively). The install target puts
 # them next to the wrapper scripts in src/controller/bin, where the evaluation
 # harness looks for them (it runs `bin/sim.sh`).
@@ -133,9 +133,9 @@ CONTROLLER_BIN := src/controller/bin
 
 .PHONY: controller test train
 
-controller: ## Build simulation + robot with Bazel and install them with sim.sh/robot.sh into src/controller/bin
-	$(call in_container,bazel build --jobs=$(BAZEL_JOBS) //src/controller:simulation //src/controller:robot)
-	$(call in_container,install -D -m 0755 -t $(CONTROLLER_BIN) bazel-bin/src/controller/simulation bazel-bin/src/controller/robot src/controller/scripts/sim.sh src/controller/scripts/robot.sh)
+controller: ## Build the simulation with Bazel and install it with sim.sh into src/controller/bin
+	$(call in_container,bazel build --jobs=$(BAZEL_JOBS) //src/controller:simulation)
+	$(call in_container,install -D -m 0755 -t $(CONTROLLER_BIN) bazel-bin/src/controller/simulation src/controller/scripts/sim.sh)
 
 test: ## Run all Bazel tests (controller C++ tests) in the container
 	$(call in_container,bazel test --jobs=$(BAZEL_JOBS) //...)

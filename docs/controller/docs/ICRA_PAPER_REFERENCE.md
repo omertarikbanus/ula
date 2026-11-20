@@ -95,9 +95,9 @@ paper prose. The paper should call it the proposed controller or our
 controller.
 
 The trained models, evaluation protocol, and final measured result are recorded
-in `docs/controller/docs/EPSILON_PROPOSED_MODEL.md`.
+in `docs/controller/docs/EPSILON_PROPOSED_MODEL.md` (the git tag `pass1`).
 
-`experiments/archive/run_ramp123.sh` trains three independent seeds, 0, 1, and 2, from
+`experiments/archive/run_ramp123.sh` (the git tag `pass1`) trains three independent seeds, 0, 1, and 2, from
 scratch. Each seed receives 85 M environment steps with 256 parallel
 environments. The horizon was selected because earlier runs continued to learn
 through approximately 70 M steps; the additional margin permits convergence to
@@ -131,7 +131,7 @@ identical to Rudin's horizontal training distribution.
 
 The three-seed Epsilon evaluation is complete as of 2026-09-15 and is the
 result of record: **77.29 +/- 1.15** over seeds 0, 1, 2 at n=100 per cell. See
-`docs/controller/docs/EPSILON_PROPOSED_MODEL.md` for the artifacts, per-force grids, and
+`docs/controller/docs/EPSILON_PROPOSED_MODEL.md` (the git tag `pass1`) for the artifacts, per-force grids, and
 provenance. `v9_explore` no longer supplies provisional numbers for the
 proposed arm. It remains the leading evaluated predecessor, and its
 five-stage chain is development history, not the paper training recipe. The
@@ -146,7 +146,7 @@ the current recipe incorporates the relevant longer-horizon and checkpoint
 selection lessons from both runs.
 
 Details, hashes, and negative development experiments remain in
-`docs/controller/docs/OURS_ARM_TRAINING.md`. They should not be prominent in paper-facing
+`docs/controller/docs/OURS_ARM_TRAINING.md` (the git tag `pass1`). They should not be prominent in paper-facing
 summaries unless needed to justify a final design choice.
 
 ### The capture-point clamp, and why it is not a confound
@@ -306,9 +306,9 @@ license to invent defaults during final data collection.
 |---|---|
 | current paper definition | this file |
 | evaluation commands, runtime injection, and metrics | `evaluation/README.md` |
-| proposed-controller development provenance | `docs/controller/docs/OURS_ARM_TRAINING.md` |
-| Rudin implementation history | `docs/controller/docs/RL_ONLY_BASELINE_STATUS.md` |
+| proposed-controller development provenance | `docs/controller/docs/OURS_ARM_TRAINING.md` at tag `pass1` |
+| Rudin implementation history | `docs/controller/docs/RL_ONLY_BASELINE_STATUS.md` at tag `pass1` |
 | official Rudin artifacts | `envpool/data/rudin_add_height/CONTENTS.md` |
 | architecture implementation | `docs/controller/docs/ARCHITECTURE.md` |
-| remaining work | `docs/controller/docs/OPEN_ITEMS.md` |
+| remaining work | `docs/controller/docs/OPEN_ITEMS.md` at tag `pass1` |
 | superseded force-pulse study | `evaluations/analysis/icra_record/` |

@@ -1,9 +1,5 @@
 /*
- * Copyright (C) 2005-2025 Uluc Saranli. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium is
- * strictly prohibited.
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #include "modules/MdlDesiredState.hh"

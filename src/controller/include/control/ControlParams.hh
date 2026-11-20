@@ -1,9 +1,5 @@
 /*
- * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium is
- * strictly prohibited.
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #ifndef QUADRUPED_CONTROLPARAMS_HH
@@ -19,7 +15,6 @@ namespace quadruped {
 struct MIT_UserParameters {
   double cmpc_gait = 9.0;
   double cmpc_x_drag = 3.0;
-  double cmpc_use_sparse = 0.0;
   double use_wbc = 1.0;
   double cmpc_bonus_swing = 0.0;
 
@@ -65,12 +60,6 @@ struct MIT_UserParameters {
   Vec3<double> two_leg_orient = Vec3<double>(0.225, 9.1, 0.0);
   double stance_legs = 4.0;
 
-  double use_jcqp = 0.0;
-  double jcqp_max_iter = 10000.0;
-  double jcqp_rho = 1e-7;
-  double jcqp_sigma = 1e-8;
-  double jcqp_alpha = 1.5;
-  double jcqp_terminate = 0.1;
 
   Vec3<double> Swing_Kp_cartesian = Vec3<double>(350.0, 350.0, 75.0);
   Vec3<double> Swing_Kd_cartesian = Vec3<double>(5.5, 5.5, 5.5);

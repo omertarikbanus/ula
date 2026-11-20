@@ -1,17 +1,15 @@
-# Controller (formerly quadcontrol): libraries, the `simulation` and `robot`
-# executables and the tests.
+# Controller: libraries, the `simulation` executable and the tests.
 #
 #   headers, utilities, dynamics, input, parameters, estimators, controllers
 #                    model, state estimation, leg and whole-body control
-#   mpc              convex (qpOASES/JCQP) and sparse (OSQP) MPC
+#   mpc              convex MPC (qpOASES)
 #   rl_modules       rtcore modules the RL pipeline runs (WBIC path)
 #   modules          the remaining rtcore modules (MPC, stand-up, ...)
 #   mujoco_sim       MuJoCo simulation driver and simulated hardware
-#   robot_hw         real-robot drivers (CAN motors, IMU, clock)
 #   supervisor       supervisor state machine
 #   rl_runtime       module graph the RL environment steps (//src/rl_env)
 #   core             module registry of the executables
-#   simulation/robot the executables; installed by `make controller`
+#   simulation       the executable; installed by `make controller`
 #
 # Eigen runs without vectorization in the whole build (--copt in .bazelrc).
 
@@ -34,8 +32,6 @@ cc_library(
             "include/controllers/mpc/**",
             "include/modules/MdlConvexMPC.hh",
             "include/modules/MdlDesiredState.hh",
-            "include/modules/MdlDrawSquare.hh",
-            "include/modules/MdlLegControl.hh",
             "include/modules/MdlStandUp.hh",
             "include/supervisor/RLPipelineRuntime.hh",
         ],
@@ -75,12 +71,6 @@ cc_library(
 )
 
 cc_library(
-    name = "parameters",
-    srcs = glob(["src/parameters/*.cc"]),
-    deps = [":headers"],
-)
-
-cc_library(
     name = "estimators",
     srcs = ["src/estimators/StateEstimators.cc"],
     deps = [
@@ -112,8 +102,6 @@ cc_library(
         ":dynamics",
         ":headers",
         ":utilities",
-        "//third-party/JCQP:jcqp",
-        "//third-party/osqp",
         "//third-party/qpOASES:qpoases",
     ],
 )
@@ -147,15 +135,11 @@ cc_library(
     srcs = [
         "src/modules/MdlConvexMPC.cc",
         "src/modules/MdlDesiredState.cc",
-        "src/modules/MdlDrawSquare.cc",
-        "src/modules/MdlLegControl.cc",
         "src/modules/MdlStandUp.cc",
     ],
     hdrs = [
         "include/modules/MdlConvexMPC.hh",
         "include/modules/MdlDesiredState.hh",
-        "include/modules/MdlDrawSquare.hh",
-        "include/modules/MdlLegControl.hh",
         "include/modules/MdlStandUp.hh",
     ],
     deps = [
@@ -165,14 +149,11 @@ cc_library(
         ":headers",
         ":input",
         ":mpc",
-        ":parameters",
         ":utilities",
     ],
 )
 
-# Simulated hardware shared by both MuJoCo driver variants. SimHW.cc and
-# robothw/SimHW.cc both implement hardware/SimHW.hh; never link both into one
-# binary.
+# Simulated hardware shared by both MuJoCo driver variants.
 cc_library(
     name = "mujoco_sim_hw",
     srcs = [
@@ -227,15 +208,6 @@ cc_library(
         ":mujoco_sim_hw",
         "@mujoco//:mujoco_stl_decoder_plugin_lib",
     ],
-)
-
-# Real-robot hardware: CAN motors, VectorNav IMU, real-time clock.
-cc_library(
-    name = "robot_hw",
-    srcs = glob(["src/hardware/robothw/*.cc"]),
-    hdrs = glob(["src/hardware/robothw/*.hh"]),
-    includes = ["src/hardware/robothw"],
-    deps = [":headers"],
 )
 
 cc_library(
@@ -293,18 +265,6 @@ cc_binary(
     ],
 )
 
-cc_binary(
-    name = "robot",
-    srcs = ["src/supervisor/main.cc"],
-    deps = [
-        ":core",
-        ":robot_hw",
-        ":supervisor",
-        "@rtrobot//:rtclient",
-        "@rtrobot//:rtcore",
-    ],
-)
-
 cc_test(
     name = "test_contact_friction",
     srcs = ["src/tests/test_contact_friction.cc"],
@@ -317,12 +277,3 @@ cc_test(
     ],
 )
 
-cc_test(
-    name = "test_quadruped_kinematics",
-    srcs = ["src/tests/test_quadruped_kinematics.cc"],
-    copts = ["-UNDEBUG"],
-    deps = [
-        ":dynamics",
-        ":headers",
-    ],
-)

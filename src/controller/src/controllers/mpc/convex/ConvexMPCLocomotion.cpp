@@ -51,7 +51,6 @@ ConvexMPCLocomotion::ConvexMPCLocomotion(float _dt, int _iterations_between_mpc,
   for(int i = 0; i < 4; i++)
     firstSwing[i] = true;
 
-  initSparseMPC();
 
    pBody_des.setZero();
    vBody_des.setZero();
@@ -81,14 +80,6 @@ void ConvexMPCLocomotion::_updateRobotParams(::Quadruped<float>* quad) {
 
   RobotState::setRobotParameters(total_mass, inertia_diag);
 
-  if (!_sparse_params_set) {
-    constexpr double kSparseMaxForce = 120.0;
-    Mat3<double> body_inertia_d = body_inertia.cast<double>();
-    _sparseCMPC.setRobotParameters(body_inertia_d,
-                                   static_cast<double>(total_mass),
-                                   kSparseMaxForce);
-    _sparse_params_set = true;
-  }
 }
 
 void ConvexMPCLocomotion::initialize(){
@@ -578,11 +569,7 @@ void ConvexMPCLocomotion::updateMPCIfNeeded(
         }
       }
     }
-    if(_parameters->cmpc_use_sparse > 0.5) {
-      solveSparseMPC(mpcTable, state_est);
-    } else {
-      solveDenseMPC(mpcTable, state_est);
-    }
+    solveDenseMPC(mpcTable, state_est);
     //printf("TOTAL SOLVE TIME: %.3f\n", solveTimer.getMs());
   }
 
@@ -633,8 +620,6 @@ void ConvexMPCLocomotion::solveDenseMPC(
 
   //printf("pz err: %.3f, pz int: %.3f\n", pz_err, x_comp_integral);
 
-  update_solver_settings(_parameters->jcqp_max_iter, _parameters->jcqp_rho,
-      _parameters->jcqp_sigma, _parameters->jcqp_alpha, _parameters->jcqp_terminate, _parameters->use_jcqp);
   //t1.stopPrint("Setup MPC");
 
   //cout << "dtMPC: " << dtMPC << "\n";
@@ -656,66 +641,3 @@ void ConvexMPCLocomotion::solveDenseMPC(
   }
 }
 
-void ConvexMPCLocomotion::solveSparseMPC(
-    int* mpcTable, const quadruped::StateEstimate<float>& state_est) {
-  // X0, contact trajectory, state trajectory, feet, get result!
-  const auto& seResult = state_est;
-
-  std::vector<ContactState> contactStates;
-  for(int i = 0; i < horizonLength; i++) {
-    contactStates.emplace_back(mpcTable[i*4 + 0], mpcTable[i*4 + 1], mpcTable[i*4 + 2], mpcTable[i*4 + 3]);
-  }
-
-  for(int i = 0; i < horizonLength; i++) {
-    for(u32 j = 0; j < 12; j++) {
-      _sparseTrajectory[i][j] = trajAll[i*12 + j];
-    }
-  }
-
-  Vec12<float> feet;
-  for(u32 foot = 0; foot < 4; foot++) {
-    for(u32 axis = 0; axis < 3; axis++) {
-      feet[foot*3 + axis] = pFoot[foot][axis] - seResult.position[axis];
-    }
-  }
-
-  _sparseCMPC.setX0(seResult.position, seResult.vWorld, seResult.orientation, seResult.omegaWorld);
-  _sparseCMPC.setContactTrajectory(contactStates.data(), contactStates.size());
-  _sparseCMPC.setStateTrajectory(_sparseTrajectory);
-  _sparseCMPC.setFeet(feet);
-  _sparseCMPC.run();
-
-  Vec12<float> resultForce = _sparseCMPC.getResult();
-
-  for(u32 foot = 0; foot < 4; foot++) {
-    Vec3<float> force(resultForce[foot*3], resultForce[foot*3 + 1], resultForce[foot*3 + 2]);
-    //printf("[%d] %7.3f %7.3f %7.3f\n", foot, force[0], force[1], force[2]);
-    f_ff[foot] = -seResult.rBody * force;
-    Fr_des[foot] = force;
-  }
-}
-
-void ConvexMPCLocomotion::initSparseMPC() {
-  Mat3<double> baseInertia;
-  baseInertia << 0.07, 0, 0,
-              0, 0.26, 0,
-              0, 0, 0.242;
-  double mass = 9;
-  double maxForce = 120;
-
-  std::vector<double> dtTraj;
-  for(int i = 0; i < horizonLength; i++) {
-    dtTraj.push_back(dtMPC);
-  }
-
-  Vec12<double> weights;
-  weights << 0.25, 0.25, 10, 2, 2, 20, 0, 0, 0.3, 0.2, 0.2, 0.2;
-  //weights << 0,0,0,1,1,10,0,0,0,0.2,0.2,0;
-
-  _sparseCMPC.setRobotParameters(baseInertia, mass, maxForce);
-  _sparseCMPC.setFriction(0.4);
-  _sparseCMPC.setWeights(weights, 4e-5);
-  _sparseCMPC.setDtTrajectory(dtTraj);
-
-  _sparseTrajectory.resize(horizonLength);
-}

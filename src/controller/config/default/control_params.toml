@@ -80,8 +80,6 @@ truth_noise_seed = 314
 cmpc_gait = 9
 # [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp in x compensation integral update.
 cmpc_x_drag = 3
-# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp to switch sparse/dense MPC solver.
-cmpc_use_sparse = 0
 # [active] Used by supervisor and locomotion controllers to enable/disable WBIC path.
 use_wbc = 1
 # [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp in swing foot placement.
@@ -142,18 +140,6 @@ two_leg_orient = [0.225, 9.1, 0.0]
 # [loaded-only] Read in src/modules/MdlControlParams.cc; no in-tree runtime consumer found.
 stance_legs = 4
 
-# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp and solver interface to select JCQP mode.
-use_jcqp = 0
-# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp -> update_solver_settings().
-jcqp_max_iter = 10000
-# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp -> update_solver_settings().
-jcqp_rho = 1e-07
-# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp -> update_solver_settings().
-jcqp_sigma = 1e-08
-# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp -> update_solver_settings().
-jcqp_alpha = 1.0
-# [active] Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp -> update_solver_settings().
-jcqp_terminate = 0.1
 
 # [loaded-only] Read in src/modules/MdlControlParams.cc; not used by current swing generation code.
 Swing_Kp_cartesian = [350.0, 350.0, 75.0]

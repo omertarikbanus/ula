@@ -1,102 +1,102 @@
 # ULA — Unified Learning Architecture
 
-Quadruped locomotion that combines a learned policy with a model-based
-whole-body controller: the policy (PPO) acts on body commands, stance forces,
-footsteps, body height and gait cadence, while gait scheduling, footstep
-planning and WBIC stay in the execution stack. The repository holds the
-controller, the RL environments, training and the evaluation harness.
+ULA is a quadruped locomotion stack that combines a learned policy with a
+model-based whole-body controller. A PPO policy chooses body velocity commands,
+stance forces, footstep adjustments, body height and gait cadence; a
+model-based layer (gait scheduler, footstep planner, whole-body impulse control
+(WBIC) and convex MPC) turns those choices into joint torques. The policy stays
+small and the controller keeps the robot physically consistent.
 
-## Layout
+The repository contains the controller, the reinforcement-learning
+environments, the training scripts and the disturbance-recovery evaluation
+used in our experiments, all built with one Bazel graph.
+
+## Repository layout
 
 ```
-src/controller/   controller (formerly quadcontrol): WBC/WBIC, MPC, estimators,
-                  supervisor, hardware drivers, configs, robot models
-src/rl_env/       QuadrupedWBC-v0/v1 and QuadrupedPD-v1 (C++ EnvPool envs, pybind11)
-                  and the ula_envs Python package that registers them
-src/training/     training and evaluation scripts (PPO via SB3, rsl_rl baseline)
-evaluation/       disturbance-recovery evaluation harness and figure scripts
-experiments/      train.sh, the training launcher (archive/: old campaign scripts)
-bazel/            BUILD files for the source checkouts used by MODULE.bazel
-third-party/      envpool, rtrobot, rsl_rl (git submodules) and vendored
-                  Goldfarb_Optimizer, JCQP, osqp, qpOASES
-docker/           Dockerfile of the dev image
-docs/             controller docs and research records, legacy notes
-data/             training output, checkpoints, logs, evaluation results (gitignored)
+src/controller/   C++ controller: WBC/WBIC, convex MPC, state estimation,
+                  supervisor, MuJoCo simulation driver, configs, Go2 model
+src/rl_env/       QuadrupedWBC-v0/v1 and QuadrupedPD-v1 environments
+                  (C++ EnvPool environments with pybind11) and the
+                  ula_envs Python package that registers them
+src/training/     PPO training (Stable-Baselines3) and an rsl_rl baseline
+evaluation/       disturbance-recovery harness, analysis and figure scripts
+experiments/      train.sh, the training launcher
+bazel/            BUILD files for external source checkouts
+third-party/      envpool, rsl_rl (submodules), Goldfarb_Optimizer, qpOASES
+docker/           the development image
+docs/             controller architecture and the paper-facing method notes
 ```
+
+## Requirements
+
+- Linux on x86-64 with AVX, and Docker.
+- The real-time runtime library `rtrobot` (`third-party/rtrobot`). It is a
+  separate, third-party project and is **not** distributed with this
+  repository; the controller does not build without it.
 
 ## Build and run
 
-Everything builds with Bazel 9 (bzlmod) in the dev container `ula-dev`
-(image `ula:dev`: Ubuntu 24.04, Python 3.12 venv at `/opt/venv`, bazelisk).
-The repository is mounted at `/app` inside the container.
+Everything builds with Bazel 9 inside the dev container `ula-dev`
+(Ubuntu 24.04, Python 3.12). The repository is mounted at `/app`.
 
 ```bash
 git submodule update --init      # once, after cloning
 make docker-build                # build the ula:dev image (once)
-make docker-up                   # start ula-dev in the background
-make run                         # build + install the ula_envs wheel, run the smoke test
-make controller                  # build simulation/robot, install into src/controller/bin
+make docker-up                   # start the container
+make run                         # build and install the ula_envs wheel, run a smoke test
+make controller                  # build the simulator, install it into src/controller/bin
 make test                        # bazel test //...
-make train NAME=<run> ARGS="..." # train, output in data/<run>/ (see experiments/README.md)
+make train NAME=<run> ARGS="..." # train; output goes to data/<run>/
 make help                        # all targets
 ```
 
-`make docker-exec` opens a shell in the container; `make docker-run` starts a
-throwaway interactive one. The wheel is installed into the running container
-only, so run `make install` again after `make docker-up`. The `simulation`
-binary also runs on the host (same OS): run `./sim.sh` from `src/controller/bin`
-(the wrapper resolves `../config` and `./simulation` from the current directory).
+Run the stand-alone simulator from `src/controller/bin`:
 
-Using the environments:
+```bash
+cd src/controller/bin && ./sim.sh
+```
+
+Use the environments from Python (inside the container):
 
 ```python
 import envpool
-import ula_envs  # noqa: F401  registers QuadrupedWBC-v0/v1 and QuadrupedPD-v1
+import ula_envs  # registers QuadrupedWBC-v0/v1 and QuadrupedPD-v1
 env = envpool.make("QuadrupedWBC-v1", env_type="gymnasium", num_envs=4,
                    sim_config_path="/app/src/controller/config/robots/sim/envpool.toml")
 ```
 
-The env's `verbose` option prints reset and fall diagnostics. The default
-configs draw the command with `policy_random_seed = -1` (from
-`std::random_device`); set a fixed seed in the config for reproducible
-rollouts.
+Set a fixed `policy_random_seed` in the config for reproducible rollouts; the
+default (`-1`) draws a random seed.
 
-## How the build is put together
+## How the build fits together
 
-- **EnvPool** (`third-party/envpool`, v1.2.8) is used unmodified. Its C++ core
-  is a plain source tree in Bazel (`bazel/envpool.BUILD` replaces only its root
-  BUILD file); at runtime the official `envpool==1.2.8` wheel provides the
-  Python side. Our environments are a separate extension module
-  (`ula_envs._quadruped`) built against that core, so nothing is patched.
-- **MuJoCo 3.11.0** is built from source once for the whole graph (the env and
-  the simulator), with EnvPool's BUILD file and patches. It is compiled with
-  AVX, so the binaries need an AVX-capable x86-64 CPU.
-- **Native dependencies** (`MODULE.bazel`) are pinned exactly as in EnvPool's
-  `envpool/workspace0.bzl`, plus abseil, Eigen, pybind11 and rules_python from
-  the Bazel Central Registry. rtrobot is built from its submodule via
-  `bazel/rtrobot.BUILD`.
-- Eigen runs without vectorization everywhere (`.bazelrc`), as the controller
-  always has.
+- **EnvPool 1.2.8** is used unmodified. Its C++ core is compiled from the
+  submodule (`bazel/envpool.BUILD` replaces only its root BUILD file) and the
+  official `envpool` wheel provides the Python side. The ULA environments are
+  a separate extension module built against that core.
+- **MuJoCo 3.11.0** is built from source once and shared by the environments
+  and the simulator.
+- Native dependencies are pinned in `MODULE.bazel`.
 
-Upgrading EnvPool: move the submodule to the new tag, update the `envpool==`
-pin in `docker/Dockerfile` and `src/rl_env/BUILD.bazel`, copy the changed
-archive pins from its `envpool/workspace0.bzl` into `MODULE.bazel`, check the
-`config_setting`s in `bazel/envpool.BUILD` against its root BUILD file, then
-rebuild and run the tests and a rollout comparison.
+## Documentation
+
+- Controller architecture: `docs/controller/docs/ARCHITECTURE.md`
+- Method and evaluation protocol: `docs/controller/docs/ICRA_PAPER_REFERENCE.md`
+- Evaluation harness: `evaluation/README.md`
+- Training: `experiments/README.md`
 
 ## Data
 
-No data is kept in git. Training output, checkpoints and evaluation results go
-to the gitignored `data/` (the evaluation harness writes to
-`data/evaluation/`, see `evaluation/README.md`). Earlier results, checkpoints
-and the ICRA analysis record stay in the previous workspace
-(`~/quadruped_ws`).
+Training output, checkpoints and evaluation results are not kept in git. They
+go to the gitignored `data/` directory.
 
-## History
+## Credits
 
-The repository was assembled from three repositories: the EnvPool fork with the
-environment and training scripts, `quadcontrol` (the controller) and `rtrobot`.
-The tag `pass1` is that code in the original build (Bazel 6.5 with a patched
-EnvPool, MuJoCo 2.3.7 for the env, the controller built with CMake), verified
-bitwise-identical to the old repositories; use it to reproduce earlier results
-exactly. `PLAN.md` describes the current state and open items.
+Parts of the controller (rigid-body dynamics, WBC/WBIC and the convex MPC) are
+derived from MIT's Cheetah-Software and keep their original notices.
+
+## License
+
+Copyright (C) 2026 Ömer Tarık Banuş. A license has not been chosen yet; until
+then, all rights are reserved.

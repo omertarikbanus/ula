@@ -7,7 +7,7 @@ tree with their original build: Bazel 6.5 with a patched EnvPool f411fc2, the
 env on MuJoCo 2.3.7 in the image `envpool:may`, the controller built with CMake
 on the host (MuJoCo 3.4.1). Rollouts of QuadrupedWBC-v0/v1 and QuadrupedPD-v1
 are bitwise identical to the old repositories. Plan and verification:
-`docs/archive/PLAN-pass1.md`. Note: on this host the pass-1 CMake controller
+`docs/archive/PLAN-pass1.md` at git tag `pass1`. Note: on this host the pass-1 CMake controller
 crashes at startup unless built with ASan (`MdlLegController::init`), so Kim
 runs at `pass1` need `-DDEBUG_ASAN=ON`.
 
@@ -79,10 +79,6 @@ steps/s (the paper's workstation: 7.4k).
 - The env extension links GLFW (MdlSimDriver calls GLFW outside the
   `MDL_SIM_OSMESA` guards), so importing `ula_envs` needs `libglfw`. GLFW,
   OSMesa and GL come from the system, not from Bazel.
-- `QuadrupedKinematics::inverseKinematics`: the reachability guard is dead code
-  and the abduction branch is chosen by the sign of `alpha`, which picks the
-  mirrored solution near the hip plane. Only the dormant `MdlLegControl` /
-  `MdlDrawSquare` use it.
 - `evaluation/plot.py`: `KNOWN_TAG_KEYS` maps archived result tags to retired
   controller keys, so plotting historical runs needs a mapping rule.
 - `src/training/common/evaluation.py`: SB3's `mean_reward` disagrees with the

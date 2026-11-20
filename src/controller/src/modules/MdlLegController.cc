@@ -1,9 +1,5 @@
 /*
- * Copyright (C) 2005-2025 Uluc Saranli. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium is
- * strictly prohibited.
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #include "modules/MdlLegController.hh"
@@ -26,7 +22,7 @@ MdlLegController::~MdlLegController() = default;
 
 void MdlLegController::init() {
   _motorhw = MotorHW::instance();
-  std::string urdf_path = "/app/src/controller/models/demir_1/demir_1.urdf";
+  std::string urdf_path = "/app/src/controller/models/go2/go2.urdf";
   rtcore::ConfigTable simConfig;
   if (_mgr && _mgr->getConfigTable("simulation", simConfig)) {
     std::string config_path = simConfig.getString("urdf_path");

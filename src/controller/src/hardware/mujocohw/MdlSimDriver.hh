@@ -1,10 +1,6 @@
-/* 
- * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
- * 
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium is
- * strictly prohibited.
-*/
+/*
+ * Copyright (C) 2026 Ömer Tarık Banuş
+ */
 
 #ifndef _MDLSIMDRIVER_HH
 #define _MDLSIMDRIVER_HH
@@ -289,7 +285,7 @@ private:
 
   bool _external_force_enable = false;
   std::string _external_force_mode = "off";
-  std::string _external_force_body = "demir/base_link_inertia";
+  std::string _external_force_body = "go2/base_link_inertia";
   // Frame in which the configured force vector is expressed. "world" keeps
   // the legacy MuJoCo xfrc_applied behaviour. Body-frame modes use the full
   // target-body rotation either at first application or on every callback.

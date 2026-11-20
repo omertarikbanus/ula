@@ -193,7 +193,7 @@ The final paper definition is base height within `[0.20, 0.75]` m for the full
 5.5 s post-disturbance window. The implementation is not yet aligned: current
 truth-enabled logs and the vectorized RL path label a base-contact/attitude rule
 as `common_fall_v1`, while only legacy logs use the height band. This is a
-blocking item in `../docs/controller/docs/OPEN_ITEMS.md`. Do not collect final cells or treat
+blocking item in `docs/controller/docs/OPEN_ITEMS.md` (git tag `pass1`). Do not collect final cells or treat
 existing `common_fall_v1` metadata as proof of the height-band rule until the
 native, serial-RL, and vectorized-RL paths have been made identical and tested.
 
@@ -471,7 +471,6 @@ plot.py                survival figures -> $ULA_EVAL_ANALYSIS/<run>/
 j50.py                 dose-response (J50) figures + tables -> $ULA_EVAL_ANALYSIS/
 journal_metrics.py     episode + aggregate journal CSV tables (no plots)
 journal_plots.py       tracking/CoT, torque/power, recovery-trace figures
-archive/               pass-1 campaign launchers and the old workstation runbook
 ```
 
 Outputs are never tracked: they default to the gitignored

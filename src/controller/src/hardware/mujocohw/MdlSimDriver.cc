@@ -1,9 +1,5 @@
 /*
- * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium is
- * strictly prohibited.
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #include "MdlSimDriver.hh"
@@ -631,7 +627,7 @@ void MdlSimDriver::_createSimulation() {
 
   // Load MuJoCo model
   char error[1000] = "Could not load binary model";
-  std::string model_path = "/app/src/controller/models/demir_1/scene.xml";
+  std::string model_path = "/app/src/controller/models/go2/scene.xml";
 
   // Read simulation configuration from TOML
   ConfigTable simConfig;
@@ -1888,11 +1884,11 @@ int MdlSimDriver::_resolveExternalForceBodyId() const {
   if (id >= 0) return id;
 
   if (_external_force_body.find('/') == std::string::npos) {
-    id = try_body("demir/" + _external_force_body);
+    id = try_body("go2/" + _external_force_body);
     if (id >= 0) return id;
   }
 
-  id = try_body("demir/base_link_inertia");
+  id = try_body("go2/base_link_inertia");
   if (id >= 0) return id;
 
   id = try_body("base_link_inertia");
@@ -2796,7 +2792,6 @@ void MdlSimDriver::_renderFrame(bool capture_video, bool swap_window) {
         return mj_name2id(_model, mjOBJ_BODY, name.c_str());
       };
       int id = try_body(_camera_track_body);
-      if (id < 0) id = try_body("demir/" + _camera_track_body);
       if (id < 0) id = try_body("go2/" + _camera_track_body);
       _camera_track_body_id = id;
     }

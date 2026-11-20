@@ -14,7 +14,7 @@ src/rl_env/       QuadrupedWBC-v0/v1 and QuadrupedPD-v1 envs (C++/pybind11) and
                   the `ula_envs` package
 src/training/     PPO training and evaluation scripts (SB3, rsl_rl baseline)
 evaluation/       disturbance-recovery harness, analysis and figure scripts
-experiments/      train.sh, the one generic training launcher (archive/ = old)
+experiments/      train.sh, the one generic training launcher
 bazel/            BUILD files for the source checkouts used by MODULE.bazel
 third-party/      submodules (envpool, rtrobot, rsl_rl) and vendored libs
 docker/           the dev image Dockerfile
@@ -66,4 +66,4 @@ environment registers with EnvPool 1.2.8: `import ula_envs` before
 - Paper-facing method and protocol: `docs/controller/docs/ICRA_PAPER_REFERENCE.md`
 - Evaluation harness: `evaluation/README.md`
 - Training: `experiments/README.md`
-- Legacy (pre-monorepo) notes: `docs/legacy-agent-notes/`, `docs/envpool-fork/`
+- Older notes, campaign scripts and research records: git tag `pass1`

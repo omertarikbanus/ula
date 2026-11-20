@@ -1,9 +1,5 @@
 /*
- * Copyright (C) 2005-2025 Uluc Saranli. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium is
- * strictly prohibited.
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #include "modules/MdlControlParams.hh"
@@ -126,8 +122,6 @@ void MdlControlParams::_loadConfig() {
     _userParams.cmpc_gait = user.getDouble("cmpc_gait", _userParams.cmpc_gait);
     _userParams.cmpc_x_drag =
         user.getDouble("cmpc_x_drag", _userParams.cmpc_x_drag);
-    _userParams.cmpc_use_sparse =
-        user.getDouble("cmpc_use_sparse", _userParams.cmpc_use_sparse);
     _userParams.use_wbc = user.getDouble("use_wbc", _userParams.use_wbc);
     _userParams.cmpc_bonus_swing =
         user.getDouble("cmpc_bonus_swing", _userParams.cmpc_bonus_swing);
@@ -160,16 +154,6 @@ void MdlControlParams::_loadConfig() {
     _userParams.stance_legs =
         user.getDouble("stance_legs", _userParams.stance_legs);
 
-    _userParams.use_jcqp = user.getDouble("use_jcqp", _userParams.use_jcqp);
-    _userParams.jcqp_max_iter =
-        user.getDouble("jcqp_max_iter", _userParams.jcqp_max_iter);
-    _userParams.jcqp_rho = user.getDouble("jcqp_rho", _userParams.jcqp_rho);
-    _userParams.jcqp_sigma =
-        user.getDouble("jcqp_sigma", _userParams.jcqp_sigma);
-    _userParams.jcqp_alpha =
-        user.getDouble("jcqp_alpha", _userParams.jcqp_alpha);
-    _userParams.jcqp_terminate =
-        user.getDouble("jcqp_terminate", _userParams.jcqp_terminate);
 
     readVec3(user, "Swing_Kp_cartesian", _userParams.Swing_Kp_cartesian);
     readVec3(user, "Swing_Kd_cartesian", _userParams.Swing_Kd_cartesian);

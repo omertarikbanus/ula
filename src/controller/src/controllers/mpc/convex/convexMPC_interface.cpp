@@ -104,20 +104,6 @@ void update_problem_data(double* p, double* v, double* q, double* w, double* r, 
   has_solved = 1;
 }
 
-void update_solver_settings(int max_iter, double rho, double sigma, double solver_alpha, double terminate, double use_jcqp) {
-  update.max_iterations = max_iter;
-  update.rho = rho;
-  update.sigma = sigma;
-  update.solver_alpha = solver_alpha;
-  update.terminate = terminate;
-  if(use_jcqp > 1.5)
-    update.use_jcqp = 2;
-  else if(use_jcqp > 0.5)
-    update.use_jcqp = 1;
-  else
-    update.use_jcqp = 0;
-}
-
 void update_problem_data_floats(const float* p, const float* v, const float* q,
                                 const float* w, const float* r, float yaw,
                                 const float* weights,

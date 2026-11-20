@@ -25,7 +25,7 @@ experiments/train.sh v1_ours \
   --total-timesteps 20000000 --learning-rate 1e-5 --force-new
 ```
 
-The full recipe has three stages (see `archive/run_v1_ours_add.sh`): this one,
+The full recipe has three stages (see `experiments/archive/run_v1_ours_add.sh` at git tag `pass1`): this one,
 then 10M steps and another 10M steps at 1e-6 with `--continue-training`. Each
 stage runs under its own run name, seeded by copying the previous stage's
 `quadruped_ppo_model.zip` and `quadruped_ppo_model_vecnormalize.pkl` into the new

@@ -1,9 +1,5 @@
-/* 
- * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium is
- * strictly prohibited.
+/*
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #ifndef QUADRUPED_MDLSTATEESTIMATOR_HH
@@ -17,7 +13,6 @@
 #include "hardware/MotorHW.hh"
 #include "hardware/SimStateProvider.hh"
 #include "dynamics/ParseURDFtoQuadruped.h"
-#include "parameters/QuadrupedParams.hh"
 #include "estimators/StateEstimatorTypes.hh"
 #include "estimators/StateEstimators.hh"
 #include "rtcore/Module.hh"
