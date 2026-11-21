@@ -129,6 +129,8 @@ vars=[
         "supervisor_operator_balance_settled",
         "supervisor_operator_input_new",
         "supervisor_operator_request_rejected",
+        "supervisor_operator_standup_error",
+        "supervisor_operator_standup_final",
         "MdlOperatorInput_enabled",
         "MdlOperatorInput_attached",
         "MdlOperatorInput_valid",
@@ -237,5 +239,12 @@ enabled = true
 transport = "shm"
 shm_name = "ula_operator_f710"
 input_timeout_s = 0.15
+# Sensed stand-up completion measures foot tracking against the commanded
+# stand-up pose. The Cartesian stand-up holds the body weight through the
+# same error (m*g/(4*kp_z) ~ 0.04 m for the ~15 kg Go2 model), so the
+# tolerance must sit above that equilibrium sag, not at zero.
+standup_pose_tolerance = 0.08
+# Estimated base height that separates lying down (~0.06 m) from stood up.
+standup_min_height = 0.17
 # Same as joystick_input.DEFAULT_TRIGGER_THRESHOLD.
 trigger_threshold = 0.5

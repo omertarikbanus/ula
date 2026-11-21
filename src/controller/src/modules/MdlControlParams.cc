@@ -114,6 +114,8 @@ void MdlControlParams::_loadConfig() {
 
     readVec3(config, "stand_kp_cartesian", _controlParams.stand_kp_cartesian);
     readVec3(config, "stand_kd_cartesian", _controlParams.stand_kd_cartesian);
+    _controlParams.stand_height =
+        config.getDouble("stand_height", _controlParams.stand_height);
     readVec3(config, "kpCOM", _controlParams.kpCOM);
     readVec3(config, "kdCOM", _controlParams.kdCOM);
     readVec3(config, "kpBase", _controlParams.kpBase);

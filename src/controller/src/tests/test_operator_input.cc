@@ -366,6 +366,7 @@ OperatorPlantInput healthyPlant() {
   OperatorPlantInput p;
   p.state_valid = true;
   p.standup_pose_reached = true;
+  p.height = 0.30;
   p.roll = 0.02;
   p.pitch = 0.03;
   p.v_body = 0.01;
@@ -391,6 +392,15 @@ void testPlantMonitorRequiresSensedStandup() {
   CHECK( !o.standup_complete );
   o = monitor.update( 1.4, p, true, false );
   CHECK( o.standup_complete );
+
+  // The height gate is part of "risen": a pose flag without a measurably
+  // up body must not complete the handoff, however long it dwells.
+  p = healthyPlant();
+  p.height = 0.06;  // still lying down
+  for (int i = 0; i < 50; ++i) {
+    o = monitor.update( 2.0 + 0.02 * i, p, true, false );
+    CHECK( !o.standup_complete );
+  }
 
   // Leaving stand-up clears the completion, so a later gait handoff cannot
   // rely on a stale one.

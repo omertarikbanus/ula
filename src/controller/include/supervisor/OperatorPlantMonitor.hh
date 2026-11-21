@@ -31,7 +31,10 @@ struct OperatorPlantInput {
   // estimator is not observable while the robot is still lying down, so a
   // height threshold could never be met (it deadlocks the handoff).
   bool standup_pose_reached = false;
-  double standup_joint_error = 0.0;  // m foot tracking error, diagnostics
+  // Diagnostics for the completion gate, logged by the Supervisor.
+  double standup_joint_error = 0.0;  // m vertical foot tracking error
+  bool standup_final_pose = false;    // final stand pose is the commanded one
+  double height = 0.0;       // m, estimated base height
   double roll = 0.0;         // rad, IMU
   double pitch = 0.0;        // rad, IMU
   double v_body = 0.0;       // m/s, norm
@@ -46,6 +49,10 @@ struct OperatorPlantMonitorConfig {
   // a dwell.  The timer only debounces the measured condition.
   double standup_max_tilt = 0.5;
   double standup_dwell_s = 0.30;
+  // Estimated base height that separates "lying down" from "stood up" for
+  // the completion signal. The collapsed pose reads ~0.06 m; a stood-up
+  // Go2 reads >= 0.2 m.
+  double standup_min_height = 0.17;
   // Metres of foot-position tracking error still counted as "reached".
   double standup_pose_tolerance = 0.02;
   // Sensed balance readiness for a gait handoff.
@@ -77,8 +84,10 @@ class OperatorPlantMonitor {
                        std::fabs(in.roll) <= config_.standup_max_tilt &&
                        std::fabs(in.pitch) <= config_.standup_max_tilt;
 
+    const bool risen = in.state_valid && std::isfinite(in.height) &&
+                       in.height >= config_.standup_min_height;
     const bool standup_candidate =
-        in_standup && healthy && level && in.standup_pose_reached;
+        in_standup && healthy && level && risen && in.standup_pose_reached;
     if (!standup_candidate) {
       _standup_since = -1.0;
       _standup_complete = false;

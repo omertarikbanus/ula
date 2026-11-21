@@ -104,6 +104,7 @@ private:
   quadruped::PlantHealthProvider* _plantHealth = nullptr;
   std::unique_ptr<quadruped::OperatorModeArbiter> _operatorArbiter;
   std::unique_ptr<quadruped::OperatorPlantMonitor> _plantMonitor;
+  quadruped::OperatorPlantInput _operatorPlantInput{};
   quadruped::OperatorPlantMonitorConfig _operatorPlantConfig;
   quadruped::OperatorCommand _operatorCommand{};
   quadruped::PlantObservation _operatorPlant{};
@@ -138,7 +139,7 @@ private:
   double _autoBalanceTime = 8.0;
   double _autoLocomotionTime = 10.0;
 
-  uintptr_t _logIds[16] = {};
+  uintptr_t _logIds[18] = {};
   int _log_state = -1;
   int _log_next_state = -1;
   int _log_control_mode = -1;
@@ -154,6 +155,8 @@ private:
   int _log_operator_balance_settled = 0;
   int _log_operator_input_new = 0;
   int _log_operator_request_rejected = 0;
+  float _log_operator_standup_error = 0.0f;
+  int _log_operator_standup_final = 0;
   bool _has_control_params = false;
   quadruped::RobotControlParameters _control_params_cache{};
   quadruped::ControlMode _control_mode_cache = quadruped::ControlMode::kInvalid;

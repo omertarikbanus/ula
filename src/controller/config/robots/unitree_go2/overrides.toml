@@ -187,3 +187,13 @@ default_joint_positions = [
 stiffness = 60.0
 damping = 5.0
 ramp_s = 2.0
+
+# Operator (F710) input is disabled on the real robot until the loopback
+# acceptance passes end to end. The stand-up completion tolerance is set
+# here already so the value is reviewed with the robot's own profile:
+# it must sit above the stand-up equilibrium sag m*g/(4*kp_z) (~0.04 m
+# for the ~15 kg Go2 model with kp_z = 1000).
+[operator_input]
+enabled = false
+standup_pose_tolerance = 0.08
+standup_min_height = 0.17

@@ -79,23 +79,39 @@ class Feeder:
         self.t0 = time.monotonic()
 
     def levels(self, t: float) -> tuple[int, float, float, float]:
-        """Buttons + stick levels for scenario time ``t`` (seconds)."""
+        """Buttons + stick levels for scenario time ``t`` (seconds).
+
+        A press the controller cannot honour yet (the plant has not earned
+        the next step) is dropped, not queued, and the clock offset between
+        this feeder and the controller varies by a second or two. Each step
+        is therefore issued as a short pulse *train*: at least one pulse
+        lands after the step is earned, and the surplus pulses are legal
+        no-ops -- an arm edge in a state that is not ready for it simply
+        does nothing. Sticks stay neutral through every pulse: an advance
+        edge with a stick deflected is rejected, not queued.
+        """
         buttons = BTN_R1  # the deadman is held whenever a human would drive
         vx = 0.0
         yaw = 0.0
-        if 2.0 <= t < 2.3:      # arm edge 1: clears the startup latch
-            buttons |= BTN_A
-        elif 2.8 <= t < 3.1:    # arm edge 2: request STAND_UP
-            buttons |= BTN_A
-        elif 8.0 <= t < 8.3:    # arm edge 3: request BALANCE_STAND
-            buttons |= BTN_A
-        elif 8.8 <= t < 9.1:    # arm edge 4: request LOCOMOTION
-            buttons |= BTN_A
-        if 9.5 <= t < 22.0:     # drive forward while walking
+        arm_windows = [
+            (3.0, 3.3),    # clear the startup latch, then STAND_UP
+            (5.0, 5.3),
+            (7.0, 7.3),
+            (11.0, 11.3),  # STAND_UP -> BALANCE_STAND once completion fires
+            (13.0, 13.3),  # (~5 s ramp + dwell after STAND_UP entry)
+            (15.0, 15.3),
+            (17.0, 17.3),  # BALANCE_STAND -> LOCOMOTION once settled
+            (19.0, 19.3),
+        ]
+        for t0, t1 in arm_windows:
+            if t0 <= t < t1:
+                buttons |= BTN_A
+                break
+        if 19.5 <= t < 27.0:    # drive forward while walking
             vx = 0.35
-        if 22.0 <= t < 24.0:    # emergency stop chord (L2+B)
+        if 27.0 <= t < 29.0:    # emergency stop chord (L2+B)
             buttons |= BTN_L2 | BTN_B
-        if 26.0 <= t < 26.3:    # re-arm edge after the latch
+        if 31.0 <= t < 31.3:    # re-arm edge after the latch
             buttons |= BTN_A
         return buttons, vx, yaw
 
@@ -169,7 +185,9 @@ def main() -> int:
         time.sleep(1.0)
 
         # Phase A: stand and walk under operator edges and stick input.
-        walking = probe(13.0)      # covers t=~3..16 of the scenario
+        # 22 s covers the full pulse trains plus several seconds of
+        # walking even if every step needed its retry pulse.
+        walking = probe(22.0)
         record("operator", "stands_and_walks",
                walking["pass"] and walking["z_end"] > 0.25
                and walking["travel"] > 1.0,

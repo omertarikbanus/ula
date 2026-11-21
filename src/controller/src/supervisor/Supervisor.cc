@@ -564,6 +564,8 @@ void Supervisor::_loadOperatorConfig() {
   const bool plant_ok =
       inRange(cfg.getDouble("standup_pose_tolerance",
                             pc.standup_pose_tolerance), 0.005, 0.2) &&
+      inRange(cfg.getDouble("standup_min_height",
+                            pc.standup_min_height), 0.05, 0.5) &&
       inRange(cfg.getDouble("standup_max_tilt", pc.standup_max_tilt), 0.05,
               1.2) &&
       inRange(cfg.getDouble("standup_dwell_s", pc.standup_dwell_s), 0.05, 2.0) &&
@@ -579,6 +581,8 @@ void Supervisor::_loadOperatorConfig() {
   } else {
     pc.standup_pose_tolerance = cfg.getDouble(
         "standup_pose_tolerance", pc.standup_pose_tolerance);
+    pc.standup_min_height = cfg.getDouble(
+        "standup_min_height", pc.standup_min_height);
     pc.standup_max_tilt =
         cfg.getDouble("standup_max_tilt", pc.standup_max_tilt);
     pc.standup_dwell_s =
@@ -613,7 +617,8 @@ void Supervisor::_updateOperator(double now) {
   const auto current_name = _currentState
                                 ? _currentState->name()
                                 : SupervisorStateName::PASSIVE;
-  OperatorPlantInput plant_in = _readPlantInput();
+  _operatorPlantInput = _readPlantInput();
+  OperatorPlantInput plant_in = _operatorPlantInput;
   if (_plantMonitor) {
     _operatorPlant = _plantMonitor->update(
         clamped_now, plant_in,
@@ -663,6 +668,7 @@ quadruped::OperatorPlantInput Supervisor::_readPlantInput() const {
                      std::isfinite(est.omegaBody[0]) &&
                      std::isfinite(est.omegaBody[1]) &&
                      std::isfinite(est.omegaBody[2]);
+    in.height = est.position[2];
     in.roll = est.rpy[0];
     in.pitch = est.rpy[1];
     in.v_body = est.vBody.norm();
@@ -672,21 +678,41 @@ quadruped::OperatorPlantInput Supervisor::_readPlantInput() const {
     in.driver_fresh = _plantHealth->stateFresh();
     in.estop_flags = _plantHealth->estopFlags();
   }
-  // Sensed stand-up completion: every joint must track its commanded
-  // stand-up pose.  The base-height estimate is deliberately not used: it is
-  // unobservable while the robot is still lying down, so a height threshold
-  // could never be reached and would deadlock the handoff.
+  // Sensed stand-up completion.  Stand-up commands foot positions, so
+  // completion is measured as tracking error -- but two refinements make
+  // it honest:
+  //  - Only the *vertical* part counts.  The commanded foot xy is the
+  //    captured initial pose in the body frame, and nothing in stand-up
+  //    holds the body's horizontal position: the body legitimately drifts
+  //    a few centimetres while rising, which shows up as foot xy error.
+  //    Re-centering is BALANCE_STAND's job, not stand-up's.
+  //  - Tracking alone is not enough: the ramp starts at the robot's own
+  //    initial pose, so the feet "track the command" trivially at
+  //    progress 0.  The pose only counts as reached when the *final*
+  //    stand pose is the commanded one.  The height estimate is a
+  //    separate, coarser gate owned by the plant monitor.
   if (_legController && _legController->legController()) {
-    // Stand-up (like the WBIC path) commands foot positions, so completion is
-    // measured in Cartesian tracking error, not joint angles.
     auto* legs = _legController->legController();
     double worst = 0.0;
+    // Least-negative commanded foot z across legs; starts at -inf so the
+    // first (always negative) commanded value initializes it. With the
+    // default 0.0 start, every negative pDes_z would be ignored and the
+    // final-pose test could never pass.
+    double shallowest_pdes_z = -std::numeric_limits<double>::infinity();
     for (int i = 0; i < 4; ++i) {
-      const auto e = (legs->commands[i].pDes - legs->datas[i].p).norm();
+      const double e =
+          std::fabs(legs->commands[i].pDes[2] - legs->datas[i].p[2]);
       if (std::isfinite(e) && e > worst) worst = e;
+      const double pz = legs->commands[i].pDes[2];
+      if (std::isfinite(pz) && pz > shallowest_pdes_z) shallowest_pdes_z = pz;
     }
     in.standup_joint_error = worst;
-    in.standup_pose_reached = worst < _operatorPlantConfig.standup_pose_tolerance;
+    const double final_pose_z =
+        -(_control_params_cache.stand_height - 0.02);
+    in.standup_final_pose = shallowest_pdes_z <= final_pose_z;
+    in.standup_pose_reached =
+        worst < _operatorPlantConfig.standup_pose_tolerance &&
+        in.standup_final_pose;
   }
   return in;
 }
@@ -853,6 +879,12 @@ void Supervisor::_registerLogs() {
   _logIds[14] = _logserver->registerVar(
       rtcore::LOG_INT, 1, module_name, "operator_request_rejected",
       reinterpret_cast<unsigned char*>(&_log_operator_request_rejected));
+  _logIds[15] = _logserver->registerVar(
+      rtcore::LOG_FLOAT, 1, module_name, "operator_standup_error",
+      reinterpret_cast<unsigned char*>(&_log_operator_standup_error));
+  _logIds[16] = _logserver->registerVar(
+      rtcore::LOG_INT, 1, module_name, "operator_standup_final",
+      reinterpret_cast<unsigned char*>(&_log_operator_standup_final));
 }
 
 void Supervisor::_unregisterLogs() {
@@ -896,4 +928,7 @@ void Supervisor::_updateLogBuffers(quadruped::SupervisorStateName next_state) {
                                 ? 1
                                 : 0;
   _log_operator_request_rejected = _operatorRequestRejected ? 1 : 0;
+  _log_operator_standup_error =
+      static_cast<float>(_operatorPlantInput.standup_joint_error);
+  _log_operator_standup_final = _operatorPlantInput.standup_final_pose ? 1 : 0;
 }
