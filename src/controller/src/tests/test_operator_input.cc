@@ -242,6 +242,99 @@ void testNewSessionIsANewFrame() {
   CHECK( input.receivedFrames() == 2u );
 }
 
+// Defined below; declared here for the snapshot->arbiter chain test.
+OperatorPlantInput healthyPlant();
+
+// A snapshot record driven through the adapter and the real arbiter: the
+// chain must advance exactly one legal step per deliberate edge, and stop
+// with the damping latch.  This is the integration the Supervisor relies on;
+// it needs no DDS or hardware.
+void testSnapshotDrivesArbiterOneLegalStepAtATime() {
+  SharedRecord rec( "ula_test_operator_chain" );
+  CHECK( rec.ok() );
+  CHECK( rec.prepare() );
+
+  OperatorSnapshotInput input;
+  std::string error;
+  CHECK( input.attach( "ula_test_operator_chain", &error ) );
+
+  OperatorModeArbiter arbiter;
+  OperatorPlantMonitor monitor;
+  OperatorPlantInput plant = healthyPlant();
+
+  double now = 0.0;
+  std::uint64_t seq = 0;
+
+  auto publish = [&]( std::uint16_t buttons ) {
+    fillFrame( rec.wire(), 1, ++seq );
+    rec.wire()->buttons = buttons;
+    rec.wire()->ly = 0.0f;
+    rec.publish();
+  };
+  auto tick = [&]( double dt ) {
+    now += dt;
+    OperatorSample s = input.poll( now );
+    const OperatorMode current = arbiter.mode();
+    PlantObservation o = monitor.update(
+        now, plant, current == OperatorMode::StandUp,
+        current == OperatorMode::BalanceStand );
+    return arbiter.update( now, s.frame, o );
+  };
+  auto run = [&]( double seconds, std::uint16_t buttons ) {
+    const double end = now + seconds;
+    double next_pub = now;
+    while ( now + 1e-12 < end ) {
+      if ( now + 1e-12 >= next_pub ) {
+        publish( buttons );
+        next_pub += 0.02;
+      }
+      tick( 0.002 );
+    }
+  };
+
+  // Startup: neutral + deadman, no edge.
+  run( 0.40, kRemoteBtnR1 );
+  CHECK( arbiter.latched() );
+  CHECK( arbiter.mode() == OperatorMode::Passive );
+
+  // Edge 1 clears the startup latch but stays PASSIVE/damped.
+  publish( kRemoteBtnR1 | kRemoteBtnA );
+  OperatorCommand c = tick( 0.002 );
+  CHECK( c.mode == OperatorMode::Passive );
+  CHECK( !c.latched );
+  CHECK( c.armed );
+  CHECK( operatorStepAllowed( OperatorMode::Passive, c.mode, false ) );
+
+  // Edge 2 requests STAND_UP (one step).
+  run( 0.30, kRemoteBtnR1 );
+  publish( kRemoteBtnR1 | kRemoteBtnA );
+  c = tick( 0.002 );
+  CHECK( c.mode == OperatorMode::StandUp );
+  CHECK( operatorStepAllowed( OperatorMode::Passive, c.mode, false ) );
+
+  // Sensed stand-up pose for the dwell; edge 3 requests BALANCE_STAND.
+  run( 0.40, kRemoteBtnR1 );
+  publish( kRemoteBtnR1 | kRemoteBtnA );
+  c = tick( 0.002 );
+  CHECK( c.mode == OperatorMode::BalanceStand );
+  CHECK( operatorStepAllowed( OperatorMode::StandUp, c.mode, false ) );
+
+  // Settled balance dwell; edge 4 requests LOCOMOTION (MPC+WBIC).
+  run( 0.35, kRemoteBtnR1 );
+  publish( kRemoteBtnR1 | kRemoteBtnA );
+  c = tick( 0.002 );
+  CHECK( c.mode == OperatorMode::Locomotion );
+  CHECK( operatorStepAllowed( OperatorMode::BalanceStand, c.mode, false ) );
+
+  // Stop chord wins over everything and latches damping.
+  publish( kRemoteBtnR1 | kRemoteBtnL2 | kRemoteBtnB );
+  c = tick( 0.002 );
+  CHECK( c.mode == OperatorMode::Passive );
+  CHECK( c.latched );
+  CHECK( c.damping );
+  CHECK( c.latch == OperatorLatch::Stop );
+}
+
 // ---------------------------------------------------------------------------
 
 void testLegalTransitionGate() {
@@ -362,6 +455,7 @@ int main() {
   testMalformedAndInvalidRecordsFailClosed();
   testCachedTicksDoNotExtendValidity();
   testNewSessionIsANewFrame();
+  testSnapshotDrivesArbiterOneLegalStepAtATime();
   testLegalTransitionGate();
   testPlantMonitorRequiresSensedStandup();
   testPlantMonitorRejectsUnhealthyAndTilted();

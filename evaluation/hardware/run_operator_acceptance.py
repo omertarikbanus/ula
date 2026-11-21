@@ -154,7 +154,7 @@ def main() -> int:
     try:
         sim.start()
         log = open(os.path.join(out, "go2robot.log"), "w")
-        robot = subprocess.Popen([f"{BIN}/go2robot"], cwd=BIN,
+        robot = subprocess.Popen(["stdbuf", "-oL", f"{BIN}/go2robot"], cwd=BIN,
                                  env=controller_env(), stdout=log,
                                  stderr=subprocess.STDOUT)
         time.sleep(2.0)
