@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -225,6 +226,13 @@ def main() -> int:
         writer.clear()
         writer.close()
         _stop(robot)
+        # Preserve the run's CSV next to the other artefacts: the controller
+        # writes it to a single shared path (src/controller/data/current/),
+        # so any later run silently overwrites it. An audit must be able to
+        # trust that the numbers it reads came from this run.
+        src_csv = os.path.join(CONTROLLER, "data", "current", "logs_go2.csv")
+        if os.path.isfile(src_csv):
+            shutil.copy2(src_csv, os.path.join(out, "logs_go2.csv"))
         sim.stop()
         display.stop()
 
