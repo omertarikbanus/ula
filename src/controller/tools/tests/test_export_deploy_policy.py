@@ -194,6 +194,22 @@ def test_residual_wbc_matches_env_input(synthetic):
 
     np.testing.assert_allclose(exported, env_action, atol=2e-5, rtol=0)
 
+    # The output TYPE is part of the contract, and assert_allclose ignores it:
+    # a double tensor would pass every numeric check above and then fail on
+    # the robot, where the loader requests a float pointer and falls back to
+    # repeating its last action.  Pin the exported dtype explicitly.
+    assert exported.dtype == np.float32, (
+        f"exported action is {exported.dtype}, the robot expects float32")
+    # The robot passes ONE observation: the deployed contract is 1-D [54] in,
+    # 1-D [25] out.  (The batch above is only the test's convenience.)
+    single = torch.from_numpy(raw[0].copy())
+    with torch.no_grad():
+        out = scripted(single)
+    assert out.dtype == torch.float32, (
+        f"module returns {out.dtype}, the robot requests a float32 buffer")
+    assert out.dim() == 1 and out.shape[0] == 25, (
+        f"single-observation output is {tuple(out.shape)}, expected (25,)")
+
 
 def test_residual_wbc_saturated_fixture_uses_env_action(synthetic):
     """A saturated fixture must follow the clipped contract, not the raw mean."""
