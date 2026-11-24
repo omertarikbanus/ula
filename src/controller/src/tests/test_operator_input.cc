@@ -28,7 +28,10 @@
 
 #include <cmath>
 #include <cstdio>
+#include <atomic>
+#include <chrono>
 #include <cstring>
+#include <thread>
 #include <string>
 
 #include "core/RemoteState.hh"
@@ -54,6 +57,13 @@ int g_failures = 0;
 // A test-owned POSIX shm object with a movable writer window.  The writer
 // mirrors what the Python feeder does: an odd seqlock while writing, an even
 // one when the record is complete.
+//
+// The caller fills a private shadow record through wire(); publish() copies
+// that shadow into the shared object strictly inside the odd window.  Writing
+// the body while the sequence word is still even -- which is what this helper
+// used to do -- makes the seqlock meaningless: a concurrent reader would see
+// a half-updated body with a "complete" mark and accept a mixed record.  The
+// concurrent torn-read test relies on this being a real seqlock.
 class SharedRecord {
  public:
   explicit SharedRecord( std::string name ) : name_( std::move( name ) ) {
@@ -80,22 +90,38 @@ class SharedRecord {
     void* map = ::mmap( nullptr, sizeof( OperatorSnapshotWire ), PROT_READ | PROT_WRITE,
                         MAP_SHARED, fd_, 0 );
     if ( map == MAP_FAILED ) return false;
-    wire_ = static_cast< OperatorSnapshotWire* >( map );
+    shared_ = static_cast< OperatorSnapshotWire* >( map );
+    shadow_ = OperatorSnapshotWire{};
     return true;
   }
 
-  OperatorSnapshotWire* wire() { return wire_; }
+  /** Fields to fill; not visible to a reader until publish(). */
+  OperatorSnapshotWire* wire() { return &shadow_; }
 
-  /** Write one complete record (the caller fills the fields first). */
+  /** Copy the shadow record into shared memory inside the odd window. */
   void publish() {
-    __atomic_store_n( &wire_->seq, 1u, __ATOMIC_RELEASE );  // writer inside
-    __atomic_store_n( &wire_->seq, 2u, __ATOMIC_RELEASE );  // stable
+    const std::uint64_t odd = ++seq_ | 1u;
+    __atomic_store_n( &shared_->seq, odd, __ATOMIC_RELEASE );
+    std::memcpy( static_cast< void* >( reinterpret_cast< char* >( shared_ ) +
+                                       sizeof( std::uint64_t ) ),
+                 reinterpret_cast< const char* >( &shadow_ ) +
+                     sizeof( std::uint64_t ),
+                 sizeof( OperatorSnapshotWire ) - sizeof( std::uint64_t ) );
+    __atomic_store_n( &shared_->seq, odd + 1u, __ATOMIC_RELEASE );
+    seq_ = odd + 1u;
   }
+
+  /** Shared object, for a reader or for tests that write it directly. */
+  OperatorSnapshotWire* shared() { return shared_; }
+
+  std::uint64_t nextSequence() const { return seq_ + 2u; }
 
  private:
   std::string name_;
   int fd_ = -1;
-  OperatorSnapshotWire* wire_ = nullptr;
+  OperatorSnapshotWire* shared_ = nullptr;
+  OperatorSnapshotWire shadow_{};
+  std::uint64_t seq_ = 0;
 };
 
 void fillFrame( OperatorSnapshotWire* w, std::uint64_t session,
@@ -337,6 +363,124 @@ void testSnapshotDrivesArbiterOneLegalStepAtATime() {
 
 // ---------------------------------------------------------------------------
 
+// Deterministic torn-read coverage: hold the write window open, poll, and
+// verify the reader refuses to accept anything.  A spinning writer rarely
+// collides with a poll, so this is the only way to pin the rejection branch.
+void testWriterInProgressIsNeverAccepted() {
+  SharedRecord rec( "ula_test_operator_inprogress" );
+  CHECK( rec.ok() );
+  CHECK( rec.prepare() );
+
+  OperatorSnapshotInput input;
+  std::string error;
+  CHECK( input.attach( "ula_test_operator_inprogress", &error ) );
+
+  OperatorSnapshotWire* w = rec.wire();
+  fillFrame( w, 1, 1 );
+
+  // Publish one good record so a baseline is accepted.
+  rec.publish();
+  OperatorSample s = input.poll( 1.0 );
+  CHECK( s.levels_valid );
+  const std::uint64_t torn_before = input.tornReads();
+
+  // Open the window by hand and leave it open, with a half-written body.
+  OperatorSnapshotWire* shared = rec.shared();
+  __atomic_store_n( &shared->seq, 1ull, __ATOMIC_RELEASE );  // odd: in progress
+  shared->lx = 0.9f;  // half of a new record; the rest is still the old one
+
+  for ( int i = 0; i < 5; ++i ) {
+    s = input.poll( 1.1 + 0.002 * i );
+    CHECK( !s.levels_valid );          // never accept a record mid-write
+    CHECK( !s.frame.new_frame );       // and never fabricate a new frame
+  }
+  CHECK( input.tornReads() > torn_before );  // the rejection was counted
+
+  // Complete the record: the very next poll must accept the whole thing.
+  fillFrame( w, 1, 2 );
+  rec.publish();
+  s = input.poll( 2.0 );
+  CHECK( s.levels_valid );
+  CHECK( s.frame.new_frame );
+  CHECK( s.frame.sequence == 2u );
+  CHECK( s.lx == 0.0f );  // the completed record's own value, not the 0.9
+}
+
+// A writer thread publishes two fully distinct records, A and B, as fast as
+// it can while the reader polls.  Every accepted sample must be internally
+// consistent with exactly one of them: a mix of A and B means the seqlock let
+// a torn record through, which is the one failure this layer must never have.
+void testConcurrentWriterNeverYieldsAMixedRecord() {
+  SharedRecord rec( "ula_test_operator_torn" );
+  CHECK( rec.ok() );
+  CHECK( rec.prepare() );
+
+  OperatorSnapshotInput input;
+  std::string error;
+  CHECK( input.attach( "ula_test_operator_torn", &error ) );
+
+  std::atomic<bool> stop{false};
+  std::thread writer( [&] {
+    std::uint64_t seq = 0;
+    bool is_a = true;
+    while ( !stop.load( std::memory_order_relaxed ) ) {
+      OperatorSnapshotWire* w = rec.wire();
+      w->magic = kOperatorSnapshotMagic;
+      w->version = kOperatorSnapshotVersion;
+      w->flags = kSnapshotPresent | kSnapshotReaderAlive | kSnapshotStateFresh;
+      w->session = 1;
+      w->sequence = ++seq;
+      // Record A carries a positive level set, record B its negation, so any
+      // field taken from the other record is detectable.
+      const float sign = is_a ? 1.0f : -1.0f;
+      w->t = is_a ? 10.0 : 20.0;
+      w->lx = 0.25f * sign;
+      w->ly = 0.50f * sign;
+      w->rx = 0.75f * sign;
+      w->ry = 1.00f * sign;
+      // Triggers must stay within [0,1] to count as sane, so they are fixed;
+      // the four sticks carry the A/B distinction.
+      w->l2 = 0.0f;
+      w->r2 = 0.0f;
+      w->buttons = is_a ? static_cast< std::uint16_t >( kRemoteBtnR1 )
+                        : static_cast< std::uint16_t >( kRemoteBtnA );
+      rec.publish();
+      is_a = !is_a;
+      // A real feeder publishes at ~100 Hz; pacing the writer keeps readable
+      // windows between writes so this test measures torn-read rejection,
+      // not a permanently-busy writer.
+      std::this_thread::sleep_for( std::chrono::microseconds( 20 ) );
+    }
+  } );
+
+  std::size_t accepted = 0;
+  std::size_t mixed = 0;
+  double now = 0.0;
+  while ( now < 0.30 ) {
+    now += 0.002;
+    // Real time too: `now` is the controller's clock, but without wall-clock
+    // pacing this loop finishes in a millisecond and outruns the writer.
+    std::this_thread::sleep_for( std::chrono::microseconds( 200 ) );
+    const OperatorSample s = input.poll( now );
+    if ( !s.levels_valid ) continue;
+    ++accepted;
+    // Record A is the one whose levels are all positive.
+    const bool a = s.lx > 0.0f;
+    const bool consistent =
+        a ? ( s.lx > 0.0f && s.ly > 0.0f && s.rx > 0.0f && s.ry > 0.0f )
+          : ( s.lx < 0.0f && s.ly < 0.0f && s.rx < 0.0f && s.ry < 0.0f );
+    if ( !consistent ) ++mixed;
+  }
+  stop.store( true, std::memory_order_relaxed );
+  writer.join();
+
+  std::printf( "  concurrent writer: %zu accepted, %zu mixed, %llu torn reads\n",
+               accepted, mixed,
+               (unsigned long long)input.tornReads() );
+  CHECK( accepted > 0 );
+  CHECK( mixed == 0 );
+}
+
 void testLegalTransitionGate() {
   using M = OperatorMode;
   // Legal single steps.
@@ -466,6 +610,8 @@ int main() {
   testCachedTicksDoNotExtendValidity();
   testNewSessionIsANewFrame();
   testSnapshotDrivesArbiterOneLegalStepAtATime();
+  testWriterInProgressIsNeverAccepted();
+  testConcurrentWriterNeverYieldsAMixedRecord();
   testLegalTransitionGate();
   testPlantMonitorRequiresSensedStandup();
   testPlantMonitorRejectsUnhealthyAndTilted();

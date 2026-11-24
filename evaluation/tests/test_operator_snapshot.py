@@ -95,3 +95,28 @@ def test_writer_rejects_bad_names():
     for name in ("", "/abs", "with/slash", "space name", "x" * 201):
         with pytest.raises(ValueError):
             OperatorSnapshotWriter(name)
+
+
+def test_release_barrier_is_present_and_ordered(monkeypatch):
+    """The seqlock's writer side must be sound on the machine it runs on.
+
+    On a TSO machine (x86) plain stores are ordered, so no instruction is
+    needed.  On a weakly-ordered machine a real barrier must be found, and if
+    it cannot be, the writer must refuse to exist rather than emit records a
+    reader could tear.
+    """
+    import platform
+    from evaluation.hardware import operator_snapshot as OS
+
+    assert OS._RELEASE_BARRIER is not None, (
+        f"no release barrier on {platform.machine()}: the operator snapshot "
+        "cannot be written soundly here")
+
+    # Force the weak-memory path and verify it fails closed when no barrier
+    # symbol exists.
+    monkeypatch.setattr(OS.platform, "machine", lambda: "aarch64")
+    monkeypatch.setattr(OS.ctypes, "CDLL", lambda name: (_ for _ in ()).throw(OSError(name)))
+    assert OS._load_release_barrier() is None
+    monkeypatch.setattr(OS, "_RELEASE_BARRIER", None)
+    with pytest.raises(RuntimeError):
+        OS.OperatorSnapshotWriter("ula_test_no_barrier")

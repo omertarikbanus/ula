@@ -69,15 +69,16 @@ OPERATOR_LATCHES = {
     8: "stop",
 }
 
-# MdlUnitreeDriver EstopLatch bits, from the driver's header.  Only the bits
-# the loopback validation actually exercises are named.
+# E-stop reason bits, exactly as src/controller/include/core/EstopLatch.hh
+# defines them ("do not renumber").  Names match the header's comments; do not
+# add bits the contract does not have -- an unknown bit is reported as
+# UNKNOWN(0x..), never guessed, and a bit that exists but is not exercised by
+# the loopback harness is still named correctly.
 ESTOP_BITS = {
-    0x1: "state_timeout",
-    0x2: "deadman",
-    0x4: "remote_stop",
-    0x8: "fall",
-    0x10: "joint_limit",
-    0x20: "overheat",
+    0x1: "state_timeout",   # kStateStale
+    0x2: "operator_stop",   # kRemote: operator stop chord / deadman
+    0x4: "loop_overrun",    # kOverrun: loop stall or sustained overrun
+    0x8: "fall",            # kFall
 }
 
 
@@ -176,28 +177,39 @@ class Frame:
 
 
 def estop_bit_names(flags: Optional[int]) -> Tuple[str, ...]:
-    """Named latched bits; empty for 0 and unknown for a missing value."""
-    if flags is None or flags == 0:
+    """Named latched bits.
+
+    ``None`` means "the record does not export the estop state at all", which
+    is not the same as "no fault": callers must render unknown, not healthy.
+    Zero means genuinely clear.  Bits outside the contract are reported as
+    ``UNKNOWN(0x..)`` rather than silently dropped.
+    """
+    if flags is None:
+        raise ValueError("estop flags not exported")
+    if flags == 0:
         return ()
-    return tuple(name for bit, name in sorted(ESTOP_BITS.items())
-                 if flags & bit)
+    names = [name for bit, name in sorted(ESTOP_BITS.items()) if flags & bit]
+    unknown = flags & ~sum(ESTOP_BITS)
+    if unknown:
+        names.append(f"UNKNOWN(0x{unknown:x})")
+    return tuple(names)
 
 
 def controller_path(frame: Frame) -> Optional[str]:
-    """The gait controller actually observed, from the exported mode.
+    """The gait controller actually running, from the exported mode.
 
-    The state is evidence, not an assumption: PASSIVE reports no gait
-    controller, and RL is reported only when the exported supervisor state
-    says RL_LOCOMOTION.  Presence of policy columns alone is not evidence.
+    Derived from the state classes in supervisor/SupervisorStates.hh, which
+    say exactly what each state grabs:
+      PASSIVE        nothing (damping)
+      STAND_UP       MdlStandUp only -- neither MPC nor WBIC
+      BALANCE_STAND  WBIC only (useWbc); no MPC
+      LOCOMOTION     MPC + WBIC
+      RL_LOCOMOTION  the RL line; WBIC only on the residual line, because the
+                     joint_pd line drives the legs directly and must not have
+                     WBIC overwriting it.
+    Presence of policy columns is not evidence of anything.
     """
-    state = frame.supervisor_state
-    if state == "RL_LOCOMOTION":
-        return "residual RL + WBC"
-    if state in ("STAND_UP", "BALANCE_STAND", "LOCOMOTION"):
-        return "MPC + WBIC"
-    if state == "PASSIVE":
-        return None
-    return None
+    return controller_path_for_state(frame.supervisor_state)
 
 
 # --------------------------------------------------------------------------
@@ -372,7 +384,7 @@ def frame_from_csv(layout: CsvLayout, row: Sequence[str]) -> Optional[Frame]:
     motor = MotorView(
         tau=tau,
         tau_source=None if tau is None else tau_source,
-        faults=estop_bit_names(None if estop is None else int(estop)),
+        faults=None if estop is None else estop_bit_names(int(estop)),
     )
 
     # --- command vs measured body velocity --------------------------------
@@ -409,11 +421,19 @@ def frame_from_csv(layout: CsvLayout, row: Sequence[str]) -> Optional[Frame]:
 
 
 def controller_path_for_state(state: Optional[str]) -> Optional[str]:
-    """Same evidence rule as :func:`controller_path`, without a Frame."""
+    """State -> gait controller, the single mapping both callers share.
+
+    They were duplicated once and disagreed (this copy labelled STAND_UP and
+    BALANCE_STAND as "MPC + WBIC").  Keep one implementation.
+    """
+    if state == "LOCOMOTION":
+        return "MPC + WBIC"
+    if state == "BALANCE_STAND":
+        return "WBIC"
+    if state == "STAND_UP":
+        return "stand-up"
     if state == "RL_LOCOMOTION":
         return "residual RL + WBC"
-    if state in ("STAND_UP", "BALANCE_STAND", "LOCOMOTION"):
-        return "MPC + WBIC"
     return None
 
 

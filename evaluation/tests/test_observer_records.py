@@ -131,6 +131,22 @@ def test_controller_mode_needs_observed_state_not_policy_columns():
     assert frame.control_mode == "RL_LOCOMOTION"
 
 
+def test_controller_labels_match_the_state_classes():
+    # Derived from supervisor/SupervisorStates.hh, which says what each state
+    # actually grabs: StandUpState uses MdlStandUp only, BalanceStandState
+    # uses WBIC only, LocomotionState uses MPC + WBIC.  These three were
+    # previously all reported as "MPC + WBIC".
+    states = {"PASSIVE": None, "STAND_UP": "stand-up",
+              "BALANCE_STAND": "WBIC", "LOCOMOTION": "MPC + WBIC",
+              "RL_LOCOMOTION": "residual RL + WBC"}
+    layout = R.CsvLayout(["time", "supervisor_state", "supervisor_control_mode"])
+    for index, (name, expected) in enumerate(states.items()):
+        frame = R.frame_from_csv(layout, ["1.0", str(index), "0"])
+        assert frame.supervisor_state == name, name
+        assert frame.controller == expected, name
+        assert R.controller_path_for_state(name) == expected, name
+
+
 def csv_header():
     header = ["time", "supervisor_state", "supervisor_control_mode"]
     header += [f"MdlStateEstimator_p[{i}]" for i in range(3)]
@@ -214,6 +230,10 @@ def test_csv_missing_columns_stay_unavailable():
     assert {"estop_flags", "height", "motor_tau", "command_velocity",
             "body_velocity", "contacts"} <= frame.missing
 
+    # An unexported estop is unknown, never "no fault observed": the viewer
+    # must not paint this green.
+    assert frame.motor.faults is None
+
 
 def test_csv_row_without_time_is_skipped():
     layout = R.CsvLayout(["time", "supervisor_state"])
@@ -253,9 +273,14 @@ def test_history_filter_by_mode_faults_and_window():
 
 def test_estop_bits_and_unknown_bits():
     assert R.estop_bit_names(0) == ()
-    assert R.estop_bit_names(None) == ()
-    assert R.estop_bit_names(0x2 | 0x8) == ("deadman", "fall")
-    assert R.estop_bit_names(0x40) == ()
+    # Not exported is NOT clear: callers must render unknown, never healthy.
+    with pytest.raises(ValueError):
+        R.estop_bit_names(None)
+    assert R.estop_bit_names(0x2 | 0x8) == ("operator_stop", "fall")
+    # 0x4 is the driver's loop-overrun bit (EstopLatch.hh), not a remote stop.
+    assert R.estop_bit_names(0x4) == ("loop_overrun",)
+    # A bit outside the contract is surfaced, not silently dropped.
+    assert R.estop_bit_names(0x40) == ("UNKNOWN(0x40)",)
 
 
 def test_body_velocity_from_positions_is_derived():

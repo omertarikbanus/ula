@@ -134,12 +134,15 @@ class Feeder:
         self.thread.join(timeout=2.0)
 
 
-def probe(seconds: float) -> dict:
+BASE_RE = (r"PROBE BASE dx=(-?[\d.]+) dy=(-?[\d.]+) "
+           r"travel_xy=([\d.]+) z_end=([\d.]+) z_min=([\d.]+)")
+
+
+def _run_probe(seconds: float) -> dict:
     r = subprocess.run([f"{BIN}/go2probe", "lowstate", str(seconds), "1", "lo"],
                        capture_output=True, text=True, timeout=seconds + 20)
     out = r.stdout + r.stderr
-    base = re.search(r"PROBE BASE dx=(-?[\d.]+) dy=(-?[\d.]+) "
-                     r"travel_xy=([\d.]+) z_end=([\d.]+) z_min=([\d.]+)", out)
+    base = re.search(BASE_RE, out)
     low = re.search(r"PROBE RESULT mode=lowstate pass=(\d)", out)
     return {
         "pass": bool(low and low.group(1) == "1"),
@@ -147,6 +150,25 @@ def probe(seconds: float) -> dict:
         "z_end": float(base.group(4)) if base else float("nan"),
         "raw": out,
     }
+
+
+def probe(seconds: float) -> dict:
+    """One measurement; retried once when the base pose stream is missing.
+
+    A missing ``PROBE BASE`` line means the simulator published no base pose
+    for that window -- an instrumentation gap, not robot motion.  Reporting it
+    as a measured distance would blame the robot for a probe problem, so the
+    measurement is repeated; if it is still missing the result stays ``nan``
+    and the check fails honestly, with the raw output kept for debugging.
+    """
+    first = _run_probe(seconds)
+    if first["travel"] == first["travel"]:  # not NaN: a real measurement
+        return first
+    second = _run_probe(seconds)
+    second["retried"] = True
+    if second["travel"] != second["travel"]:
+        second["raw"] = first["raw"] + "\n--- retry ---\n" + second["raw"]
+    return second
 
 
 def main() -> int:

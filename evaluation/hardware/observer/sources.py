@@ -44,15 +44,21 @@ class _Tail:
         self.offset = 0
         self._file = None
         self._header_done = False
+        self._open_error: Optional[str] = None
 
     def _open(self) -> bool:
         if self._file is not None:
             return True
         try:
             self._file = open(self.path, "r", errors="replace")
-        except OSError:
+        except OSError as exc:
+            # Keep the reason: a file that exists but cannot be read (mode,
+            # permissions, a directory, a vanished mount) must surface as
+            # UNAVAILABLE with the OS error, not as an empty-but-healthy tail.
             self._file = None
+            self._open_error = f"{self.path}: {exc.strerror or exc}"
             return False
+        self._open_error = None
         return True
 
     def _check_rotation(self) -> bool:
@@ -109,6 +115,12 @@ class CsvTelemetrySource:
             self.health.ok = False
             self.health.error = f"{self.path}: {exc.strerror or exc}"
             return result
+        if not self._tail._open():
+            # The path stats fine but cannot be opened (permission denied, a
+            # directory, a mount that went away): report the real reason.
+            self.health.ok = False
+            self.health.error = self._tail._open_error or f"{self.path}: unreadable"
+            return result
         self.health.ok = True
         self.health.error = None
         self.health.last_mtime = mtime
@@ -122,13 +134,13 @@ class CsvTelemetrySource:
             line = line.rstrip("\r\n")
             if not line:
                 continue
-            if self._layout is None:
-                self._layout = CsvLayout(next(csv.reader([line])))
-                continue
-            row = next(csv.reader([line]))
             try:
+                if self._layout is None:
+                    self._layout = CsvLayout(next(csv.reader([line])))
+                    continue
+                row = next(csv.reader([line]))
                 frame = frame_from_csv(self._layout, row)
-            except (ValueError, IndexError):
+            except (ValueError, IndexError, csv.Error):
                 frame = None
             if frame is None:
                 self.health.malformed += 1
@@ -163,6 +175,12 @@ class StatusStreamSource:
         except OSError as exc:
             self.health.ok = False
             self.health.error = f"{self.path}: {exc.strerror or exc}"
+            return result
+        if not self._tail._open():
+            # The path stats fine but cannot be opened (permission denied, a
+            # directory, a mount that went away): report the real reason.
+            self.health.ok = False
+            self.health.error = self._tail._open_error or f"{self.path}: unreadable"
             return result
         self.health.ok = True
         self.health.error = None

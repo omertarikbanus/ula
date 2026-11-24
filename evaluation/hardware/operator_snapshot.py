@@ -21,8 +21,10 @@ catches it odd, or that sees it change across its copy, discards the sample.
 
 from __future__ import annotations
 
+import ctypes
 import mmap
 import os
+import platform
 import struct
 from dataclasses import dataclass
 
@@ -99,6 +101,48 @@ class OperatorLevels:
         return FLAG_VALID if self.levels_valid else 0
 
 
+# --- store ordering -------------------------------------------------------
+#
+# The seqlock only works if the reader can never see the final even sequence
+# word before the body it covers.  That needs a release barrier on the writer
+# side.  On x86-64 stores become visible in program order (TSO), so no
+# instruction is needed; on weakly-ordered CPUs (aarch64 -- the Go2's onboard
+# computer) nothing orders plain stores to different addresses, and a reader
+# could accept a torn record.
+#
+# Python cannot emit such a barrier itself, so on those architectures we call
+# the compiler runtime's barrier through ctypes.  If no barrier is available
+# we refuse to construct the writer: an unproven seqlock must never be used to
+# feed a real robot.  Failing closed here costs an error message; failing open
+# costs a lying operator input.
+_ORDERED_PLAIN_STORES = {"x86_64", "amd64", "i386", "i686", "x86"}
+
+
+def _load_release_barrier():
+    """Return a callable release barrier, or None for a TSO machine."""
+    machine = platform.machine().lower()
+    if machine in _ORDERED_PLAIN_STORES:
+        return lambda: None
+    for lib_name in ("libgcc_s.so.1", "libatomic.so.1", "libc.so.6"):
+        try:
+            lib = ctypes.CDLL(lib_name)
+        except OSError:
+            continue
+        for sym in ("__sync_synchronize", "__atomic_thread_fence"):
+            try:
+                fn = getattr(lib, sym)
+            except AttributeError:
+                continue
+            fn.restype = None
+            fn.argtypes = ([] if sym == "__sync_synchronize" else [ctypes.c_int])
+            return (fn if sym == "__sync_synchronize"
+                    else lambda f=fn: f(0))  # 0 = __ATOMIC_RELAXED ordering arg
+    return None
+
+
+_RELEASE_BARRIER = _load_release_barrier()
+
+
 class OperatorSnapshotWriter:
     """Creates and owns the shm object the controller maps read-only.
 
@@ -108,6 +152,12 @@ class OperatorSnapshotWriter:
     """
 
     def __init__(self, name: str) -> None:
+        if _RELEASE_BARRIER is None:
+            raise RuntimeError(
+                f"no release barrier available on {platform.machine()}; the "
+                "operator snapshot seqlock cannot be written soundly here. "
+                "Run the feeder on an x86-64 host, or provide a barrier "
+                "symbol (__sync_synchronize) from the C runtime.")
         if not _valid_name(name):
             raise ValueError(f"invalid operator snapshot name: {name!r}")
         self.name = name
@@ -136,6 +186,7 @@ class OperatorSnapshotWriter:
             lx=sample.lx, ly=sample.ly, rx=sample.rx, ry=sample.ry,
             l2=sample.l2, r2=sample.r2, buttons=sample.buttons,
             flags=sample.flags())
+        _RELEASE_BARRIER()  # body must be visible before the "complete" mark
         self._seq = odd + 1
         self._map[0:8] = struct.pack("<Q", self._seq)
 
@@ -153,6 +204,7 @@ class OperatorSnapshotWriter:
         self._map[8:WIRE_SIZE] = pack_body(
             session=0, sequence=0, t=0.0, lx=0.0, ly=0.0, rx=0.0, ry=0.0,
             l2=0.0, r2=0.0, buttons=0, flags=0)
+        _RELEASE_BARRIER()
         self._seq = odd + 1
         self._map[0:8] = struct.pack("<Q", self._seq)
 

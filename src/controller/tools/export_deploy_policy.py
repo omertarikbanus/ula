@@ -61,7 +61,9 @@ RESIDUAL_WBC_CONTROLLER_DT = 0.002
 # consumes them, and this exporter refuses a source that needs them.
 RESIDUAL_WBC_OBS_LAYOUT = [
     {"indices": [0], "name": "cmd_vx",
-     "note": "desired body-frame forward velocity, raw (unscaled)"},
+     "note": "effective desired body-frame forward velocity after the previous "
+             "action's residual and clipping -- NOT the raw user command, and not "
+             "synchronised with the action computed from this observation"},
     {"indices": [1, 3], "name": "v_body",
      "note": "estimated body-frame linear velocity"},
     {"indices": [4, 6], "name": "omega_body",
@@ -83,7 +85,11 @@ RESIDUAL_WBC_OBS_LAYOUT = [
     {"indices": [52], "name": "z",
      "note": "estimated base height (m)"},
     {"indices": [53], "name": "desired_h",
-     "note": "commanded stance height (m)"},
+     "note": "NOMINAL stance height reference (m), i.e. the controller's "
+             "body_height without this policy's height residual. Deliberately "
+             "nominal: see quadruped_wbc.h (the reward must not be free). A "
+             "robot-side builder must feed the same nominal value, NOT "
+             "pBody_des[2], which includes the residual"},
 ]
 RESIDUAL_WBC_EXCLUDED_PRIVILEGED = {
     "source_indices": [54, 60],

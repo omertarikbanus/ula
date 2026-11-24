@@ -286,7 +286,7 @@ class Observer:
         else:
             plant = latest.plant
             estop = plant.estop_flags
-            names = R.estop_bit_names(estop)
+            names = None if estop is None else R.estop_bit_names(estop)
             self._row(x + 12, y + 32, "plant healthy",
                       R.flag_text(plant.healthy),
                       COLORS["green"] if plant.healthy else COLORS["amber"])
@@ -298,7 +298,8 @@ class Observer:
                       COLORS["red"] if estop else COLORS["text"],
                       name_width=90)
             self._row(x + 300, y + 50, "latched bits",
-                      ", ".join(names) if names else "none",
+                      "not exported" if names is None
+                      else (", ".join(names) if names else "none"),
                       COLORS["red"] if names else COLORS["muted"],
                       name_width=90)
             self._row(x + 12, y + 68, "height",
@@ -341,11 +342,19 @@ class Observer:
                           COLORS["red"] if abs(tau) > 20.0
                           else COLORS["blue"])
                     c.text(bx + 22, by + 12, f"{tau:+.1f}", COLORS["muted"])
-                fault_text = (", ".join(motor.faults) if motor.faults
-                              else "none observed")
+                if motor.faults is None:
+                    # The record carries no estop state at all: this is not
+                    # evidence of health, so never paint it green.
+                    fault_text = "not exported"
+                    fault_colour = COLORS["muted"]
+                elif motor.faults:
+                    fault_text = ", ".join(motor.faults)
+                    fault_colour = COLORS["red"]
+                else:
+                    fault_text = "none observed"
+                    fault_colour = COLORS["green"]
                 c.text(x + 12, y + 132,
-                       f"fault: {fault_text}",
-                       COLORS["red"] if motor.faults else COLORS["green"])
+                       f"fault: {fault_text}", fault_colour)
                 c.text(x + 12, y + 148,
                        f"peak |tau| {peak:.1f} N*m (bar scale)"
                        " | estop bit = driver latch",
