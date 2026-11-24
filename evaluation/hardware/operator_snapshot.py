@@ -123,20 +123,29 @@ def _load_release_barrier():
     machine = platform.machine().lower()
     if machine in _ORDERED_PLAIN_STORES:
         return lambda: None
+    # __ATOMIC_RELEASE from the C memory-order enum.  It must never be 0:
+    # 0 is __ATOMIC_RELAXED, which is not a fence at all, and passing it here
+    # would return a "barrier" that orders nothing.
+    atomic_release = 3
     for lib_name in ("libgcc_s.so.1", "libatomic.so.1", "libc.so.6"):
         try:
             lib = ctypes.CDLL(lib_name)
         except OSError:
             continue
-        for sym in ("__sync_synchronize", "__atomic_thread_fence"):
-            try:
-                fn = getattr(lib, sym)
-            except AttributeError:
-                continue
+        try:
+            fn = lib.__sync_synchronize  # a full barrier: strictly stronger
             fn.restype = None
-            fn.argtypes = ([] if sym == "__sync_synchronize" else [ctypes.c_int])
-            return (fn if sym == "__sync_synchronize"
-                    else lambda f=fn: f(0))  # 0 = __ATOMIC_RELAXED ordering arg
+            fn.argtypes = []
+            return fn
+        except AttributeError:
+            pass
+        try:
+            fn = lib.__atomic_thread_fence
+        except AttributeError:
+            continue
+        fn.restype = None
+        fn.argtypes = [ctypes.c_int]
+        return lambda f=fn: f(atomic_release)
     return None
 
 

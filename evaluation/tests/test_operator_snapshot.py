@@ -33,10 +33,44 @@ def test_wire_size_and_offsets_match_the_header():
     assert "0x4f505331u" in header.lower()
     assert VERSION == 1
     assert MAGIC == 0x4F505331
-    for offset in (0, 8, 12, 14, 16, 24, 32, 40, 44, 48, 52, 56, 60, 64):
+    # Bind each *field name* to its offset, not just "some field at each
+    # offset": a same-size swap (lx/ly, session/sequence) keeps every number
+    # in place and would silently swap values on the wire.
+    expected = {
+        "seq": 0, "magic": 8, "version": 12, "flags": 14, "session": 16,
+        "sequence": 24, "t": 32, "lx": 40, "ly": 44, "rx": 48, "ry": 52,
+        "l2": 56, "r2": 60, "buttons": 64,
+    }
+    for field, offset in expected.items():
         assert re.search(
-            rf"offsetof\(\s*OperatorSnapshotWire,\s*\w+\s*\)\s*==\s*{offset}",
-            header), f"header no longer pins offset {offset}"
+            rf"offsetof\(\s*OperatorSnapshotWire,\s*{field}\s*\)\s*==\s*{offset}",
+            header), f"header no longer pins {field} at offset {offset}"
+
+    # And the Python packer must put the same value in the same field: packing
+    # a distinct marker per field and reading it back through the format's own
+    # field order catches a reordering of WIRE_FORMAT itself.
+    raw = pack_record(seq=1, session=2, sequence=3, t=4.0, lx=0.5, ly=-0.25,
+                      rx=0.125, ry=0.75, l2=0.375, r2=0.625, buttons=BTN_A)
+    at = {
+        "seq": struct.unpack_from("<Q", raw, 0)[0],
+        "magic": struct.unpack_from("<I", raw, 8)[0],
+        "version": struct.unpack_from("<H", raw, 12)[0],
+        "flags": struct.unpack_from("<H", raw, 14)[0],
+        "session": struct.unpack_from("<Q", raw, 16)[0],
+        "sequence": struct.unpack_from("<Q", raw, 24)[0],
+        "t": struct.unpack_from("<d", raw, 32)[0],
+        "lx": struct.unpack_from("<f", raw, 40)[0],
+        "ly": struct.unpack_from("<f", raw, 44)[0],
+        "rx": struct.unpack_from("<f", raw, 48)[0],
+        "ry": struct.unpack_from("<f", raw, 52)[0],
+        "l2": struct.unpack_from("<f", raw, 56)[0],
+        "r2": struct.unpack_from("<f", raw, 60)[0],
+        "buttons": struct.unpack_from("<H", raw, 64)[0],
+    }
+    assert at["session"] == 2 and at["sequence"] == 3, "session/sequence swapped"
+    assert [at["lx"], at["ly"], at["rx"], at["ry"]] == pytest.approx(
+        [0.5, -0.25, 0.125, 0.75]), "a stick field is at the wrong offset"
+    assert [at["l2"], at["r2"]] == pytest.approx([0.375, 0.625])
 
 
 def test_pack_roundtrip_fields():
@@ -120,3 +154,35 @@ def test_release_barrier_is_present_and_ordered(monkeypatch):
     monkeypatch.setattr(OS, "_RELEASE_BARRIER", None)
     with pytest.raises(RuntimeError):
         OS.OperatorSnapshotWriter("ula_test_no_barrier")
+
+def test_barrier_fallback_is_never_a_relaxed_fence(monkeypatch):
+    """A fence called with __ATOMIC_RELAXED orders nothing.
+
+    The weak-memory fallback must pass __ATOMIC_RELEASE (3) or stronger; a 0
+    would look like a barrier and behave like none.
+    """
+    from evaluation.hardware import operator_snapshot as OS
+
+    calls = []
+
+    class FakeFn:
+        restype = None
+        argtypes = None
+
+        def __call__(self, order):
+            calls.append(order)
+
+    class FakeLib:
+        pass
+
+    # setattr, not a class-body assignment: a leading double underscore in a
+    # class body would be name-mangled and never found by getattr.
+    setattr(FakeLib, "__atomic_thread_fence", FakeFn())  # only this symbol
+
+    monkeypatch.setattr(OS.platform, "machine", lambda: "aarch64")
+    monkeypatch.setattr(OS.ctypes, "CDLL", lambda name: FakeLib())
+    barrier = OS._load_release_barrier()
+    assert barrier is not None
+    barrier()
+    assert calls == [3], f"fence called with {calls}, expected __ATOMIC_RELEASE (3)"
+    assert 0 not in calls, "a relaxed fence is not a barrier"

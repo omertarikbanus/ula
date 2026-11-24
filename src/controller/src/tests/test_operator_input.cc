@@ -363,6 +363,38 @@ void testSnapshotDrivesArbiterOneLegalStepAtATime() {
 
 // ---------------------------------------------------------------------------
 
+// A dead or torn link must not hand out the previous stick/button values,
+// even behind a false validity flag: a future consumer that forgets the flag
+// would drive with them, and the buttons are logged unconditionally.
+void testUnreadableTickCarriesNoStaleLevels() {
+  SharedRecord rec( "ula_test_operator_stale_levels" );
+  CHECK( rec.ok() );
+  CHECK( rec.prepare() );
+
+  OperatorSnapshotInput input;
+  std::string error;
+  CHECK( input.attach( "ula_test_operator_stale_levels", &error ) );
+
+  OperatorSnapshotWire* w = rec.wire();
+  fillFrame( w, 1, 1 );
+  w->lx = 0.8f;
+  w->buttons = static_cast< std::uint16_t >( kRemoteBtnR1 | kRemoteBtnA );
+  rec.publish();
+  OperatorSample s = input.poll( 1.0 );
+  CHECK( s.levels_valid );
+  CHECK( s.lx == 0.8f );
+
+  // Open the write window: the record is now mid-write and must be refused.
+  __atomic_store_n( &rec.shared()->seq, 1ull, __ATOMIC_RELEASE );
+  s = input.poll( 1.002 );
+  CHECK( !s.levels_valid );
+  CHECK( s.lx == 0.0f );
+  CHECK( s.ly == 0.0f );
+  CHECK( s.buttons == 0 );
+  CHECK( !s.frame.deadman );
+  CHECK( !s.frame.arm );
+}
+
 // Deterministic torn-read coverage: hold the write window open, poll, and
 // verify the reader refuses to accept anything.  A spinning writer rarely
 // collides with a poll, so this is the only way to pin the rejection branch.
@@ -610,6 +642,7 @@ int main() {
   testCachedTicksDoNotExtendValidity();
   testNewSessionIsANewFrame();
   testSnapshotDrivesArbiterOneLegalStepAtATime();
+  testUnreadableTickCarriesNoStaleLevels();
   testWriterInProgressIsNeverAccepted();
   testConcurrentWriterNeverYieldsAMixedRecord();
   testLegalTransitionGate();

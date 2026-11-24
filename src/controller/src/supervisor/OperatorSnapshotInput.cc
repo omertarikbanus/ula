@@ -21,10 +21,24 @@ OperatorSample OperatorSnapshotInput::poll(double now) {
     // Missing/torn/malformed: repeat the cached sample as a non-new, expired
     // sample.  Keeping the identity unchanged is essential: the arbiter
     // must not see a fabricated new frame or a fabricated replay.
+    //
+    // The levels are zeroed exactly as on an expired cached tick.  Every
+    // consumer gates on `levels_valid` today, but handing out the previous
+    // stick/button values behind a false flag is a trap for the next one --
+    // and the buttons are logged unconditionally, so a dead link would
+    // otherwise print stale button state.
     OperatorSample cached = _cached;
     cached.frame.new_frame = false;
     cached.frame.fresh = false;
     cached.levels_valid = false;
+    cached.frame.deadman = false;
+    cached.frame.stop = false;
+    cached.frame.passive = false;
+    cached.frame.arm = false;
+    cached.frame.sticks_neutral = true;
+    cached.lx = cached.ly = cached.rx = cached.ry = 0.0f;
+    cached.l2 = cached.r2 = 0.0f;
+    cached.buttons = 0;
     return cached;
   }
 
