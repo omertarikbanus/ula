@@ -62,8 +62,13 @@ MdlSimDriver* simHWGetDriver(rtcore::ModuleManager* mm);
 MotorHW* simHWGetMotorHW(rtcore::ModuleManager* mm);
 IMUHW* simHWGetIMUHW(rtcore::ModuleManager* mm);
 rtcore::ClockHW* simHWGetClockHW(rtcore::ModuleManager* mm);
+// Model timestep of the simulation driver, in microseconds (0 if absent).
+// Used by RLPipelineRuntime as the fallback control period when
+// [control_parameters] controller_dt is not set; supervisor/main.cc no
+// longer touches sim symbols and applies the period for every backend via
+// quadruped::applyControllerPeriod(). The old simHWSetPeriod() was removed:
+// it wrote a driver field that nothing reads.
 rtcore::CLOCK simHWGetStepPeriod(MdlSimDriver* driver);
-void simHWSetPeriod(MdlSimDriver* driver, rtcore::CLOCK period);
 void simHWResetSimulation(MdlSimDriver* driver);
 // Drop the driver's cached pointers to pipeline control modules. The driver
 // is hardware and outlives them, so every rebuild of those modules leaves it

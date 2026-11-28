@@ -8,6 +8,7 @@
 #include <mutex>
 
 #include "control/ControlMessages.hh"
+#include "core/ControllerPeriod.hh"
 #include "estimators/StateEstimatorTypes.hh"
 #include "hardware/IMUHW.hh"
 #include "hardware/MotorHW.hh"
@@ -455,20 +456,12 @@ void RLPipelineRuntime::initializeQuadcontrol() {
   // Period comes from [control_parameters] controller_dt, matching
   // supervisor/main.cc: control rate must not be coupled to the MuJoCo
   // timestep, or physics cannot be refined without changing the control rate.
-  rtcore::CLOCK sim_period = simHWGetStepPeriod(sim_driver_);
-  rtcore::ConfigTable control_config;
-  if (module_manager_.getConfigTable("control_parameters", control_config)) {
-    const double controller_dt = control_config.getDouble("controller_dt", 0.0);
-    if (controller_dt > 0.0) {
-      sim_period = static_cast<rtcore::CLOCK>(controller_dt * 1e6);
-    }
-  }
-  if (sim_period > 0) {
-    module_manager_.setStepPeriod(sim_period);
-  }
-  simHWSetPeriod(sim_driver_, module_manager_.getStepPeriod());
-  step_period_s_ =
-      static_cast<double>(module_manager_.getStepPeriod()) * 1e-6;
+  // The model timestep remains the fallback when the key is absent, exactly
+  // as before. (The old simHWSetPeriod() call wrote a driver field that
+  // nothing reads; integration uses getStepPeriod() every update.)
+  const rtcore::CLOCK step_period = quadruped::applyControllerPeriod(
+      &module_manager_, simHWGetStepPeriod(sim_driver_));
+  step_period_s_ = static_cast<double>(step_period) * 1e-6;
   if (options_.env_id == 0 && MdlControlParams::parityDumpEnabled()) {
     std::cout << "PARITY step_period_us=" << module_manager_.getStepPeriod()
               << std::endl;

@@ -1,2 +1,4 @@
-
- 
+[user_parameters]
+# Headless simulation can advance faster than the wall-clock MPC worker.
+# Solve synchronously so the force reference is ready for the current step.
+cmpc_async_solve = 0

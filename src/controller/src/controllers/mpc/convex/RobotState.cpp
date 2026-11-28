@@ -16,6 +16,15 @@ void RobotState::setRobotParameters(fpt mass,
     _inertia_diag = inertia_diag;
 }
 
+void RobotState::set(flt* p_, flt* v_, flt* q_, flt* w_, flt* r_,flt yaw_,
+                     fpt mass, const fpt* inertia_diag)
+{
+    set(p_, v_, q_, w_, r_, yaw_);
+    // Override the globals-fed values with the caller's snapshot.
+    I_body.diagonal() << inertia_diag[0], inertia_diag[1], inertia_diag[2];
+    m = mass;
+}
+
 void RobotState::set(flt* p_, flt* v_, flt* q_, flt* w_, flt* r_,flt yaw_)
 {
     for(u8 i = 0; i < 3; i++)

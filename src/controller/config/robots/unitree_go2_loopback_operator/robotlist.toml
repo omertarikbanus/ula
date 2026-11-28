@@ -1,0 +1,6 @@
+[robotconfig]
+file_rev = 1
+robot_name = "unitree_go2_loopback_operator"
+version_name = "go2"
+
+%include overrides.toml

@@ -167,7 +167,12 @@ class RLLocomotionState final : public SupervisorState {
   RLLocomotionState()
       : SupervisorState(SupervisorStateName::RL_LOCOMOTION, "RL_LOCOMOTION") {}
   bool useRLLocomotion() const override { return true; }
-  bool useWbc() const override { return true; }
+  // The joint_pd RL line commands joints directly through MdlRLJointPD;
+  // WBIC must NOT be grabbed in that mode or it would overwrite the leg
+  // commands (it runs at a later update order).
+  bool useWbc() const override { return !_joint_pd_line; }
+
+  void setJointPdLine( bool joint_pd_line ) { _joint_pd_line = joint_pd_line; }
 
   void onEnter() override;
   void run() override;
@@ -175,6 +180,7 @@ class RLLocomotionState final : public SupervisorState {
 
  private:
   bool _initialized = false;
+  bool _joint_pd_line = false;
   Vec3<float> _v_body_des = Vec3<float>::Zero();
 };
 

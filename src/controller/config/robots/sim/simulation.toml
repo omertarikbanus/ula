@@ -114,16 +114,21 @@ evaluation_friction = -1.0
 [state_estimator]
 # Where the controller's base state comes from:
 #   "estimator"   - the quadcontrol KF estimate from the (possibly corrupted)
-#                   sensors. The honest setting. CURRENTLY BROKEN: 0/10 no-push
-#                   survival even with perfectly clean sensors, because the KF
-#                   velocity estimate is wrong-signed during stance.
+#                   sensors. Seeded at initialization from the robot's current
+#                   state (see MdlStateEstimator), so a robot spawned or reset
+#                   away from the origin starts on the correct initial
+#                   condition. Validated in MPC+WBIC locomotion: orientation
+#                   tracks truth at the IMU noise band, velocity at ~0.03 m/s
+#                   during walking, and position holds a constant ~0.3 m
+#                   offset picked up at gait start, with no drift growth after.
 #   "noisy_truth" - simulator truth perturbed by truth_noise_* half-widths.
 #                   The controller sees a bounded, declared error with no filter
 #                   dynamics behind it.
 #   "truth"       - simulator truth, unperturbed (the old cheater_mode = true).
 state_source = "noisy_truth"
-# Bounded, declared state error in place of ground truth, while the KF's
-# stance-velocity defect is unfixed. Magnitudes are representative of a good
+# Bounded, declared state error in place of ground truth, for runs that
+# want a controller-facing error with no filter dynamics behind it.
+# Magnitudes are representative of a good
 # quadruped estimator: orientation matches the configured IMU band
 # (sensor_imu_orientation_noise 0.05 rad ~ 2.9 deg); velocity is the order the
 # KF itself achieves (~0.1 m/s) but tightened to 0.05; position is 1 cm.

@@ -97,6 +97,22 @@ thread_local MdlSimDriver* g_tls_driver = nullptr;
 std::atomic<int> g_cb_users{0};
 std::mutex g_render_mutex;
 
+// Standard ZYX (yaw-pitch-roll) Euler angles of a unit (w,x,y,z) quaternion,
+// i.e. the rpy of R = Rz(yaw) * Ry(pitch) * Rx(roll).
+// rtrobot's quaternion::to_euler mixes up the component formulas (its header
+// warns the conversion is "not ready") and returns a scrambled decomposition.
+// Using it here corrupted the IMU quaternion round-trip in the sensor-noise
+// path and the truth_base_rpy log channel: the error is invisible near the
+// identity attitude but scrambles large yaw/pitch, e.g. a robot spawned at
+// yaw 137 deg was reported with that yaw in the pitch slot.
+void quatToRPYZYX(const quaternion::Quaternion<double>& q, double rpy[3]) {
+  const double w = q.a(), x = q.b(), y = q.c(), z = q.d();
+  rpy[0] = std::atan2(2.0 * (w * x + y * z), 1.0 - 2.0 * (x * x + y * y));
+  const double sin_pitch = 2.0 * (w * y - z * x);
+  rpy[1] = std::asin(std::max(-1.0, std::min(1.0, sin_pitch)));
+  rpy[2] = std::atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z));
+}
+
 constexpr int kNumAxes = 12;
 constexpr std::array<const char*, kNumAxes> kAxisJointSuffixes = {
     "abad_1_joint", "hip_1_joint",  "knee_1_joint", "abad_2_joint",
@@ -542,10 +558,11 @@ void MdlSimDriver::update() {
     using quaternion::Quaternion;
     const Quaternion<double> q(_data->qpos[3], _data->qpos[4],
                                _data->qpos[5], _data->qpos[6]);
-    const auto rpy = quaternion::to_euler(quaternion::normalize(q));
-    _log_truth_base_rpy[0] = static_cast<float>(rpy[2]);
-    _log_truth_base_rpy[1] = static_cast<float>(rpy[1]);
-    _log_truth_base_rpy[2] = static_cast<float>(rpy[0]);
+    double rpy_zyx[3];
+    quatToRPYZYX(quaternion::normalize(q), rpy_zyx);
+    _log_truth_base_rpy[0] = static_cast<float>(rpy_zyx[0]);
+    _log_truth_base_rpy[1] = static_cast<float>(rpy_zyx[1]);
+    _log_truth_base_rpy[2] = static_cast<float>(rpy_zyx[2]);
     _log_truth_base_contact_force_norm =
         static_cast<float>(baseContactForceNorm());
   }
@@ -689,9 +706,12 @@ void MdlSimDriver::_createSimulation() {
             posArray.size());
       }
     }
-    simConfig.getDouble("initial_roll", initial_roll);
-    simConfig.getDouble("initial_pitch", initial_pitch);
-    simConfig.getDouble("initial_yaw", initial_yaw);
+    // ConfigTable::getDouble returns the value; the result must be assigned
+    // (these calls previously discarded it, silently ignoring the configured
+    // initial orientation).
+    initial_roll = simConfig.getDouble("initial_roll", initial_roll);
+    initial_pitch = simConfig.getDouble("initial_pitch", initial_pitch);
+    initial_yaw = simConfig.getDouble("initial_yaw", initial_yaw);
     DBGPRINT(
         "MdlSimDriver: Using configured initial orientation: roll=%.1f°, pitch=%.1f°, "
         "yaw=%.1f°\n",
@@ -1637,10 +1657,11 @@ void MdlSimDriver::_readIMUData() {
     for (int i = 0; i < 4; ++i) _imu.q.v[i] = q.to_array()[i];
     // RPY (roll, pitch, yaw)
     auto q_unit = quaternion::normalize(q);
-    auto rpy = quaternion::to_euler(q_unit);
-    _imu.rpy[0] = rpy[2];  // roll
-    _imu.rpy[1] = rpy[1];  // pitch
-    _imu.rpy[2] = rpy[0];  // yaw
+    double rpy_zyx[3];
+    quatToRPYZYX(q_unit, rpy_zyx);
+    _imu.rpy[0] = rpy_zyx[0];  // roll
+    _imu.rpy[1] = rpy_zyx[1];  // pitch
+    _imu.rpy[2] = rpy_zyx[2];  // yaw
     // Linear acceleration: prefer MuJoCo sensor reading when available.
     int acc_id = mj_name2id(_model, mjOBJ_SENSOR, "acc");
     if (acc_id >= 0 && _model->sensor_dim[acc_id] >= 3) {

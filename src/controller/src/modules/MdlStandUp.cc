@@ -76,7 +76,8 @@ void MdlStandUp::update() {
   ++_iter;
 
   if (quad->_robotType == RobotType::MINI_CHEETAH) {
-    const float hMax = 0.3;  // Max stand-up height for Mini Cheetah
+    const float hMax =
+        static_cast<float>(_control_params_cache.stand_height);
     progress = .2f * static_cast<float>(_iter) *
                static_cast<float>(_control_params_cache.controller_dt);
     if (progress > 1.0f) {
@@ -85,13 +86,20 @@ void MdlStandUp::update() {
 
     LegCommand leg_cmd{};
     leg_cmd.reset();
-    // TODO: Read this from src/controller/config/default/control_params.toml
-    // stand kp/kd values.
+    // Stand-up foot gains come from control_params.toml
+    // (stand_kp/kd_cartesian), not from hardcoded values: the vertical
+    // term carries the whole body weight, so the usable gain depends on
+    // the robot's mass.  Quasi-statically the body settles at
+    // hMax - m*g/(4*kp_z); a gain sized for a lighter robot can be too
+    // weak to lift at all (the old hardcoded 100 could not hold the
+    // ~15 kg Go2 model up, which is why its feet never tracked).
     for (int i = 0; i < 4; ++i) {
-      leg_cmd.commands[i].kpCartesian =
-          Vec3<float>(100.0f, 100.0f, 100.0f).asDiagonal();
-      leg_cmd.commands[i].kdCartesian =
-          Vec3<float>(10.0f, 10.0f, 10.0f).asDiagonal();
+      leg_cmd.commands[i].kpCartesian = _control_params_cache
+                                             .stand_kp_cartesian.cast<float>()
+                                             .asDiagonal();
+      leg_cmd.commands[i].kdCartesian = _control_params_cache
+                                             .stand_kd_cartesian.cast<float>()
+                                             .asDiagonal();
 
       leg_cmd.commands[i].pDes = _iniFootPos[i];
       leg_cmd.commands[i].pDes[2] =

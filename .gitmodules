@@ -7,3 +7,9 @@
 [submodule "third-party/rsl_rl"]
 	path = third-party/rsl_rl
 	url = https://github.com/leggedrobotics/rsl_rl.git
+[submodule "third-party/unitree_sdk2"]
+	path = third-party/unitree_sdk2
+	url = https://github.com/unitreerobotics/unitree_sdk2.git
+[submodule "third-party/unitree_mujoco"]
+	path = third-party/unitree_mujoco
+	url = https://github.com/unitreerobotics/unitree_mujoco.git

@@ -38,17 +38,35 @@ const std::map<ModuleId_t, ModuleConfig_t, ModuleCompare_t> moduleConfig = {
 
   // Robot HW related modules
   { {"MdlMotorMaster", -1},  { 500, 0, ACTUATOR_MODULES } },
+  { {"MdlUnitreeDriver", -1}, { 1, 0, ACTUATOR_MODULES } },
+
+  // Bench command generator (go2bench low-level testing tool)
+  { {"MdlBench", -1}, { 1, 0, USER_CONTROLLERS } },
 
   // Core modules
   { {"LogServer", -1},        { 1, 0, LOGGING_MODULES } },
   { {"MdlControlParams", -1}, { 1, 0, SENSING_MODULES } },
   { {"MdlLegController", -1}, { 1, 0, SENSING_MODULES + 1 } },
   { {"MdlStateEstimator", -1}, { 1, 0, SENSING_MODULES + 2 } },
+  // Single owner of the simulator operator snapshot: after sensing and
+  // before its consumers (MdlDesiredState, Supervisor).
+  { {"MdlOperatorInput", -1}, { 1, 0, SENSING_MODULES + 3 } },
   { {"MdlDesiredState", -1},  { 1, 0, USER_CONTROLLERS } },
   { {"MdlConvexMPC", -1},     { 1, 0, USER_CONTROLLERS + 1 } },
   { {"MdlCtGaitScheduler", -1}, { 1, 0, USER_CONTROLLERS + 2 } },
   { {"MdlFootstepPlanner", -1}, { 1, 0, USER_CONTROLLERS + 3 } },
   { {"MdlRLLocomotionState", -1}, { 1, 0, USER_CONTROLLERS + 4 } },
+  // RL deployment (see docs/GO2_HARDWARE_MODE_PLAN.md §7): the policy runs
+  // after state estimation (12) and before its consumers -- MdlRLJointPD
+  // (joint_pd line) or the MdlRLCommandSource -> gait (10002) chain
+  // (residual line), hence the 94xx-96xx slots below USER_CONTROLLERS.
+  { {"MdlRLPolicy", -1},        { 1, 0, 9400 } },
+  { {"MdlRLCommandSource", -1}, { 1, 0, 9500 } },
+  { {"MdlRLJointPD", -1},       { 1, 0, 9600 } },
+  // Safety gate (audit B3, plan §6.2 layer 2): fall detection + deadman.
+  // Runs after sensing/the RL chain and before the command consumers, so
+  // its estop latch reaches the driver (order 30000) within the same tick.
+  { {"MdlGo2Safety", -1},       { 1, 0, 9900 } },
   { {"MdlStandUp", -1},       { 1, 0, BEHAVIORAL_CONTROLLERS } },
   { {"MdlWBIC", -1},          { 1, 0, LOW_LEVEL_CONTROLLERS } },
 };

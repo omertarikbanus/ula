@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "modules/MdlControlParams.hh"
+#include "modules/MdlOperatorInput.hh"
 #include "modules/MdlStateEstimator.hh"
 #include "rtcore/ClockHW.hh"
 #include "rtcore/ConfigTable.hh"
@@ -66,6 +67,23 @@ void MdlDesiredState::update() {
   }
   if (_state_estimator) {
     _state_estimate_cache = _state_estimator->getCheetahStateEstimate();
+  }
+  // The operator snapshot replaces the configured/RC gamepad only when its
+  // explicit profile is enabled.  Invalid/stale/disconnected levels zero the
+  // motion command; there is no fallback to the config-seeded sticks.
+  if (_operator_input && _operator_input->enabled()) {
+    if (_operator_input->motionAllowed()) {
+      const auto& sample = _operator_input->sample();
+      _gamepad.leftStickAnalog[0] = sample.lx;
+      _gamepad.leftStickAnalog[1] = sample.ly;
+      _gamepad.rightStickAnalog[0] = sample.rx;
+      _gamepad.rightStickAnalog[1] = sample.ry;
+      _gamepad.leftTriggerAnalog = sample.l2;
+      _gamepad.rightTriggerAnalog = sample.r2;
+      _gamepad.a = false;  // A is the arm edge, not a height trigger
+    } else {
+      _gamepad.zero();
+    }
   }
   if (_desiredStateCmd) {
     _desiredStateCmd->convertToStateCommands();
@@ -139,6 +157,10 @@ void MdlDesiredState::_resolveModules() {
   if (!_state_estimator) {
     _state_estimator = dynamic_cast<MdlStateEstimator*>(
         _mgr->findModule(STATEESTIMATOR_NAME, 0));
+  }
+  if (!_operator_input) {
+    _operator_input = dynamic_cast<MdlOperatorInput*>(
+        _mgr->findModule(OPERATORINPUT_NAME, 0));
   }
 }
 

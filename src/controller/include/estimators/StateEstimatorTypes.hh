@@ -119,6 +119,9 @@ struct RobotControlParameters {
   Vec3<double> kpBase = Vec3<double>(300.0, 200.0, 100.0);
   Vec3<double> kdBase = Vec3<double>(20.0, 10.0, 10.0);
   Vec3<double> max_torque = Vec3<double>(23.7, 23.7, 45.43);
+  // Stand-up foot target depth (m); MdlStandUp ramps the commanded foot z
+  // from the captured initial pose to -stand_height.
+  double stand_height = 0.30;
   double imu_process_noise_position = 0.02;
   double imu_process_noise_velocity = 0.02;
   double foot_process_noise_position = 0.002;
@@ -184,11 +187,19 @@ Eigen::Quaternion<T> toEigenQuat(const Vec4<T>& q) {
   return Eigen::Quaternion<T>(q(0), q(1), q(2), q(3));
 }
 
+// Rotation matrix of a body->world quaternion q (v_world = R v_body),
+// returned in the MIT Cheetah convention as the WORLD->BODY transform
+// (v_body = R v_world). This mirrors ori::quaternionToRotationMatrix in
+// math/orientation_tools.h, which also transposes: the MIT estimator and
+// controller math is written against rBody = world->body
+// (vBody = rBody * vWorld, footWorld = position + rBody^T * p_body), so the
+// transpose is part of the contract. Returning the untransposed matrix here
+// silently flips every one of those products.
 template <typename T>
 Mat3<T> quaternionToRotationMatrix(const Vec4<T>& qvec) {
   Eigen::Quaternion<T> q(qvec(0), qvec(1), qvec(2), qvec(3));
   q.normalize();
-  return q.toRotationMatrix();
+  return q.toRotationMatrix().transpose();
 }
 
 template <typename T>

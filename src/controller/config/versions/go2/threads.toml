@@ -1,0 +1,3 @@
+[threads]
+main_priority = 98   # Main control loop (SCHED_FIFO; falls back gracefully)
+main_cpuset = [2, 3] # CPUs for the main loop

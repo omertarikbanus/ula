@@ -1,5 +1,6 @@
 #include "controllers/mpc/convex/convexMPC_interface.h"
 #include "controllers/mpc/convex/common_types.h"
+#include "controllers/mpc/convex/RobotState.h"
 #include "controllers/mpc/convex/SolverMPC.h"
 #include <Eigen/Dense>
 #include <pthread.h>
@@ -99,6 +100,16 @@ void update_problem_data(double* p, double* v, double* q, double* w, double* r, 
   mfp_to_flt(update.traj,state_trajectory,12*problem_configuration.horizon);
   update.alpha = alpha;
   mint_to_u8(update.gait,gait,4*problem_configuration.horizon);
+  // Legacy synchronous double-precision entry point (no in-tree caller):
+  // take the robot parameters from the globals, which only the control
+  // thread writes.
+  update.mass = RobotState::robotMass();
+  {
+    const Matrix<fpt,3,1> inertia = RobotState::robotInertiaDiag();
+    update.inertia_diag[0] = inertia(0);
+    update.inertia_diag[1] = inertia(1);
+    update.inertia_diag[2] = inertia(2);
+  }
 
   solve_mpc(&update, &problem_configuration);
   has_solved = 1;
@@ -108,7 +119,8 @@ void update_problem_data_floats(const float* p, const float* v, const float* q,
                                 const float* w, const float* r, float yaw,
                                 const float* weights,
                                 const float* state_trajectory, float alpha,
-                                const int* gait)
+                                const int* gait, float mass,
+                                const float* inertia_diag)
 {
   update.alpha = alpha;
   update.yaw = yaw;
@@ -120,6 +132,11 @@ void update_problem_data_floats(const float* p, const float* v, const float* q,
   memcpy((void*)update.r,(void*)r,sizeof(float)*12);
   memcpy((void*)update.weights,(void*)weights,sizeof(float)*12);
   memcpy((void*)update.traj,(void*)state_trajectory, sizeof(float) * 12 * problem_configuration.horizon);
+  // Robot parameters are part of the update (not read from the RobotState
+  // globals): the async worker solves this snapshot, race-free against the
+  // control thread refreshing them.
+  update.mass = mass;
+  memcpy((void*)update.inertia_diag,(void*)inertia_diag,sizeof(float)*3);
   solve_mpc(&update, &problem_configuration);
   has_solved = 1;
 

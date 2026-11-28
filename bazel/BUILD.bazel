@@ -2,6 +2,8 @@
 
 exports_files([
     "envpool.BUILD",
+    "mujoco_simulate.BUILD",
     "rtrobot.BUILD",
     "tinyxml2.BUILD",
+    "unitree_mujoco.BUILD",
 ])

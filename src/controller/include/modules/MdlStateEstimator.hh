@@ -65,6 +65,14 @@ class MdlStateEstimator : public rtcore::Module {
   void _applyCheaterState();
   // Uniform half-width noise for the kNoisyTruth state source.
   double _truthNoise(double half_width);
+  // (Re)builds the staged estimator container and caches the KF handle.
+  void _buildEstimatorStack();
+  // Finds the sim driver's SimStateProvider interface, once.
+  bool _resolveSimStateProvider();
+  // Seeds the estimate and the KF from the information available right now:
+  // the current IMU orientation and leg kinematics, plus the simulator's
+  // base state when running against MdlSimDriver.
+  void _initializeEstimateFromCurrentState();
 
   MotorHW* _motorhw = nullptr;
   IMUHW* _imuhw = nullptr;
@@ -88,11 +96,17 @@ class MdlStateEstimator : public rtcore::Module {
 
   StateEstimatorData<double> _stateData;
   std::unique_ptr<StateEstimatorContainer<double>> _container;
+  LinearKFPositionVelocityEstimator<double>* _kfEstimator = nullptr;
+  // True until the estimate has been seeded from live sensor data; set by
+  // init() and resetEstimatorState(), cleared on the first update() that has
+  // a valid IMU reading.
+  bool _needsInitialization = true;
 
   MotorHW::state_t _jointState[12];
   bool _haveImuData = false;
 
   uintptr_t _logIds[9] = {0};
+  bool _logsRegistered = false;
   float _logPosition[3] = {0.f, 0.f, 0.f};
   float _logVelWorld[3] = {0.f, 0.f, 0.f};
   float _logVelBody[3] = {0.f, 0.f, 0.f};

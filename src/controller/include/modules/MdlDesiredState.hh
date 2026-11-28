@@ -21,6 +21,7 @@ namespace quadruped {
 
 class MdlControlParams;
 class MdlStateEstimator;
+class MdlOperatorInput;
 
 class MdlDesiredState : public rtcore::Module {
  public:
@@ -67,6 +68,7 @@ class MdlDesiredState : public rtcore::Module {
 
   class MdlControlParams* _control_params_module = nullptr;
   class MdlStateEstimator* _state_estimator = nullptr;
+  class MdlOperatorInput* _operator_input = nullptr;
 
   rtcore::LogServer* _logserver = nullptr;
   uintptr_t _logIds[7] = {};

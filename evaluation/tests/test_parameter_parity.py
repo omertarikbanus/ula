@@ -175,16 +175,26 @@ def test_both_pipelines_take_the_control_period_from_config():
     Deriving the period from the model timestep meant MuJoCo could not be
     integrated finer without also changing the control rate -- the defect that
     made T7 look like a control-rate change when it was a physics-fidelity one.
-    Both runtimes read [control_parameters] controller_dt instead.
+    Both runtimes share quadruped::applyControllerPeriod(), which reads
+    [control_parameters] controller_dt. Sharing one helper also means every
+    hardware backend adopts the configured period; previously the adoption
+    was sim-only and hardware ran at rtcore's default rate.
     """
+    helper = (REPO / "src/core/ControllerPeriod.cc").read_text()
+    assert 'getConfigTable( "control_parameters"' in helper \
+        or 'getConfigTable("control_parameters"' in helper, (
+            "ControllerPeriod.cc does not read the control period from config"
+        )
+    assert "controller_dt" in helper, \
+        "ControllerPeriod.cc does not read controller_dt"
+
     for rel in ("src/supervisor/main.cc", "src/core/RLPipelineRuntime.cc"):
         src = (REPO / rel).read_text()
-        assert 'getConfigTable( "control_parameters"' in src \
-            or 'getConfigTable("control_parameters"' in src, (
-            f"{rel} does not read the control period from config, so its "
-            "control rate is coupled to the MuJoCo timestep"
+        assert "applyControllerPeriod" in src, (
+            f"{rel} does not take the control period from config via "
+            "quadruped::applyControllerPeriod(), so its control rate is "
+            "coupled to the MuJoCo timestep"
         )
-        assert "controller_dt" in src, f"{rel} does not read controller_dt"
 
 
 def test_pd_policy_observation_uses_estimator_and_motor_measurements():

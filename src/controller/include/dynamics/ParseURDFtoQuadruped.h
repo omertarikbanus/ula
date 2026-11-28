@@ -19,11 +19,18 @@
 using namespace std;
 
 template <typename T>
-Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType)
+Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType,
+                                  bool* ok = nullptr)
 {
 
     // Create quadruped object
     Quadruped<T> quadruped;
+
+    // Pessimistic: every early return below is a malformed/missing URDF and
+    // leaves the flag false -- only a complete parse reports success. The
+    // returned fallback model must NOT be controlled with (it carries
+    // uninitialized members); callers check this flag and refuse to run.
+    if (ok) *ok = false;
 
     quadruped._robotType = robotType;
 
@@ -58,7 +65,11 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType)
     tinyxml2::XMLElement *custom_attributes = robot->FirstChildElement("custom");
     if (!custom_attributes)
     {
-         std::cout << "[URDF Parser] Could not find the 'custom_attributes' element in the xml file.";
+         // The dynamics parameters below are required: without <custom>
+         // they would stay uninitialized and the model would still be
+         // reported as parsed. Fail like every other missing element.
+         std::cout << "[URDF Parser] Could not find the 'custom' element. Make sure your urdf is properly formed";
+         return quadruped;
     }
     else
     {
@@ -97,6 +108,9 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType)
     tinyxml2::XMLElement *link = robot->FirstChildElement("link");
     for (int i = 0; i < 18; i++)
     {
+        // Fewer links than the walk expects: stop and let the required-
+        // element checks below produce the failure.
+        if (!link) break;
         if (link->Attribute("name", (std::string(robot_name) + std::string("/base_link_inertia")).c_str()))
         {
             bodyLink = link;
@@ -134,7 +148,7 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType)
     tinyxml2::XMLElement *joint = robot->FirstChildElement("joint");
     for (int i = 0; i < 17; i++)
     {
-
+        if (!joint) break;  // same exhausted-walk guard as the link loop
         if (joint->Attribute("name", (std::string(robot_name) + std::string("/base_joint")).c_str()))
         {
             base_joint = joint;
@@ -409,6 +423,7 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType)
     quadruped._hipRotorLocation = Vec3<T>(quadruped._abadXOffset, quadruped._abadLinkLength, 0);
     quadruped._kneeRotorLocation = Vec3<T>(0, quadruped._kneeLinkY_offset, 0);
 
+    if (ok) *ok = true;
     return quadruped;
 }
 

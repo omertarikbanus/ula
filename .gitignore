@@ -12,8 +12,12 @@ MUJOCO_LOG.TXT
 .venv/
 /asan-*
 
-# Controller executables installed by `make controller`
+# Controller executables installed by `make controller` and `make go2`, with
+# the DDS libraries of the Go2 binaries
 /src/controller/bin/
+/src/controller/lib/
+# Exported policies the Go2 configs load (src/controller/tools/export_deploy_policy.py)
+/src/controller/data/policies/
 /src/controller/data/current/
 *.mat
 

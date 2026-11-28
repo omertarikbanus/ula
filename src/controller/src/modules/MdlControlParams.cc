@@ -110,6 +110,8 @@ void MdlControlParams::_loadConfig() {
 
     readVec3(config, "stand_kp_cartesian", _controlParams.stand_kp_cartesian);
     readVec3(config, "stand_kd_cartesian", _controlParams.stand_kd_cartesian);
+    _controlParams.stand_height =
+        config.getDouble("stand_height", _controlParams.stand_height);
     readVec3(config, "kpCOM", _controlParams.kpCOM);
     readVec3(config, "kdCOM", _controlParams.kdCOM);
     readVec3(config, "kpBase", _controlParams.kpBase);
@@ -122,6 +124,8 @@ void MdlControlParams::_loadConfig() {
     _userParams.cmpc_gait = user.getDouble("cmpc_gait", _userParams.cmpc_gait);
     _userParams.cmpc_x_drag =
         user.getDouble("cmpc_x_drag", _userParams.cmpc_x_drag);
+    _userParams.cmpc_async_solve =
+        user.getDouble("cmpc_async_solve", _userParams.cmpc_async_solve);
     _userParams.use_wbc = user.getDouble("use_wbc", _userParams.use_wbc);
     _userParams.cmpc_bonus_swing =
         user.getDouble("cmpc_bonus_swing", _userParams.cmpc_bonus_swing);

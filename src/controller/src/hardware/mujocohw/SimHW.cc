@@ -87,11 +87,6 @@ rtcore::CLOCK simHWGetStepPeriod(MdlSimDriver* driver) {
   return driver ? driver->simStepPeriod() : 0;
 }
 
-void simHWSetPeriod(MdlSimDriver* driver, rtcore::CLOCK period) {
-  if (!driver) return;
-  driver->setPeriod(period);
-}
-
 SimRobotState simHWGetRobotState(MdlSimDriver* driver) {
   return driver ? driver->robotState() : SimRobotState{};
 }
@@ -196,6 +191,23 @@ void initHardware(ModuleManager* mm, bool register_default, bool enable_render,
   ctx->imuhw = new SimIMUHW(ctx->simdriver);
   if (register_default) {
     IMUHW::registerInstance(ctx->imuhw);
+  }
+
+  // 3. Step-period fallback: adopt the model timestep only when the
+  // controller period is not fixed in config. supervisor/main.cc and
+  // RLPipelineRuntime call quadruped::applyControllerPeriod() after
+  // initHardware(), which overrides this whenever [control_parameters]
+  // controller_dt is present (the normal case). Previously this fallback
+  // lived in main.cc behind sim-only symbols.
+  {
+    ConfigTable control_config;
+    const bool has_controller_dt =
+        mm->getConfigTable("control_parameters", control_config) &&
+        control_config.getDouble("controller_dt", 0.0) > 0.0;
+    if (!has_controller_dt) {
+      const CLOCK model_period = ctx->simdriver->simStepPeriod();
+      if (model_period > 0) mm->setStepPeriod(model_period);
+    }
   }
 
   g_simhw_ctxs.emplace(mm, std::move(ctx));

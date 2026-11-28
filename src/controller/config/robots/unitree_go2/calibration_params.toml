@@ -1,0 +1,4 @@
+[calibration]
+# Go2 motors report calibrated absolute joint angles; offsets stay zero
+# unless a joint is physically re-zeroed (calibrateAxis adjusts them).
+offsets = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]

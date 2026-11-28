@@ -15,7 +15,8 @@
 #include "rtcore/ConfigTable.hh"
 
 #include "hardware/MotorHW.hh"
-#include "hardware/SimHW.hh"
+#include "rtcore/Hardware.hh"
+#include "core/ControllerPeriod.hh"
 #include "core/CoreModules.hh"
 #include "modules/MdlControlParams.hh"
 
@@ -105,21 +106,12 @@ int main( int argc, char **argv) {
   // rate. The period is a property of the controller, not of the integrator:
   // deriving it from the model timestep coupled control rate to physics
   // fidelity, so MuJoCo could not be integrated finer without also changing
-  // the control rate. Falls back to the model timestep if the key is absent.
-  MdlSimDriver* sim_driver = simHWGetDriver( &mm );
-  if (sim_driver) {
-    rtcore::CLOCK sim_period = simHWGetStepPeriod( sim_driver );
-    rtcore::ConfigTable control_config;
-    if (mm.getConfigTable( "control_parameters", control_config )) {
-      const double controller_dt = control_config.getDouble( "controller_dt", 0.0 );
-      if (controller_dt > 0.0)
-        sim_period = static_cast<rtcore::CLOCK>( controller_dt * 1e6 );
-    }
-    if (sim_period > 0) {
-      mm.setStepPeriod( sim_period );
-      simHWSetPeriod( sim_driver, mm.getStepPeriod() );
-    }
-  }
+  // the control rate. This now applies to every hardware backend (the MuJoCo
+  // backend installs its model-timestep fallback inside initHardware() when
+  // the key is absent). Previously the adoption was sim-only, so real
+  // hardware never picked up the configured period at all.
+  quadruped::applyControllerPeriod( &mm );
+
   if (quadruped::MdlControlParams::parityDumpEnabled()) {
     std::cout << "PARITY step_period_us=" << mm.getStepPeriod() << std::endl;
   }
