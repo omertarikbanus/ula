@@ -80,6 +80,9 @@ struct AxisWireCommand {
   float kd = 0.0f;   // Nm/(rad/s)
   float tau = 0.0f;  // Nm feed-forward (wire)
   uint8_t mode = 0;  // 0x01 = servo (PMSM); 0x00 = off
+  // Wire-side clamps that altered this command: bit0 = position-limit clamp,
+  // bit1 = total-torque clamp. Diagnostic only.
+  uint8_t clamped = 0;
 };
 
 /** \brief Encodes one axis command into wire values.
@@ -108,6 +111,7 @@ inline bool encodeAxisWire( unsigned int axis, const MotorHW::cmd_t& cmd,
   const double sign = cfg.signs[axis];
   const double offset = cfg.offsets[axis];
   out.mode = 0x01;
+  out.clamped = 0;
 
   if ( !enabled ) {
     // Safe default for any axis the controller has not taken ownership of.
@@ -136,8 +140,14 @@ inline bool encodeAxisWire( unsigned int axis, const MotorHW::cmd_t& cmd,
     // Clamp the wire-side target into (limits +- margin).
     const double lo = kWireQLo[axis] + cfg.limit_margin;
     const double hi = kWireQHi[axis] - cfg.limit_margin;
-    if ( q_wire < lo ) q_wire = lo;
-    if ( q_wire > hi ) q_wire = hi;
+    if ( q_wire < lo ) {
+      q_wire = lo;
+      out.clamped |= 0x01;
+    }
+    if ( q_wire > hi ) {
+      q_wire = hi;
+      out.clamped |= 0x01;
+    }
   }
 
   // Wire-side total-torque clamp with the freshest measurement:
@@ -148,8 +158,14 @@ inline bool encodeAxisWire( unsigned int axis, const MotorHW::cmd_t& cmd,
     double total = kp * ( q_wire - q_meas_wire ) +
                    kd * ( dq_wire - qd_meas_wire ) + tau_ff;
     const double limit = cfg.max_torque[axis % 3];
-    if ( total > limit ) total = limit;
-    if ( total < -limit ) total = -limit;
+    if ( total > limit ) {
+      total = limit;
+      out.clamped |= 0x02;
+    }
+    if ( total < -limit ) {
+      total = -limit;
+      out.clamped |= 0x02;
+    }
     tau_ff = total - kp * ( q_wire - q_meas_wire ) -
              kd * ( dq_wire - qd_meas_wire );
   }

@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <string>
 
+#include "core/OperatorDeadman.hh"
 #include "rtcore/LogServer.hh"
 #include "rtcore/Module.hh"
 #include "supervisor/OperatorSnapshotInput.hh"
@@ -33,7 +34,8 @@ namespace quadruped {
  * disabled (the default for every profile except the explicit
  * unitree_go2_loopback_operator profile) it does nothing at all.
  */
-class MdlOperatorInput : public rtcore::Module {
+class MdlOperatorInput : public rtcore::Module,
+                         public OperatorDeadmanProvider {
  public:
   MdlOperatorInput();
   ~MdlOperatorInput() override = default;
@@ -43,6 +45,11 @@ class MdlOperatorInput : public rtcore::Module {
   void activate() override;
   void deactivate() override;
   void update() override;
+
+  bool operatorDeadmanActive() const override { return _enabled; }
+  bool operatorDeadmanHeld() const override {
+    return _enabled && _sample.frame.fresh && _sample.frame.deadman;
+  }
 
   bool enabled() const { return _enabled; }
   bool attached() const { return _input.attached(); }

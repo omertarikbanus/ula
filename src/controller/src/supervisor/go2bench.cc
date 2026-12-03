@@ -43,6 +43,7 @@
 #include "UnitreeJointMap.hh"
 
 #include "core/ControllerPeriod.hh"
+#include "core/ExitStatus.hh"
 #include "core/ModuleDefs.hh"
 #include "hardware/MotorHW.hh"
 #include "rtcore/ConfigTable.hh"
@@ -430,7 +431,7 @@ void exit_on_ctrl_c( int ) {
   static bool invoked = false;
   if ( invoked ) return;
   invoked = true;
-  if ( !_mgr ) exit( 0 );
+  if ( !_mgr ) { quadruped::markCleanExit(); exit( 0 ); }
   _mgr->message( "User Ctrl-C: Shutting down!" );
   _mgr->exitMainLoop();
 }
@@ -464,6 +465,8 @@ int main( int argc, char** argv ) {
     return 1;
   }
   if ( argc > 2 ) duration = atof( argv[2] );
+
+  quadruped::installFailureExitStatus();
 
   ModuleManager mm;
   _mgr = &mm;
@@ -504,5 +507,6 @@ int main( int argc, char** argv ) {
 
   cleanupHardware();
   mm.shutdown();
+  quadruped::markCleanExit();
   return 0;
 }

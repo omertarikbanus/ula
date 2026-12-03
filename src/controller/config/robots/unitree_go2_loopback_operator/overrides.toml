@@ -32,14 +32,14 @@ joint_offsets = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # enforced by MdlGo2Safety (audit B3): once the robot has been upright for
 # 0.5 s, a violation latches the driver estop and every command becomes
 # damping. fall_height sits between the collapsed pose (~0.12 m) and the
-# RL gait (~0.20 m). The deadman is off in loopback: there is no remote.
+# RL gait (~0.20 m). The deadman comes from the F710 operator input.
 max_vx = 0.8
 max_vy = 0.5
 max_wz = 1.0
 fall_roll = 0.8
 fall_height = 0.15
 fall_pitch = 1.0
-deadman_required = false         # no remote in loopback
+deadman_required = true          # the F710 deadman (R1) is held by the feeder
 
 [desired_state]
 # config/default seeds the gamepad at left_stick = [0.0, 0.8] (a standing
@@ -180,6 +180,12 @@ vars=[
         "MdlUnitreeDriver_joint_pos",
         "MdlUnitreeDriver_overrun_count",
         "MdlUnitreeDriver_max_gap_ms",
+        "MdlUnitreeDriver_wire_q",
+        "MdlUnitreeDriver_wire_dq",
+        "MdlUnitreeDriver_wire_kp",
+        "MdlUnitreeDriver_wire_kd",
+        "MdlUnitreeDriver_wire_clamp",
+        "MdlUnitreeDriver_wire_damping",
         "MdlRLPolicy_infer_us",
         "MdlRLPolicy_cmd",
         "MdlRLPolicy_action",

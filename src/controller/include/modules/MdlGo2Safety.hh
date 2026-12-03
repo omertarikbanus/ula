@@ -19,6 +19,7 @@ namespace quadruped {
 class MdlControlParams;
 class MdlStateEstimator;
 class RemoteStateProvider;
+class OperatorDeadmanProvider;
 
 /**
  * Robot safety gate for the Go2 (audit blocker B3, plan §6.2 layer 2).
@@ -31,8 +32,9 @@ class RemoteStateProvider;
  *     the RL training termination thresholds; fall_height sits between
  *     the collapsed pose (~0.12 m) and the RL gait height (~0.20 m).
  *   - Deadman (runs from activation, independent of arming): with
- *     deadman_required, every non-passive mode needs a live remote with
- *     the operator's R1 held.
+ *     deadman_required, every non-passive mode needs a live deadman. When
+ *     [operator_input] is enabled the deadman is the operator input's
+ *     (F710) fresh+held flag; otherwise it is R1 on the Unitree remote.
  *
  * Violations must persist briefly (debounce) so gait bob or estimator
  * noise cannot stop a healthy robot. Inert on backends without an
@@ -54,6 +56,7 @@ class MdlGo2Safety : public rtcore::Module {
   MdlStateEstimator* _estimator = nullptr;
   MdlControlParams* _control_params = nullptr;
   RemoteStateProvider* _remote = nullptr;
+  OperatorDeadmanProvider* _operator = nullptr;
 
   // [go2_safety] limits (rad / m).
   double _fall_roll = 0.8;

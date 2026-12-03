@@ -259,7 +259,7 @@ class MdlUnitreeDriver : public rtcore::Module,
 
   // ---- LogServer variables ----
   rtcore::LogServer* _logserver = nullptr;  // found in activate(), may be null
-  std::array<uintptr_t, 8> _log_ids{};
+  std::array<uintptr_t, 14> _log_ids{};
   double _log_state_age_us = 0.0;
   double _log_lowcmd_hz = 0.0;
   int _log_estop_flags = 0;
@@ -269,7 +269,15 @@ class MdlUnitreeDriver : public rtcore::Module,
   // (update() is not running to refresh it) -- that is the diagnostic point:
   // it shows what the loop commanded when it stalled.
   float _log_wire_tau[quadcontrol::unitree::kNumAxes] = {};
-  float _log_ctrl_q[quadcontrol::unitree::kNumAxes] = {};  int _log_overrun_count = 0;
+  float _log_ctrl_q[quadcontrol::unitree::kNumAxes] = {};
+  // Full wire command of the last frame (module thread only).
+  float _log_wire_q[quadcontrol::unitree::kNumAxes] = {};
+  float _log_wire_dq[quadcontrol::unitree::kNumAxes] = {};
+  float _log_wire_kp[quadcontrol::unitree::kNumAxes] = {};
+  float _log_wire_kd[quadcontrol::unitree::kNumAxes] = {};
+  int _log_wire_clamp = 0;    // OR of AxisWireCommand::clamped over the axes
+  int _log_wire_damping = 0;  // 1 if estop or any axis fell back to damping
+  int _log_overrun_count = 0;
   double _log_max_gap_ms = 0.0;
 };
 

@@ -470,6 +470,8 @@ void MdlUnitreeDriver::assembleAndPublish_() {
     measured = _axis_state;
   }
 
+  int any_clamp = 0;
+  int any_damped = estop ? 1 : 0;
   for ( int axis = 0; axis < cu::kNumAxes; ++axis ) {
     cu::AxisWireCommand wire;
     bool ok = false;
@@ -495,7 +497,11 @@ void MdlUnitreeDriver::assembleAndPublish_() {
                                measured[axis].pos, measured[axis].vel,
                                _kd_damp, _wire, wire );
     }
-    if ( !ok ) wire = cu::dampingWireCommand( _kd_damp );
+    if ( !ok ) {
+      wire = cu::dampingWireCommand( _kd_damp );
+      any_damped = 1;
+    }
+    any_clamp |= wire.clamped;
 
     auto& mc = _lowcmd.motor_cmd()[cu::kMotorIndex[axis]];
     mc.mode() = _servo_enabled.load() ? _motor_cmd_mode : 0x00;
@@ -505,7 +511,13 @@ void MdlUnitreeDriver::assembleAndPublish_() {
     mc.kd() = wire.kd;
     mc.tau() = wire.tau;
     _log_wire_tau[axis] = wire.tau;
+    _log_wire_q[axis] = wire.q;
+    _log_wire_dq[axis] = wire.dq;
+    _log_wire_kp[axis] = wire.kp;
+    _log_wire_kd[axis] = wire.kd;
   }
+  _log_wire_clamp = any_clamp;
+  _log_wire_damping = any_damped;
 
   publishFrame_();
 }
@@ -836,6 +848,27 @@ void MdlUnitreeDriver::registerLogVars_() {
   _log_ids[7] = logserver->registerVar(
       rc::LOG_DOUBLE, 1, kModuleName, "max_gap_ms",
       reinterpret_cast<unsigned char*>( &_log_max_gap_ms ) );
+  // Wire-side command as put on rt/lowcmd (after sign map, clamps, friction
+  // feed-forward; wire_tau above is the same stream).
+  constexpr int n = quadcontrol::unitree::kNumAxes;
+  _log_ids[8] = logserver->registerVar(
+      rc::LOG_FLOAT, n, kModuleName, "wire_q",
+      reinterpret_cast<unsigned char*>( _log_wire_q ) );
+  _log_ids[9] = logserver->registerVar(
+      rc::LOG_FLOAT, n, kModuleName, "wire_dq",
+      reinterpret_cast<unsigned char*>( _log_wire_dq ) );
+  _log_ids[10] = logserver->registerVar(
+      rc::LOG_FLOAT, n, kModuleName, "wire_kp",
+      reinterpret_cast<unsigned char*>( _log_wire_kp ) );
+  _log_ids[11] = logserver->registerVar(
+      rc::LOG_FLOAT, n, kModuleName, "wire_kd",
+      reinterpret_cast<unsigned char*>( _log_wire_kd ) );
+  _log_ids[12] = logserver->registerVar(
+      rc::LOG_INT, 1, kModuleName, "wire_clamp",
+      reinterpret_cast<unsigned char*>( &_log_wire_clamp ) );
+  _log_ids[13] = logserver->registerVar(
+      rc::LOG_INT, 1, kModuleName, "wire_damping",
+      reinterpret_cast<unsigned char*>( &_log_wire_damping ) );
 }
 
 void MdlUnitreeDriver::unregisterLogVars_() {

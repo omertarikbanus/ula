@@ -71,8 +71,16 @@ class Feeder:
     sequence.  Arming, dwell and latching are the controller's.
     """
 
-    def __init__(self, writer: OperatorSnapshotWriter, rate_hz: float = 100.0):
+    def __init__(self, writer: OperatorSnapshotWriter, rate_hz: float = 100.0,
+                 walk_s: float = 7.5, walk_vx: float = 0.35,
+                 deadman_drop_at: float = -1.0):
         self.writer = writer
+        # The walk starts at t=19.5 s. Everything after it (stop chord,
+        # re-arm) shifts by the walk's extra length so the phases stay in
+        # the same order whatever the distance asked for.
+        self.walk_end = 19.5 + walk_s
+        self.walk_vx = walk_vx
+        self.deadman_drop_at = deadman_drop_at
         self.period = 1.0 / rate_hz
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -92,6 +100,8 @@ class Feeder:
         edge with a stick deflected is rejected, not queued.
         """
         buttons = BTN_R1  # the deadman is held whenever a human would drive
+        if 0 <= self.deadman_drop_at <= t:
+            buttons = 0   # diagnostic run: the operator lets go
         vx = 0.0
         yaw = 0.0
         arm_windows = [
@@ -108,11 +118,11 @@ class Feeder:
             if t0 <= t < t1:
                 buttons |= BTN_A
                 break
-        if 19.5 <= t < 27.0:    # drive forward while walking
-            vx = 0.35
-        if 27.0 <= t < 29.0:    # emergency stop chord (L2+B)
+        if 19.5 <= t < self.walk_end:    # drive forward while walking
+            vx = self.walk_vx
+        if self.walk_end <= t < self.walk_end + 2.0:  # stop chord (L2+B)
             buttons |= BTN_L2 | BTN_B
-        if 31.0 <= t < 31.3:    # re-arm edge after the latch
+        if self.walk_end + 4.0 <= t < self.walk_end + 4.3:  # re-arm edge
             buttons |= BTN_A
         return buttons, vx, yaw
 
@@ -175,8 +185,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--keep", action="store_true",
                         help="keep the artefacts directory path in the output")
+    parser.add_argument("--walk-seconds", type=float, default=7.5,
+                        help="how long the operator drives forward (default "
+                             "7.5 s, the short acceptance run)")
+    parser.add_argument("--walk-vx", type=float, default=0.35,
+                        help="forward stick level in m/s (default 0.35)")
+    parser.add_argument("--min-travel", type=float, default=1.0,
+                        help="required base travel in metres (default 1.0)")
+    parser.add_argument("--deadman-drop-at", type=float, default=-1.0,
+                        help="diagnostic: release the deadman at this feeder "
+                             "time; only the deadman check is meaningful")
     args = parser.parse_args()
 
+    feeder_end = 19.5 + args.walk_seconds + 6.0
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = os.path.join(ROOT, "data", "loopback", f"{stamp}_operator")
     os.makedirs(out, exist_ok=True)
@@ -193,7 +214,12 @@ def main() -> int:
     try:
         sim.start()
         log = open(os.path.join(out, "go2robot.log"), "w")
-        robot = subprocess.Popen(["stdbuf", "-oL", f"{BIN}/go2robot"], cwd=BIN,
+        # The profile stops the controller at 75 s; a long walk needs the
+        # scenario (stop chord, re-arm, probes) to fit, plus margin.
+        exit_time = max(75.0, feeder_end + 45.0)
+        robot = subprocess.Popen(["stdbuf", "-oL", f"{BIN}/go2robot", "-c",
+                                  f"[supervisor]\nexit_time = {exit_time}"],
+                                 cwd=BIN,
                                  env=controller_env(), stdout=log,
                                  stderr=subprocess.STDOUT)
         time.sleep(2.0)
@@ -203,19 +229,21 @@ def main() -> int:
             return 1
         record("operator", "robot_started", True, "go2robot running")
 
-        feeder = Feeder(writer)
+        feeder = Feeder(writer, walk_s=args.walk_seconds, walk_vx=args.walk_vx,
+                        deadman_drop_at=args.deadman_drop_at)
         feeder.start()
         time.sleep(1.0)
 
         # Phase A: stand and walk under operator edges and stick input.
         # 22 s covers the full pulse trains plus several seconds of
         # walking even if every step needed its retry pulse.
-        walking = probe(22.0)
+        walking = probe(22.0 + (args.walk_seconds - 7.5))
         record("operator", "stands_and_walks",
                walking["pass"] and walking["z_end"] > 0.25
-               and walking["travel"] > 1.0,
+               and walking["travel"] > args.min_travel,
                f"probe pass={walking['pass']} travel={walking['travel']:.2f} m "
-               f"z_end={walking['z_end']:.3f} m")
+               f"z_end={walking['z_end']:.3f} m "
+               f"(require > {args.min_travel:g} m)")
 
         # Phase B: the stop chord must damp the robot.
         time.sleep(6.0)            # scenario reaches the stop window
@@ -239,6 +267,13 @@ def main() -> int:
         record("operator", "operator_input_accepted", not bad,
                "no transport/config rejection in the log" if not bad
                else f"{len(bad)} rejection line(s), first: {bad[0][:120]}")
+        if args.deadman_drop_at >= 0:
+            # The arbiter drops to passive first (silent); the safety layer
+            # is the backstop. Either way the robot must be damped.
+            record("operator", "deadman_release_damps",
+                   walking["z_end"] < 0.20,
+                   f"z_end={walking['z_end']:.3f} m after the F710 deadman "
+                   "was released (require < 0.20)")
         record("operator", "operator_module_loaded",
                "MdlOperatorInput" in log_text,
                "MdlOperatorInput is in the module list of this process")

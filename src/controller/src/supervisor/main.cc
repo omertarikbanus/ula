@@ -18,6 +18,7 @@
 #include "rtcore/Hardware.hh"
 #include "core/ControllerPeriod.hh"
 #include "core/CoreModules.hh"
+#include "core/ExitStatus.hh"
 #include "modules/MdlControlParams.hh"
 
 #include "Supervisor.hh"
@@ -37,7 +38,7 @@ void exit_on_ctrl_c(int) {
   static bool control_c_invoked = false;
   if (control_c_invoked) return;
   control_c_invoked = true;
-  if (!_mgr) exit(0);
+  if (!_mgr) { quadruped::markCleanExit(); exit(0); }
   
   _mgr->message( "User Ctrl-C: Shutting down!" );
   _mgr->exitMainLoop();
@@ -71,6 +72,8 @@ int main( int argc, char **argv) {
         break;
     }
   }
+
+  quadruped::installFailureExitStatus();
 
   ModuleManager mm;
 
@@ -157,5 +160,6 @@ int main( int argc, char **argv) {
 
   mm.shutdown();
 
+  quadruped::markCleanExit();
   return 0;
 }

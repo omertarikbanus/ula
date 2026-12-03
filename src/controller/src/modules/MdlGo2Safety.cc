@@ -12,6 +12,7 @@
 #include <cmath>
 
 #include "control/ControlMessages.hh"
+#include "core/OperatorDeadman.hh"
 #include "core/RemoteState.hh"
 #include "modules/MdlControlParams.hh"
 #include "modules/MdlStateEstimator.hh"
@@ -73,6 +74,7 @@ void MdlGo2Safety::uninit() {
   _estimator = nullptr;
   _control_params = nullptr;
   _remote = nullptr;
+  _operator = nullptr;
 }
 
 void MdlGo2Safety::activate() {
@@ -105,6 +107,11 @@ void MdlGo2Safety::resolveModules_() {
       _remote = dynamic_cast<RemoteStateProvider*>( m );
     }
   }
+  if ( !_operator ) {
+    if ( auto* m = _mgr->findModule( "MdlOperatorInput", 0 ) ) {
+      _operator = dynamic_cast<OperatorDeadmanProvider*>( m );
+    }
+  }
 }
 
 void MdlGo2Safety::update() {
@@ -129,8 +136,14 @@ void MdlGo2Safety::update() {
   // releasing it (a frozen transmitter repeating its last frame is
   // indistinguishable at this level; see the audit). Passive mode is
   // already damping and needs no deadman.
-  if ( _deadman_required && !passive &&
-       !( remote.fresh && ( remote.buttons & kRemoteBtnR1 ) ) ) {
+  // With the operator input enabled (F710 over the snapshot), the operator's
+  // own deadman is the source: that operator holds no Unitree remote. A stale
+  // or missing operator link reads as released.
+  const bool use_operator = _operator && _operator->operatorDeadmanActive();
+  const bool deadman_held =
+      use_operator ? _operator->operatorDeadmanHeld()
+                   : ( remote.fresh && ( remote.buttons & kRemoteBtnR1 ) );
+  if ( _deadman_required && !passive && !deadman_held ) {
     if ( ++_deadman_ticks >= _viol_need ) {
       _latch->latchEstop( estop::kRemote );  // latch first, log second
       if ( !_deadman_warned ) {
