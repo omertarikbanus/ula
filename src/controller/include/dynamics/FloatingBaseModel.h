@@ -218,6 +218,10 @@ class FloatingBaseModel {
 
   DVec<T> generalizedGravityForce();
   DVec<T> generalizedCoriolisForce();
+  // Fills _C, the Coriolis matrix used by WBIC::_GetDisturbance (Ozden et
+  // al., CASE 2024). Ported from demir-locomotion-sofware acf2456; rotor
+  // terms are not included.
+  void getCoriolisMatrix();
   DMat<T> massMatrix();
   DVec<T> inverseDynamics(const FBModelStateDerivative<T>& dState);
   void runABA(const DVec<T>& tau, FBModelStateDerivative<T>& dstate);
@@ -239,6 +243,10 @@ class FloatingBaseModel {
   vector<size_t> _gcParent;
   vector<Vec3<T>> _gcLocation;
   vector<uint64_t> _footIndicesGC;
+  // Feet are spheres of this radius around their contact-point location; the
+  // contact is the foot's material point at the sphere's lowest point.
+  T _footRadius = 0;
+  Vec3<T> gcLocalPoint(size_t k, const Mat3<T>& Rai) const;
 
   vector<Vec3<T>> _pGC;
   vector<Vec3<T>> _vGC;

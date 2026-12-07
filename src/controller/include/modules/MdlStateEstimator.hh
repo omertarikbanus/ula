@@ -13,6 +13,7 @@
 #include "hardware/MotorHW.hh"
 #include "hardware/SimStateProvider.hh"
 #include "dynamics/ParseURDFtoQuadruped.h"
+#include "estimators/MomentumContactObserver.hh"
 #include "estimators/StateEstimatorTypes.hh"
 #include "estimators/StateEstimators.hh"
 #include "rtcore/Module.hh"
@@ -58,6 +59,7 @@ class MdlStateEstimator : public rtcore::Module {
   void _updateImuMeasurement();
   void _updateLegKinematics();
   void _estimateContactPhase();
+  void _updateContactObserver();
   void _updateCheetahEstimate();
   void _registerLogs();
   void _unregisterLogs();
@@ -97,6 +99,9 @@ class MdlStateEstimator : public rtcore::Module {
   StateEstimatorData<double> _stateData;
   std::unique_ptr<StateEstimatorContainer<double>> _container;
   LinearKFPositionVelocityEstimator<double>* _kfEstimator = nullptr;
+  // Null unless [state_estimator] contact_observer_enable; log-only.
+  std::unique_ptr<MomentumContactObserver> _contactObserver;
+  Vec4<double> _contactProb = Vec4<double>::Zero();  // from the observer's Fz
   // True until the estimate has been seeded from live sensor data; set by
   // init() and resetEstimatorState(), cleared on the first update() that has
   // a valid IMU reading.
@@ -105,7 +110,7 @@ class MdlStateEstimator : public rtcore::Module {
   MotorHW::state_t _jointState[12];
   bool _haveImuData = false;
 
-  uintptr_t _logIds[9] = {0};
+  uintptr_t _logIds[11] = {0};
   bool _logsRegistered = false;
   float _logPosition[3] = {0.f, 0.f, 0.f};
   float _logVelWorld[3] = {0.f, 0.f, 0.f};
@@ -118,6 +123,8 @@ class MdlStateEstimator : public rtcore::Module {
   float _logOmegaWorld[3] = {0.f, 0.f, 0.f};
   float _logQuat[4] = {1.f, 0.f, 0.f, 0.f};
   float _logContact[4] = {0.f, 0.f, 0.f, 0.f};
+  float _logFootForceEst[12] = {};  // ground on foot, N, world frame
+  float _logContactProb[4] = {};
 };
 
 }  // namespace quadruped

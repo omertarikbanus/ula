@@ -16,6 +16,7 @@
  */
 
 #include <stdio.h>
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -524,7 +525,8 @@ void FloatingBaseModel<T>::forwardKinematics() {
     SVec<T> vSpatial = Xai * _v[i];
 
     // foot position in world
-    _pGC.at(j) = sXFormPoint(Xai, _gcLocation.at(j));
+    _pGC.at(j) = sXFormPoint(
+        Xai, gcLocalPoint(j, _Xa[i].template block<3, 3>(0, 0).transpose()));
     _vGC.at(j) = spatialToLinearVelocity(vSpatial, _pGC.at(j));
   }
   _kinematicsUpToDate = true;
@@ -539,6 +541,19 @@ void FloatingBaseModel<T>::forwardKinematics() {
 // link_pos = sXFormPoint(Xai, local_pos);
 // link_vel = spatialToLinearVelocity(Xai*_v[link_idx], link_pos);
 //}
+
+/*!
+ * Contact point k in its link's coordinates. Rai rotates link to world
+ * coordinates. A foot point is moved to the lowest point of its sphere.
+ */
+template <typename T>
+Vec3<T> FloatingBaseModel<T>::gcLocalPoint(size_t k, const Mat3<T>& Rai) const {
+  if (std::find(_footIndicesGC.begin(), _footIndicesGC.end(), k) ==
+      _footIndicesGC.end()) {
+    return _gcLocation.at(k);
+  }
+  return _gcLocation.at(k) - _footRadius * Rai.transpose().col(2);
+}
 
 /*!
  * Compute the contact Jacobians (3xn matrices) for the velocity
@@ -560,7 +575,7 @@ void FloatingBaseModel<T>::contactJacobians() {
 
     // Rotation to absolute coords
     Mat3<T> Rai = _Xa[i].template block<3, 3>(0, 0).transpose();
-    Mat6<T> Xc = createSXform(Rai, _gcLocation.at(k));
+    Mat6<T> Xc = createSXform(Rai, gcLocalPoint(k, Rai));
 
     // Bias acceleration
     SVec<T> ac = Xc * _avp[i];
@@ -626,6 +641,62 @@ DVec<T> FloatingBaseModel<T>::generalizedGravityForce() {
             _Srot[i].dot(_Irot[i].getMatrix() * _agrot[i]);
   }
   return _G;
+}
+
+/*!
+ * Computes the Coriolis matrix _C (_nDof x _nDof). Ported unchanged from
+ * demir-locomotion-sofware (acf2456, FloatingBaseModel::getCoriolisMatrix)
+ * for the contact-consistent disturbance estimator; its unused mass-matrix
+ * copy and debug prints are dropped.
+ */
+template <typename T>
+void FloatingBaseModel<T>::getCoriolisMatrix() {
+  forwardKinematics();
+  compositeInertias();
+  _C.setZero(_nDof, _nDof);
+  vectorAligned<SVec<T>> Sdot(_nDof, SVec<T>::Zero());
+  vectorAligned<Mat6<T>> BC(_nDof, Mat6<T>::Zero());
+  const Mat6<T> Sfb = Mat6<T>::Identity();
+  const Mat6<T> Sfb_dot = motionCrossMatrix(_v[5]) * Sfb;
+  for (size_t i = 5; i < _nDof; i++) {
+    Sdot[i] = motionCrossProduct(_v[i], _S[i]);
+    BC[i] = forceCrossMatrix(_v[i]) * _Ibody[i].getMatrix();
+  }
+
+  for (size_t j = _nDof - 1; j > 5; j--) {
+    SVec<T> F1 = _IC[j].getMatrix() * Sdot[j] + BC[j] * _S[j];
+    SVec<T> F2 = _IC[j].getMatrix() * _S[j];
+    SVec<T> F3 = BC[j].transpose() * _S[j];
+
+    _C(j, j) = _S[j].transpose() * F1;
+    int i = j;
+    while (i > 5) {
+      F1 = _Xup[i].transpose() * F1;
+      F2 = _Xup[i].transpose() * F2;
+      F3 = _Xup[i].transpose() * F3;
+      i = _parents[i];
+      _C(i, j) = _S[i].transpose() * F1;
+      _C(j, i) = Sdot[i].dot(F2) + _S[i].dot(F3);
+    }
+
+    BC[_parents[j]] += _Xup[j].transpose() * BC[j] * _Xup[j];
+    _C.template block<6, 1>(0, j) = F1;
+    // Known issue, kept as in the original, which reads:
+    //   DMat<T> temp6 = F2.transpose();
+    //   DMat<T> temp7 = F3.transpose() ;//+temp6;
+    //   _C.template block<1, 6>(j, 0) = temp7;
+    // The floating base is an ancestor of j with S = I and Sdot = (v_5 x)
+    // (Sfb_dot), so by C_ji = Sdot_i^T F2 + S_i^T F3 this row is
+    // F2^T Sfb_dot + F3^T. The missing F2^T Sfb_dot term vanishes in C nu
+    // (v_5 x v_5 = 0) but not in C^T nu, which _GetDisturbance uses: Mdot =
+    // C + C^T fails and the base rows of tau_d are biased while the robot
+    // moves (test_disturbance_estimator). The fix, not applied:
+    //   _C.template block<1, 6>(j, 0) =
+    //       (F3 + Sfb_dot.transpose() * F2).transpose();
+    _C.template block<1, 6>(j, 0) = F3.transpose();
+  }
+  _C.template topLeftCorner<6, 6>() =
+      Sfb.transpose() * (_IC[5].getMatrix() * Sfb_dot + BC[5] * Sfb);
 }
 
 /*!

@@ -605,6 +605,10 @@ std::array<float, 4> RLPipelineRuntime::footContactState(
   return simHWGetFootContactState(sim_driver_, min_normal_force);
 }
 
+std::array<float, 12> RLPipelineRuntime::footContactForces() const {
+  return simHWGetFootContactForces(sim_driver_);
+}
+
 int RLPipelineRuntime::penalizedCollisionCount() const {
   return simHWGetPenalizedCollisionCount(sim_driver_);
 }

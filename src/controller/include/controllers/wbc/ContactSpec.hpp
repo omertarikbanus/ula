@@ -27,6 +27,9 @@ class ContactSpec {
   const DVec<T>& getRFDesired() { return Fr_des_; }
   void setRFDesired(const DVec<T>& Fr_des) { Fr_des_ = Fr_des; }
 
+  // Leg index (0..3) of a foot contact; read by WBIC::_GetDisturbance.
+  int foot_id = -1;
+
   bool UpdateContactSpec() {
     _UpdateJc();
     _UpdateJcDotQdot();

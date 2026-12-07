@@ -89,10 +89,13 @@ template class LegController<float>;
 /*!
  * Compute the position of the foot and its Jacobian.  This is done in the local
  * leg coordinate system. If J/p are NULL, the calculation will be skipped.
+ * With quad._sphereFoot the foot is a sphere: p and J are those of its
+ * material point at the sphere's lowest point, along `down` (world -z in body
+ * coordinates). Otherwise `down` is unused.
  */
 template <typename T>
 void computeLegJacobianAndPosition(Quadruped<T>& quad, Vec3<T>& q, Mat3<T>* J,
-                                   Vec3<T>* p, int leg) {
+                                   Vec3<T>* p, int leg, const Vec3<T>& down) {
   T l1 = quad._abadLinkLength;
   T l2 = quad._hipLinkLength;
   T l3 = quad._kneeLinkLength;
@@ -130,13 +133,27 @@ void computeLegJacobianAndPosition(Quadruped<T>& quad, Vec3<T>& q, Mat3<T>* J,
     p->operator()(1) = (l1+l4) * sideSign * c1 + l3 * (s1 * c23) + l2 * c2 * s1;
     p->operator()(2) = (l1+l4) * sideSign * s1 - l3 * (c1 * c23) - l2 * c1 * c2;
   }
+
+  if (!quad._sphereFoot) return;
+  // Sphere centre to contact point; v_contact = v_centre + w_calf x o.
+  const Vec3<T> o = quad._footRadius * down;
+  if (J) {
+    Mat3<T> Jw;  // calf angular velocity per joint rate
+    Jw << 1, 0, 0,
+          0, -c1, -c1,
+          0, -s1, -s1;
+    *J -= ori::crossMatrix(o) * Jw;
+  }
+  if (p) *p += o;
 }
 
 template void computeLegJacobianAndPosition<double>(Quadruped<double>& quad,
                                                     Vec3<double>& q,
                                                     Mat3<double>* J,
-                                                    Vec3<double>* p, int leg);
+                                                    Vec3<double>* p, int leg,
+                                                    const Vec3<double>& down);
 template void computeLegJacobianAndPosition<float>(Quadruped<float>& quad,
                                                    Vec3<float>& q,
                                                    Mat3<float>* J,
-                                                   Vec3<float>* p, int leg);
+                                                   Vec3<float>* p, int leg,
+                                                   const Vec3<float>& down);

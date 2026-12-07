@@ -59,6 +59,16 @@ foot_sensor_noise_position = 0.001
 foot_sensor_noise_velocity = 0.1
 # [active] Read in src/modules/MdlStateEstimator.cc; scales KF z-foot measurement covariance in src/estimators/StateEstimators.cc.
 foot_height_sensor_noise = 0.001
+# [active] Read in src/modules/MdlStateEstimator.cc; runs the momentum contact observer (src/estimators/MomentumContactObserver.cc), logs foot_force_est and contact_prob.
+contact_observer_enable = false
+# [active] Read in src/modules/MdlWBIC.cc; runs the contact-consistent disturbance estimator (WBIC::_GetDisturbance, Ozden et al. CASE 2024) after each WBC solve, logs dist_foot_force, dist_body_force and dist_joint_acc.
+contact_consistent_estimator_enable = false
+# [active] Read in src/modules/MdlWBIC.cc; runs the stacked foot/body force solve inside WBIC::_GetDisturbance (when false, only the momentum observer tau_d and per-leg force solve run).
+contact_consistent_stacked_solve_enable = true
+# [active] Read in src/modules/MdlWBIC.cc; momentum-observer cut-off of the contact-consistent estimator, rad/s.
+contact_consistent_cut_off_freq = 500.0
+# [active] Read in src/modules/MdlStateEstimator.cc; blends contact_prob into the KF foot trust (src/estimators/StateEstimators.cc). Needs contact_observer_enable.
+kf_use_contact_probability = false
 # [active] Read in src/modules/MdlStateEstimator.cc; enables simulated "cheater" state override in _applyCheaterState().
 # Where the controller's base state comes from:
 #   "estimator"   - the quadcontrol KF estimate from the (possibly corrupted)

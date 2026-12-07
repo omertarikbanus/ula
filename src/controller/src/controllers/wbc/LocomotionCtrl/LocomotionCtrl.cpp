@@ -17,6 +17,7 @@ LocomotionCtrl<T>::LocomotionCtrl(FloatingBaseModel<T> model):
   _foot_contact[1] = new SingleContact<T>(&(WBCtrl::_model), linkID::FL);
   _foot_contact[2] = new SingleContact<T>(&(WBCtrl::_model), linkID::HR);
   _foot_contact[3] = new SingleContact<T>(&(WBCtrl::_model), linkID::HL);
+  for (int leg = 0; leg < 4; ++leg) _foot_contact[leg]->foot_id = leg;
 
   _foot_task[0] = new LinkPosTask<T>(&(WBCtrl::_model), linkID::FR);
   _foot_task[1] = new LinkPosTask<T>(&(WBCtrl::_model), linkID::FL);

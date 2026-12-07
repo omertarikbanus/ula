@@ -23,6 +23,7 @@ bool Quadruped<T>::buildModel(FloatingBaseModel<T>& model) {
   // from a clean state (otherwise FloatingBaseModel throws when
   // addBase is invoked twice).
   model = FloatingBaseModel<T>();
+  model._footRadius = _sphereFoot ? _footRadius : T(0);
   // we assume the cheetah's body (not including rotors) can be modeled as a
   // uniformly distributed box.
   Vec3<T> bodyDims(_bodyLength, _bodyWidth, _bodyHeight);

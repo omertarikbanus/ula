@@ -67,6 +67,7 @@ class Quadruped {
   T _bodyLength, _bodyWidth, _bodyHeight, _bodyMass;
   T _abadGearRatio, _hipGearRatio, _kneeGearRatio;
   T _abadLinkLength, _hipLinkLength, _kneeLinkLength, _kneeLinkY_offset, _maxLegLength, _abadXOffset, _footRadius;
+  bool _sphereFoot = false;  // [simulation] sphere_foot, see ParseURDFtoQuadruped
   T _motorKT, _motorR, _batteryV;
   T _motorTauMax;
   T _jointDamping, _jointDryFriction;

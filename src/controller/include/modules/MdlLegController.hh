@@ -9,6 +9,7 @@
 #include <memory>
 
 #include "control/ControlMessages.hh"
+#include "hardware/IMUHW.hh"
 #include "hardware/MotorHW.hh"
 #include "controllers/LegController.h"
 #include "dynamics/ParseURDFtoQuadruped.h"
@@ -47,6 +48,7 @@ class MdlLegController : public rtcore::Module {
   void _applyLegCommand(const LegCommand& cmd);
 
   MotorHW* _motorhw = nullptr;
+  IMUHW* _imuhw = nullptr;
   Quadruped<float>* _quadruped = nullptr;
   std::unique_ptr<Quadruped<float>> _quadruped_storage;
   std::unique_ptr<LegController<float>> _legController;

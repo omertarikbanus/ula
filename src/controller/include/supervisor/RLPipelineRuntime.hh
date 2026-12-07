@@ -124,6 +124,8 @@ class RLPipelineRuntime {
   float nominalBodyHeight() const;
   SimForceState forceState() const;
   std::array<float, 4> footContactState(float min_normal_force = 0.0f) const;
+  // The floor's force on each foot, world frame, N; legs FR, FL, HR, HL.
+  std::array<float, 12> footContactForces() const;
   int penalizedCollisionCount() const;
   // Ground-truth simulator access for the end-to-end joint-PD task, which
   // reproduces legged_gym's semantics directly on simulator state (as Isaac

@@ -27,6 +27,8 @@ struct SimForceState {
 SimForceState simHWGetForceState(MdlSimDriver* driver);
 std::array<float, 4> simHWGetFootContactState(
     MdlSimDriver* driver, float min_normal_force = 0.0f);
+// Floor's force on each leg (world frame, N), legs FR, FL, HR, HL: 3 * leg + axis.
+std::array<float, 12> simHWGetFootContactForces(MdlSimDriver* driver);
 int simHWGetPenalizedCollisionCount(MdlSimDriver* driver);
 
 // Ground-truth rigid-body state of the simulated robot, in the controller's

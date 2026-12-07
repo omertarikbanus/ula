@@ -5,11 +5,14 @@
 #include "modules/MdlWBIC.hh"
 
 #include <algorithm>
+#include <cmath>
 
 #include "math/orientation_tools.h"
 #include "modules/MdlControlParams.hh"
 #include "modules/MdlLegController.hh"
 #include "modules/MdlStateEstimator.hh"
+#include "hardware/MotorHW.hh"
+#include "rtcore/ConfigTable.hh"
 #include "rtcore/ModuleManager.hh"
 
 namespace quadruped {
@@ -22,6 +25,24 @@ void MdlWBIC::init() {
   _last_command.reset();
   _has_valid_output = false;
   _prev_contact_state = Vec4<float>::Ones();
+  _disturbance_enable = false;
+  _disturbance_stacked_solve = true;
+  _disturbance_cut_off_freq = 500.0f;
+  std::fill(std::begin(_dist_foot_force), std::end(_dist_foot_force), 0.0f);
+  std::fill(std::begin(_dist_body_force), std::end(_dist_body_force), 0.0f);
+  std::fill(std::begin(_dist_joint_acc), std::end(_dist_joint_acc), 0.0f);
+  std::fill(std::begin(_dist_leg_force), std::end(_dist_leg_force), 0.0f);
+  std::fill(std::begin(_measured_torque), std::end(_measured_torque), 0.0f);
+
+  rtcore::ConfigTable se_config;
+  if (_mgr && _mgr->getConfigTable("state_estimator", se_config)) {
+    _disturbance_enable =
+        se_config.getBool("contact_consistent_estimator_enable", false);
+    _disturbance_stacked_solve =
+        se_config.getBool("contact_consistent_stacked_solve_enable", true);
+    _disturbance_cut_off_freq = static_cast<float>(se_config.getDouble(
+        "contact_consistent_cut_off_freq", _disturbance_cut_off_freq));
+  }
 
   _logserver = dynamic_cast<rtcore::LogServer*>(_mgr->findModule(LOGSERVER_NAME, 0));
   _registerLogs();
@@ -145,6 +166,7 @@ void MdlWBIC::update() {
     _wbcCtrl->run(&command, state, _last_leg_controller, &user_params);
     _restoreCartesianCommands(vdes_backup, kd_backup);
     _updateResult();
+    if (_disturbance_enable) _updateDisturbanceEstimate();
 
     _has_valid_output = true;
   } else {
@@ -182,6 +204,55 @@ void MdlWBIC::_alignSwingStartWithCurrentFoot(
   }
 
   _prev_contact_state = command.contact_state;
+}
+
+void MdlWBIC::_updateDisturbanceEstimate() {
+  MotorHW* motorhw = MotorHW::instance();
+  if (!motorhw || !_control_params || !_control_params->controlParams()) return;
+  // Measured joint torque, as the original used on hardware.
+  DVec<float> tau = DVec<float>::Zero(12);
+  for (int axis = 0; axis < 12; ++axis) {
+    MotorHW::state_t joint{};
+    motorhw->getState(axis, joint);
+    tau[axis] = static_cast<float>(joint.tau);
+    _measured_torque[axis] = tau[axis];
+  }
+  const float dt =
+      static_cast<float>(_control_params->controlParams()->controller_dt);
+  _wbcCtrl->setDisturbanceCutOffFreq(_disturbance_cut_off_freq);
+  const DVec<float> est =
+      _wbcCtrl->estimateDisturbance(tau, dt, _disturbance_stacked_solve);
+  if (_disturbance_stacked_solve) {
+    const DVec<float> qdd = _wbcCtrl->disturbanceJointAcc();
+    for (int i = 0; i < 12; ++i) {
+      _dist_foot_force[i] = est[i];
+      _dist_joint_acc[i] = qdd[i];
+    }
+    for (int i = 0; i < 3; ++i) _dist_body_force[i] = est[12 + i];
+  }
+  _updateLegForces();
+}
+
+// Foot i's contact Jacobian is non-zero only in the base columns and leg i's
+// three joint columns, so tau_d[6+3i : 9+3i] = J_i^T f_i with f_i the ground's
+// force on the foot (world frame). Uses neither the contact schedule nor the
+// stacked solve.
+void MdlWBIC::_updateLegForces() {
+  const DVec<float>& tau_d = _wbcCtrl->disturbanceTorque();
+  if (tau_d.size() < 18) return;
+  const auto& model = _wbcCtrl->getModel();
+  for (int leg = 0; leg < 4; ++leg) {
+    const Mat3<float> jac =
+        model._Jc[model._footIndicesGC[leg]].block(0, 6 + 3 * leg, 3, 3);
+    const Vec3<float> f =
+        jac.transpose().partialPivLu().solve(tau_d.segment<3>(6 + 3 * leg));
+    for (int i = 0; i < 3; ++i) {
+      _dist_leg_force[3 * leg + i] =
+          std::isfinite(f[i])
+              ? std::clamp(f[i], -kForceClampN, kForceClampN)
+              : 0.0f;
+    }
+  }
 }
 
 void MdlWBIC::setCommand(const LocomotionCtrlData<float>& command) {
@@ -334,6 +405,17 @@ void MdlWBIC::_registerLogs() {
                                         reinterpret_cast<unsigned char*>(_jvel));
   _logIds[24] = _logserver->registerVar(rtcore::LOG_FLOAT, 3, module, "wbc_vision_loc",
                                         reinterpret_cast<unsigned char*>(_vision_loc));
+  if (_disturbance_enable) {
+    _logIds[25] = _logserver->registerVar(
+        rtcore::LOG_FLOAT, 12, module, "dist_foot_force",
+        reinterpret_cast<unsigned char*>(_dist_foot_force));
+    _logIds[26] = _logserver->registerVar(
+        rtcore::LOG_FLOAT, 3, module, "dist_body_force",
+        reinterpret_cast<unsigned char*>(_dist_body_force));
+    _logIds[27] = _logserver->registerVar(
+        rtcore::LOG_FLOAT, 12, module, "dist_joint_acc",
+        reinterpret_cast<unsigned char*>(_dist_joint_acc));
+  }
 }
 
 void MdlWBIC::_unregisterLogs() {

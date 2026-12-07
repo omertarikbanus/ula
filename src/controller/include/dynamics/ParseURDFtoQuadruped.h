@@ -20,7 +20,8 @@ using namespace std;
 
 template <typename T>
 Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType,
-                                  bool* ok = nullptr)
+                                  bool* ok = nullptr,
+                                  bool sphere_foot = false)
 {
 
     // Create quadruped object
@@ -265,7 +266,13 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType,
     quadruped._abadLinkLength = stof(hip_2_joint_origin[1]);
     quadruped._abadXOffset = stof(hip_2_joint_origin[0]);
     quadruped._hipLinkLength = -1 * stof(knee_2_joint_origin[2]);
-    quadruped._kneeLinkLength = -1 * stof(foot_2_joint_origin[2]) + quadruped._footRadius  ;
+    // sphere_foot: the foot point is the sphere's lowest point, reached from
+    // the sphere's centre (the URDF foot joint) along world down. Off: the
+    // point sits _footRadius further along the shank, as before.
+    quadruped._sphereFoot = sphere_foot;
+    quadruped._kneeLinkLength =
+        -1 * stof(foot_2_joint_origin[2]) +
+        (sphere_foot ? 0 : quadruped._footRadius);
     // quadruped._kneeLinkLength = std::sqrt( std::pow(stof(foot_2_joint_origin[2]),2) + std::pow( quadruped._footRadius,2)+ 2*(stof(foot_2_joint_origin[2]))*quadruped._footRadius*cos(145*M_PI/180));
     // TODO @tarik this is defined to be?
 

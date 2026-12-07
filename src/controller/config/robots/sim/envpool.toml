@@ -14,6 +14,12 @@ model_path = "/app/src/controller/models/go2/scene.xml"
 # Path to the URDF used for building the control model
 urdf_path = "/app/src/controller/models/go2/go2.urdf"
 
+# Foot-contact model of the control model. false (default): the foot point is
+# _footRadius below the URDF foot joint along the shank. true: the foot is a
+# sphere; its contact point is the sphere's lowest point (centre + radius along
+# world down), in the leg and estimator kinematics and in the WBC model.
+sphere_foot = false
+
 # Initial robot body position [x, y, z] in world coordinates (m), default: [0.0, 0.0, 0.5]
 initial_position = [0.0, 0.0, 0.3]
 

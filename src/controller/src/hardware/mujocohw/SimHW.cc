@@ -79,6 +79,10 @@ std::array<float, 4> simHWGetFootContactState(MdlSimDriver* driver,
                 : std::array<float, 4>{};
 }
 
+std::array<float, 12> simHWGetFootContactForces(MdlSimDriver* driver) {
+  return driver ? driver->footContactForces() : std::array<float, 12>{};
+}
+
 int simHWGetPenalizedCollisionCount(MdlSimDriver* driver) {
   return driver ? driver->penalizedCollisionCount() : 0;
 }

@@ -8,6 +8,12 @@
 #include <iostream>
 namespace quadruped {
 
+namespace {
+// Weight of the schedule in the graded foot trust; the rest is the measured
+// contact probability. Tuned in simulation against base-velocity truth.
+constexpr double kScheduleWeight = 0.5;
+}
+
 template <typename T>
 void ImuOrientationEstimator<T>::run() {
   auto* result = this->_stateEstimatorData.result;
@@ -163,6 +169,9 @@ void LinearKFPositionVelocityEstimator<T>::run() {
       trust = phase / trust_window;
     } else if (phase > (static_cast<T>(1) - trust_window)) {
       trust = (static_cast<T>(1) - phase) / trust_window;
+    }
+    if (const auto* p = this->_stateEstimatorData.contactProbability) {
+      trust = kScheduleWeight * trust + (static_cast<T>(1) - kScheduleWeight) * (*p)(i);
     }
     T high_suspect_number = static_cast<T>(100);
 

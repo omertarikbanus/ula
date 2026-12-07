@@ -22,13 +22,16 @@ MdlLegController::~MdlLegController() = default;
 
 void MdlLegController::init() {
   _motorhw = MotorHW::instance();
+  _imuhw = IMUHW::instance();
   std::string urdf_path = "/app/src/controller/models/go2/go2.urdf";
+  bool sphere_foot = false;
   rtcore::ConfigTable simConfig;
   if (_mgr && _mgr->getConfigTable("simulation", simConfig)) {
     std::string config_path = simConfig.getString("urdf_path");
     if (!config_path.empty()) {
       urdf_path = config_path;
     }
+    sphere_foot = simConfig.getBool("sphere_foot", false);
   }
 
   // B4: a failed URDF parse is fatal. The parser's fallback model is empty
@@ -39,7 +42,7 @@ void MdlLegController::init() {
   try {
     _quadruped_storage = std::make_unique<Quadruped<float>>(
         ParseURDFtoQuadruped<float>(urdf_path, RobotType::MINI_CHEETAH,
-                                    &urdf_ok));
+                                    &urdf_ok, sphere_foot));
   } catch ( const std::exception& e ) {
     // The parser's number reads throw on unparsable values; fail cleanly
     // like every other parse error instead of terminating during init.
@@ -73,6 +76,7 @@ void MdlLegController::uninit() {
   _legController.reset();
   _quadruped_storage.reset();
   _motorhw = nullptr;
+  _imuhw = nullptr;
 }
 
 void MdlLegController::activate() {
@@ -171,6 +175,20 @@ void MdlLegController::_applyLegCommand(const LegCommand& cmd) {
 
 void MdlLegController::_updateLegData() {
   if (!_quadruped) return;
+  // World down in body coordinates, only used when sphere_foot is on.
+  Vec3<float> down(0.f, 0.f, -1.f);
+  if (_quadruped->_sphereFoot) {
+    IMUHW::imudata_t imu;
+    if (_imuhw && _imuhw->getLastReading(0, imu)) {
+      Eigen::Quaterniond orientation(imu.q.v[0], imu.q.v[1], imu.q.v[2],
+                                     imu.q.v[3]);
+      orientation.normalize();
+      down = (ori::quaternionToRotationMatrix(
+                  ori::quaternionToVector(orientation)) *
+              Eigen::Vector3d(0, 0, -1))
+                 .cast<float>();
+    }
+  }
   for (int leg = 0; leg < 4; ++leg) {
     auto& data = _legController->datas[leg];
     for (int joint = 0; joint < 3; ++joint) {
@@ -182,7 +200,7 @@ void MdlLegController::_updateLegData() {
     }
 
     computeLegJacobianAndPosition<float>(*_quadruped, data.q, &data.J, &data.p,
-                                         leg);
+                                         leg, down);
     data.v = data.J * data.qd;
   }
 }

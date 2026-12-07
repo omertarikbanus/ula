@@ -25,6 +25,11 @@ namespace quadruped {
 
 namespace {
 constexpr const char* kSimDriverModule = "MdlSimDriver";
+// Contact probability from the estimated normal force, Phi((Fz - mean) / std).
+// Tuned in simulation (trot, default sensor noise, random pushes) against
+// MuJoCo contact truth.
+constexpr double kContactForceMean = 20.0;  // N
+constexpr double kContactForceStd = 8.0;    // N
 }
 
 MdlStateEstimator::MdlStateEstimator()
@@ -38,12 +43,14 @@ void MdlStateEstimator::init() {
   _imuhw = IMUHW::instance();
 
   std::string urdf_path = "/app/src/controller/models/go2/go2.urdf";
+  bool sphere_foot = false;
   rtcore::ConfigTable simConfig;
   if (_mgr && _mgr->getConfigTable("simulation", simConfig)) {
     std::string config_path = simConfig.getString("urdf_path");
     if (!config_path.empty()) {
       urdf_path = config_path;
     }
+    sphere_foot = simConfig.getBool("sphere_foot", false);
   }
   // B4: a failed URDF parse is fatal. The parser's fallback model is empty
   // (and uninitialized) -- continuing would mean controlling the robot with
@@ -53,7 +60,7 @@ void MdlStateEstimator::init() {
   try {
     _quadruped_storage = std::make_unique<Quadruped<float>>(
         ParseURDFtoQuadruped<float>(urdf_path, RobotType::MINI_CHEETAH,
-                                    &urdf_ok));
+                                    &urdf_ok, sphere_foot));
   } catch ( const std::exception& e ) {
     // The parser's number reads throw on unparsable values; fail cleanly
     // like every other parse error instead of terminating during init.
@@ -73,6 +80,25 @@ void MdlStateEstimator::init() {
 
   _initializeModel();
   _loadConfig();
+
+  ConfigTable se_config;
+  if (_mgr->getConfigTable("state_estimator", se_config) &&
+      se_config.getBool("contact_observer_enable", false)) {
+    bool ok = false;
+    Quadruped<double> quad =
+        ParseURDFtoQuadruped<double>(urdf_path, RobotType::MINI_CHEETAH, &ok,
+                                     sphere_foot);
+    if (!ok) {
+      _mgr->fatalError(STATEESTIMATOR_NAME,
+                       "URDF parse failed for the contact observer: '%s'",
+                       urdf_path.c_str());
+      return;
+    }
+    _contactObserver = std::make_unique<MomentumContactObserver>(quad.buildModel());
+    if (se_config.getBool("kf_use_contact_probability", false)) {
+      _stateData.contactProbability = &_contactProb;
+    }
+  }
 
   _logserver = dynamic_cast<LogServer*>(_mgr->findModule(LOGSERVER_NAME, 0));
   _registerLogs();
@@ -156,6 +182,8 @@ void MdlStateEstimator::update() {
     }
   }
   if (_container) _container->run();
+  // Before the truth override: the observer sees the estimator's own state.
+  if (_contactObserver) _updateContactObserver();
   _applyCheaterState();
   _updateCheetahEstimate();
   _updateLogBuffers();
@@ -187,6 +215,14 @@ void MdlStateEstimator::_registerLogs() {
                                        reinterpret_cast<unsigned char*>(_logContact));
   _logIds[8] = _logserver->registerVar(LOG_FLOAT, 3, module_name, "aBody",
                                        reinterpret_cast<unsigned char*>(_logABody));
+  if (_contactObserver) {
+    _logIds[9] = _logserver->registerVar(
+        LOG_FLOAT, 12, module_name, "foot_force_est",
+        reinterpret_cast<unsigned char*>(_logFootForceEst));
+    _logIds[10] = _logserver->registerVar(
+        LOG_FLOAT, 4, module_name, "contact_prob",
+        reinterpret_cast<unsigned char*>(_logContactProb));
+  }
   _logsRegistered = true;
 }
 
@@ -437,6 +473,14 @@ void MdlStateEstimator::_updateLegKinematics() {
     return;
   }
 
+  // World down in body coordinates, only used when sphere_foot is on.
+  Vec3<float> down(0.f, 0.f, -1.f);
+  if (_quadruped->_sphereFoot) {
+    down = (ori::quaternionToRotationMatrix(
+                ori::quaternionToVector(_imuMeasurement.orientation)) *
+            Eigen::Vector3d(0, 0, -1))
+               .cast<float>();
+  }
   for (int leg = 0; leg < kNumLegs; ++leg) {
     Eigen::Vector3d q = Eigen::Vector3d::Zero();
     Eigen::Vector3d qd = Eigen::Vector3d::Zero();
@@ -452,7 +496,7 @@ void MdlStateEstimator::_updateLegKinematics() {
     Vec3<float> qdf = qd.cast<float>();
     Vec3<float> footpos = Vec3<float>::Zero();
     Mat3<float> J = Mat3<float>::Zero();
-    computeLegJacobianAndPosition<float>(*_quadruped, qf, &J, &footpos, leg);
+    computeLegJacobianAndPosition<float>(*_quadruped, qf, &J, &footpos, leg, down);
     _legData[leg].p = footpos.cast<double>();
     _legData[leg].v = (J * qdf).cast<double>();
   }
@@ -483,6 +527,28 @@ void MdlStateEstimator::_estimateContactPhase() {
       phase *= std::exp(-(vel - 1.0));
     }
     _contactPhase(leg) = phase;
+  }
+}
+
+void MdlStateEstimator::_updateContactObserver() {
+  MomentumContactObserver::Input in;
+  in.orientation = _stateEstimate.orientation;
+  in.omegaBody = _stateEstimate.omegaBody;
+  in.vBody = _stateEstimate.vBody;
+  for (int axis = 0; axis < 3 * kNumLegs; ++axis) {
+    in.q(axis) = _jointState[axis].pos;
+    in.qd(axis) = _jointState[axis].vel;
+    in.tau(axis) = _jointState[axis].tau;
+  }
+  _contactObserver->update(in, _params.controller_dt);
+  for (int leg = 0; leg < kNumLegs; ++leg) {
+    const Eigen::Vector3d& f = _contactObserver->footForceWorld(leg);
+    _contactProb(leg) =
+        0.5 * std::erfc(-(f(2) - kContactForceMean) / (kContactForceStd * std::sqrt(2.0)));
+    _logContactProb[leg] = static_cast<float>(_contactProb(leg));
+    for (int i = 0; i < 3; ++i) {
+      _logFootForceEst[3 * leg + i] = static_cast<float>(f(i));
+    }
   }
 }
 
@@ -549,6 +615,7 @@ void MdlStateEstimator::resetEstimatorState() {
   _stateData.model = &_model;
 
   _buildEstimatorStack();
+  if (_contactObserver) _contactObserver->reset();
   // Re-seed from the (post-reset) robot state on the next update() with
   // live sensors.
   _needsInitialization = true;

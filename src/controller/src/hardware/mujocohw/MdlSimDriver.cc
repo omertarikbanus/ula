@@ -675,6 +675,11 @@ void MdlSimDriver::_createSimulation() {
   if (!_model) _mgr->fatalError("MdlSimDriver", "Load model error: %s", error);
 
   _data = mj_makeData(_model);
+  static constexpr const char* kKneeBodyNames[4] = {
+      "go2/knee_1", "go2/knee_2", "go2/knee_3", "go2/knee_4"};
+  for (int leg = 0; leg < 4; ++leg) {
+    _knee_body_ids[leg] = mj_name2id(_model, mjOBJ_BODY, kKneeBodyNames[leg]);
+  }
 
   if (hasSimConfig) {
     ConfigArray gravityArray;
@@ -1449,6 +1454,7 @@ void MdlSimDriver::_destroySimulation() {
     mj_deleteModel(_model);
     _model = nullptr;
   }
+  _knee_body_ids.fill(-1);
 
   _closeVideo();
   if (_render_initialized) {
@@ -2454,6 +2460,43 @@ std::array<float, 4> MdlSimDriver::footContactState(
     }
   }
   return state;
+}
+
+// The floor's force on each leg, summed over every contact between the floor
+// and that leg's knee body (`go2/knee_{k}`, leg k-1 = FR, FL, HR, HL). The knee
+// body holds both the calf mesh and the foot sphere, and the mesh hull reaches
+// below the sphere, so a per-foot-geom sum would miss the load.
+std::array<float, 12> MdlSimDriver::footContactForces() const {
+  std::array<float, 12> forces{};
+  if (!_model || !_data) return forces;
+
+  mjtNum sum[12] = {};
+  for (int c = 0; c < _data->ncon; ++c) {
+    const mjContact& contact = _data->contact[c];
+    if (contact.geom1 < 0 || contact.geom2 < 0) continue;
+    const int body1 = _model->geom_bodyid[contact.geom1];
+    const int body2 = _model->geom_bodyid[contact.geom2];
+    const bool floor1 = body1 == 0;
+    const bool floor2 = body2 == 0;
+    if (floor1 == floor2) continue;  // floor only, no self-contact
+    const int leg_body = floor1 ? body2 : body1;
+    for (int leg = 0; leg < 4; ++leg) {
+      if (leg_body != _knee_body_ids[leg]) continue;
+      mjtNum local[6];
+      mj_contactForce(_model, _data, c, local);
+      // Same convention as baseContactForceNorm: the wrench is the one geom1
+      // exerts on geom2, so flip it when the leg is geom1.
+      const mjtNum sign = floor1 ? 1.0 : -1.0;
+      for (int i = 0; i < 3; ++i) {
+        sum[3 * leg + i] +=
+            sign * (contact.frame[i] * local[0] + contact.frame[3 + i] * local[1] +
+                    contact.frame[6 + i] * local[2]);
+      }
+      break;
+    }
+  }
+  for (int i = 0; i < 12; ++i) forces[i] = static_cast<float>(sum[i]);
+  return forces;
 }
 
 int MdlSimDriver::penalizedCollisionCount() const {

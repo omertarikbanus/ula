@@ -1,8 +1,11 @@
 #include "controllers/wbc/WBIC/WBIC.hpp"
+#include <Eigen/Eigenvalues>
 #include <Eigen/LU>
 #include <Eigen/SVD>
 #include <algorithm>
 #include <cmath>
+
+#include "math/orientation_tools.h"
 
   template <typename T>
 WBIC<T>::WBIC(size_t num_qdot, const std::vector<ContactSpec<T>*>* contact_list,
@@ -13,6 +16,13 @@ WBIC<T>::WBIC(size_t num_qdot, const std::vector<ContactSpec<T>*>* contact_list,
 
     _eye = DMat<T>::Identity(WB::num_qdot_, WB::num_qdot_);
     _eye_floating = DMat<T>::Identity(_dim_floating, _dim_floating);
+
+    P_old = DVec<T>::Zero(18);
+    tau_del_old = DVec<T>::Zero(18);
+    Est_qddot_old = DVec<T>::Zero(18);
+    F_final_old = DVec<T>::Zero(30);
+    Est_on_Body_array = DMat<T>::Zero(3, window_size);
+    currentIndex = 0;
   }
 
 template <typename T>
@@ -374,6 +384,158 @@ void WBIC<T>::_SetOptimizationSize() {
     CI.resize(0., _dim_opt, 1);
     ci0.resize(0., 1);
   }
+}
+
+// Minimum-norm least-squares solve A^+ b matching pseudoInverse.h's strict
+// singular-value cutoff (> 0.001). Normal equations M = A^T A (30x30) are
+// formed and eigendecomposed in double so the squared cutoff (1e-6) stays well
+// above double precision (~1e-16).
+template <typename T>
+DVec<T> WBIC<T>::solveDisturbanceSystem(const DMat<T>& A, const DVec<T>& b) {
+  constexpr double kSigmaThreshSq = 0.001 * 0.001;
+  const Eigen::Matrix<double, Eigen::Dynamic, 30> Ad = A.template cast<double>();
+  const Eigen::VectorXd bd = b.template cast<double>();
+  Eigen::Matrix<double, 30, 30> M;
+  M.setZero();
+  M.selfadjointView<Eigen::Lower>().rankUpdate(Ad.transpose());
+  Eigen::SelfAdjointEigenSolver<Eigen::Matrix<double, 30, 30>> eig(M);
+  const Eigen::Matrix<double, 30, 1>& evals = eig.eigenvalues();
+  const Eigen::Matrix<double, 30, 30>& V = eig.eigenvectors();
+  Eigen::Matrix<double, 30, 1> inv_evals;
+  for (int i = 0; i < 30; ++i) {
+    inv_evals(i) = evals(i) > kSigmaThreshSq ? 1.0 / evals(i) : 0.0;
+  }
+  const Eigen::Matrix<double, 30, 1> x =
+      V * (inv_evals.asDiagonal() * (V.transpose() * (Ad.transpose() * bd)));
+  return x.template cast<T>();
+}
+
+/**
+ * @brief estimates ground reaction forces on feet and external forces on body.
+ * See Ozden et al's "Contact Consistent Disturbance Estimation for Quadruped
+ * Robots" (CASE 2024). Ported from demir-locomotion-sofware (acf2456); the
+ * changes are: dt is the controller period instead of a fixed 0.001 s, and
+ * the body-centre contact Jacobian (model._Jc[7] in the original model) is
+ * built here, since this model has no contact point at the body origin.
+ * The original also took the accelerometer reading, but since c0ba30c it fed
+ * only a vector (JC_hyb) that the solve no longer reads: the body rows T_b
+ * use the base acceleration estimated by the momentum observer. That unused
+ * input and its computation are left out.
+ *
+ * @param Est_tau joint torques (12)
+ * @param model floating base model at the current state, _C filled
+ * @param dt controller period [s]
+ * @return DVec<T> 15x1 Vector 0-11: foot reactions, 12-14 forces on body.
+ */
+template <typename T>
+DVec<T> WBIC<T>::_GetDisturbance(const DVec<T>& Est_tau,
+                                 const FloatingBaseModel<T>& model, T dt,
+                                 bool solve_stacked) {
+  DVec<T> Qdot_full(18);
+  Qdot_full << model._state.bodyVelocity, model._state.qd;
+
+  gamma = 1 - std::exp(-(freq) * dt);
+  beta = (1 - gamma) * (1 / gamma) / dt;
+
+  P = WB::A_ * Qdot_full;
+
+  DVec<T> est_tau = DVec<T>::Zero(WB::num_qdot_);
+  for (size_t i(0); i < WB::num_qdot_; ++i) {
+    if (i > _dim_floating - 1) est_tau[i] = Est_tau[i - _dim_floating];
+  }
+
+  // Generalized-momentum disturbance observer, paper eq. (6)
+  tau_del = gamma * tau_del_old + beta * P - gamma * beta * P_old -
+            (1 - gamma) * (beta * P + est_tau +
+                           model._C.transpose() * Qdot_full - WB::grav_);
+  tau_del_old = tau_del;
+  P_old = P;
+
+  if (!solve_stacked) {
+    return DVec<T>::Zero(15);
+  }
+
+  // Estimate qdd: A^-1 (tau_d + tau - g - b), paper eq. (19)
+  DVec<T> Est_qddot =
+      WB::Ainv_ * ((tau_del + est_tau) - WB::grav_ - WB::cori_);
+  // First-order filter
+  Est_qddot = Est_qddot_old * 0.6 + 0.4 * Est_qddot;
+  Est_qddot_old = Est_qddot;
+
+  // Body-centre point Jacobian (world linear velocity of the base origin):
+  // [0, R, 0], R body to world.
+  D3Mat<T> Jc_centre = D3Mat<T>::Zero(3, 18);
+  Jc_centre.block(0, 3, 3, 3) =
+      ori::quaternionToRotationMatrix(model._state.bodyOrientation)
+          .transpose();
+
+  // define body jacobian
+  DMat<T> Jc_body = DMat<T>::Zero(6, 18);
+  Jc_body.block(0, 0, 3, 3) = Jc_centre.block(0, 3, 3, 3);
+  Jc_body.block(3, 0, 3, 18) = Jc_centre;
+
+  DMat<T> JC_bar(18, 18);
+  JC_bar << Jc_body, model._Jc[model._footIndicesGC[0]],
+      model._Jc[model._footIndicesGC[1]], model._Jc[model._footIndicesGC[2]],
+      model._Jc[model._footIndicesGC[3]];
+
+  DMat<T> A_sub = DMat<T>::Zero((*_contact_list).size() * 3, 18);
+  DVec<T> Tau_sub = DVec<T>::Zero((*_contact_list).size() * 3);
+
+  // use contact information for constraint consistent dynamics, eq. (11)-(15)
+  int contact_counter = 0;
+  for (int j = 0; j < 4; j++) {
+    int isContact = -1;
+    for (size_t i(0); i < (*_contact_list).size(); ++i)
+      if ((*_contact_list)[i]->foot_id == j) isContact = i;
+    if (isContact > -1) {
+      const D3Mat<T>& Jc_foot = model._Jc[model._footIndicesGC[j]];
+      DVec<T> Jc_temp;
+      (*_contact_list)[isContact]->getJcDotQdot(Jc_temp);
+
+      A_sub.block(contact_counter * 3, 0, 3, 18) =
+          Jc_foot * WB::Ainv_ * JC_bar.transpose();
+      Tau_sub.block(contact_counter * 3, 0, 3, 1) =
+          -Jc_foot * WB::Ainv_ * (est_tau - WB::cori_ - WB::grav_) - Jc_temp;
+      contact_counter++;
+    }
+  }
+
+  // [Augmented A Matrix], eq. (21)
+  // A_con = [Jf, 0; Asub_i, 0; ... ; -Jf, M_j; 0, I_12x12]
+  DMat<T> A_con =
+      DMat<T>::Zero(JC_bar.rows() + A_sub.rows() + 18 + 12, 18 + 12);
+  A_con.block(0, 0, JC_bar.cols(), 18) = JC_bar.transpose();
+  A_con.block(JC_bar.cols(), 0, A_sub.rows(), 18) = A_sub;
+  A_con.block(JC_bar.cols() + A_sub.rows(), 0, 18, 18) = -JC_bar.transpose();
+  A_con.block(JC_bar.cols() + A_sub.rows(), 18, 18, 12) =
+      WB::A_.block(0, 6, 18, 12);  // M_j
+  A_con.block(JC_bar.cols() + A_sub.rows() + 18, 18, 12, 12).setIdentity();
+
+  // Tau_con = [Tau_Del, T_i, ... , T_b, qdd_j_bar]
+  DVec<T> Tau_con = DVec<T>::Zero(JC_bar.rows() + A_sub.rows() + 18 + 12);
+  Tau_con.block(0, 0, 18, 1) = tau_del;
+  Tau_con.block(18, 0, Tau_sub.rows(), 1) = Tau_sub;
+  Tau_con.block(18 + Tau_sub.rows(), 0, 18, 1) =
+      est_tau - WB::cori_ - WB::grav_ -
+      (WB::A_.block(0, 0, 18, 6) * Est_qddot.block(0, 0, 6, 1));
+  Tau_con.block(18 + Tau_sub.rows() + 18, 0, 12, 1) =
+      Est_qddot.block(6, 0, 12, 1);
+
+  DVec<T> F_final = solveDisturbanceSystem(A_con, Tau_con);  // [f_f; qdd_j]
+  // First-order filter
+  F_final = F_final_old * 0.85 + F_final * 0.15;
+  F_final_old = F_final;
+
+  // once again filter the forces acting on the body
+  Est_on_Body_array.block(0, currentIndex, 3, 1) = F_final.block(3, 0, 3, 1);
+  currentIndex = (currentIndex + 1) % window_size;
+
+  DVec<T> est_Fr = DVec<T>::Zero(15);  // 0-11: foot reactions, 12-14 body
+  est_Fr.block(0, 0, 12, 1) = F_final.block(6, 0, 12, 1);
+  est_Fr.block(12, 0, 3, 1) =
+      Est_on_Body_array.rowwise().sum() / window_size;
+  return est_Fr;
 }
 
 template class WBIC<double>;

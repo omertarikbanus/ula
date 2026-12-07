@@ -31,6 +31,19 @@ class WBC_Ctrl{
     const DVec<T>& getDesJpos() const { return _des_jpos; }
     const DVec<T>& getDesJvel() const { return _des_jvel; }
     const WBIC_ExtraData<T>* getWBICData() const { return _wbic_data; }
+    /**
+     * Contact-consistent disturbance estimate (WBIC::_GetDisturbance) at the
+     * state and contact set of the last run(). tau: 12 joint torques.
+     * @return 15x1: 0-11 foot forces (world), 12-14 force on the body.
+     */
+    DVec<T> estimateDisturbance(const DVec<T>& tau, T dt,
+                                bool solve_stacked = true) {
+      _model.getCoriolisMatrix();
+      return _wbic->_GetDisturbance(tau, _model, dt, solve_stacked);
+    }
+    DVec<T> disturbanceJointAcc() const { return _wbic->disturbanceJointAcc(); }
+    const DVec<T>& disturbanceTorque() const { return _wbic->disturbanceTorque(); }
+    void setDisturbanceCutOffFreq(T freq) { _wbic->freq = freq; }
 
   protected:
     virtual void _ContactTaskUpdate(void * input,

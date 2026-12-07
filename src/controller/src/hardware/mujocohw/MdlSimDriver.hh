@@ -86,6 +86,7 @@ public:
   rtcore::CLOCK readClock() { return _now; };
   SimForceState forceState() const;
   std::array<float, 4> footContactState(float min_normal_force = 0.0f) const;
+  std::array<float, 12> footContactForces() const;
   int penalizedCollisionCount() const;
   SimRobotState robotState() const;
   void setRobotState(const SimRobotState& state);
@@ -192,6 +193,9 @@ private:
   int _axis_qpos_adr[12] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
   int _axis_dof_adr[12] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
   int _actuator_to_axis[12] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+  // Cached MuJoCo body ids for go2/knee_1..4 (FR, FL, HR, HL); populated in
+  // _createSimulation() and cleared in _destroySimulation().
+  std::array<int, 4> _knee_body_ids = {-1, -1, -1, -1};
   
   // Latest command setting relayed by MotorHW
   MotorHW::cmd_t _cmd[12];

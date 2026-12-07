@@ -157,6 +157,9 @@ struct StateEstimatorData {
   ImuMeasurement* imuMeasurement = nullptr;
   LegEstimate<T>* legData = nullptr;
   Vec4<T>* contactPhase = nullptr;
+  // Measured contact probability per foot; when set, the KF blends it into
+  // the schedule-based foot trust.
+  const Vec4<T>* contactProbability = nullptr;
   RobotControlParameters* parameters = nullptr;
   const RobotModel* model = nullptr;
 };

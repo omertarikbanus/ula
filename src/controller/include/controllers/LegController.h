@@ -76,6 +76,6 @@ class LegController {
 
 template <typename T>
 void computeLegJacobianAndPosition(Quadruped<T>& quad, Vec3<T>& q, Mat3<T>* J,
-                                   Vec3<T>* p, int leg);
+                                   Vec3<T>* p, int leg, const Vec3<T>& down);
 
 #endif  // PROJECT_LEGCONTROLLER_H

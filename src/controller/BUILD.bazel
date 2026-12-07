@@ -87,7 +87,10 @@ cc_library(
 
 cc_library(
     name = "estimators",
-    srcs = ["src/estimators/StateEstimators.cc"],
+    srcs = [
+        "src/estimators/MomentumContactObserver.cc",
+        "src/estimators/StateEstimators.cc",
+    ],
     deps = [
         ":dynamics",
         ":headers",
@@ -399,6 +402,31 @@ cc_test(
     srcs = ["src/tests/test_contact_friction.cc"],
     # -c opt defines NDEBUG, which compiles the test's assert()s out.
     copts = ["-UNDEBUG"],
+    deps = [
+        ":controllers",
+        ":dynamics",
+        ":headers",
+    ],
+)
+
+cc_test(
+    name = "test_momentum_observer",
+    srcs = ["src/tests/test_momentum_observer.cc"],
+    copts = ["-UNDEBUG"],
+    data = ["models/go2/go2.urdf"],
+    deps = [
+        ":controllers",
+        ":dynamics",
+        ":estimators",
+        ":headers",
+    ],
+)
+
+cc_test(
+    name = "test_disturbance_estimator",
+    srcs = ["src/tests/test_disturbance_estimator.cc"],
+    copts = ["-UNDEBUG"],
+    data = ["models/go2/go2.urdf"],
     deps = [
         ":controllers",
         ":dynamics",
