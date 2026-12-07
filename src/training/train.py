@@ -9,6 +9,7 @@ and reusability between training and evaluation scripts.
 import argparse
 import logging
 import json
+import signal
 import tempfile
 from pathlib import Path
 import numpy as np
@@ -34,6 +35,7 @@ from common import (
     TRAINING_ACTION_ABLATIONS,
 )
 from common.provenance import provenance
+from common.run_record import RunRecord
 from common.parallel_ppo import learn_overlapped
 
 # Force PyTorch to use one thread (for speed)
@@ -379,6 +381,11 @@ def parse_args():
                         default=("./data/rudin_seed0/quadruped_ppo_model" if unitree else
                                  "./data/delta2_stage1/quadruped_ppo_model"),
                         help="Model save path")
+    parser.add_argument("--purpose", type=str, default=None,
+                        help="One line on why this run exists; goes into RUN.md and runs.md")
+    parser.add_argument("--parent", type=str, default=None,
+                        help="Earlier run (directory, or name next to this run's directory) "
+                             "that RUN.md compares this run against")
     parser.add_argument("--continue-training", action="store_true", default=False, help="Continue training from existing model if available")
     parser.add_argument("--force-new", action="store_true", help="Force start new training even if model exists")
     parser.add_argument("--use-vecnormalize", dest="use_vecnormalize", action="store_true", help="Enable VecNormalize wrapper (normalize observations and rewards)")
@@ -499,6 +506,13 @@ def parse_args():
 
 
 
+def end_like_ctrl_c(signum, frame):
+    """Slurm sends SIGTERM at the time limit and on scancel: save the model and
+    exit like Ctrl-C. Once only: a second signal must not interrupt the save."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    raise KeyboardInterrupt
+
+
 def main():
     # Parse command-line arguments
     args = parse_args()
@@ -510,8 +524,12 @@ def main():
         raise ValueError(
             "--obs-blocks/--contact-flags require --env-name QuadrupedWBC-v2, "
             f"got {args.env_name}")
+    signal.signal(signal.SIGTERM, end_like_ctrl_c)
     env = None
     config_stub = None
+    record = None
+    model = None
+    status = "crashed"
 
     # Setup logging
     logger = setup_logging(args.tb_log_dir)
@@ -620,12 +638,14 @@ def main():
                     if line.strip().startswith("%include "):
                         collect_config(path.parent / line.strip().split()[1])
             collect_config(config_path)
+            run_dir = Path(args.model_save_path).parent
+            run_dir.mkdir(parents=True, exist_ok=True)
             manifest = {"started": datetime.now().isoformat(),
                         "args": vars(args),
                         "config_sources": sources,
-                        **provenance()}
-            Path(args.model_save_path).parent.mkdir(parents=True, exist_ok=True)
+                        **provenance(artifacts=run_dir, name="")}
             Path(args.model_save_path + "_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+            record = RunRecord(run_dir, manifest, args)
 
         # Create EnvPool environment using our utility function
         env = setup_environment(
@@ -788,8 +808,10 @@ def main():
         save_model_and_stats(model, args.model_save_path, vecnormalize_wrapper)
         logging.info(f"Model saved at: {args.model_save_path}.zip")
         if interrupted:
+            status = "interrupted"
             return
 
+        status = "finished"
         logging.info("Training complete.")
 
         if args.eval_episodes <= 0:
@@ -805,10 +827,14 @@ def main():
         print(f"EnvPool Evaluation - {args.env_name}")
         print(f"Mean Reward: {mean_reward:.2f} +/- {std_reward:.2f}")
     finally:
-        if env is not None:
-            env.close()
-        if config_stub is not None:
-            config_stub.unlink(missing_ok=True)
+        try:
+            if env is not None:
+                env.close()
+            if config_stub is not None:
+                config_stub.unlink(missing_ok=True)
+        finally:
+            if record is not None:
+                record.finish(status, model)
 
 
 if __name__ == "__main__":

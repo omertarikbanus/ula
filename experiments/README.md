@@ -20,7 +20,7 @@ It runs `src/training/train.py` inside the `ula-dev` container and writes:
 Example: stage 1 of the v1 "ours" recipe (20M steps at 1e-5 from scratch):
 
 ```bash
-experiments/train.sh v1_ours \
+experiments/train.sh 261208_v1ours_s0 --purpose "v1 ours recipe, stage 1" \
   --adaptive-lr 0 --target-kl 0.01 --checkpoint-freq 1000000 --randomize-init \
   --total-timesteps 20000000 --learning-rate 1e-5 --force-new
 ```
@@ -31,6 +31,23 @@ stage runs under its own run name, seeded by copying the previous stage's
 `quadruped_ppo_model.zip` and `quadruped_ppo_model_vecnormalize.pkl` into the new
 `data/<run-name>/`; all stages use `--adaptive-lr 0 --target-kl 0.01
 --checkpoint-freq 1000000 --randomize-init`.
+
+## Runs: names and records
+
+Run names are `YYMMDD_<campaign>_[<variant>_]s<seed>`, e.g. `261208_epsrepro_s0`
+or `261208_estpilot_E2_s0`. `train.sh` and the TRUBA job script refuse other
+names and a missing or empty `--purpose "<why>"`. `--parent <run>` names the
+earlier run to compare against (a directory, or a name next to this run's
+directory).
+
+At start `train.py` writes, next to the model, `RUN.md` (start time, host,
+purpose, parent, the train.py arguments and code that differ from the parent,
+commit, command, and at the end status, duration and steps), `source.diff` and
+`source_untracked.txt` (the uncommitted work), and rebuilds `runs.md` in the
+parent directory (`data/runs.md`) from the `RUN.md` of every run directory
+there, at start and at end. Add evaluation notes under `## Result` in `RUN.md`.
+SIGTERM and Ctrl-C end the run as `interrupted` (model saved); after SIGKILL the
+record stays `running` (the TRUBA job script marks it `killed`).
 
 ## Parallel mode
 

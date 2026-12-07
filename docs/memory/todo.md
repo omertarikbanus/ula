@@ -3,11 +3,11 @@
 Open tasks; proof and details in [`OPEN_ISSUES.md`](OPEN_ISSUES.md). Tick or
 delete when done.
 
-- [ ] Commit the parallel-mode work, `docs/truba.md` and the estimator
+- [x] Commit the parallel-mode work, `docs/truba.md` and the estimator
       observations pilot (`QuadrupedWBC-v2`, `rollout.py`,
       `calibrate_contact.py`, train/eval plumbing,
-      `experiments/estimator_obs_pilot.sh`, its design and plan docs); all
-      uncommitted, waits for the owner's go-ahead.
+      `experiments/estimator_obs_pilot.sh`, its design and plan docs);
+      committed as 9d87d8c and bcff264.
 - [ ] Owner decides before Task 5: noise seeding (see OPEN_ISSUES) and the HR
       posture: fix or accept and record per-condition near-limit share and
       unpushed est_body mean.

@@ -14,7 +14,9 @@ its `truba` SSH alias and `~/scratch` link.
 | `~/images/ula-dev-latest.sif` | link to the newest dev image | when `docker/Dockerfile` changes |
 | `~/images/archive/` | every image, as `ula-dev-<date>_<time>.sif` | same |
 | `~/ula-train.slurm` | the job script below | when the script changes |
-| `~/scratch/ula/<run>/` | run output | written by jobs |
+| `~/scratch/ula/<run>/` | run output: about 8 files, see Job script | written by jobs |
+| `~/scratch/ula/runs.md` | index of the runs in scratch | written by jobs |
+| `~/runs/` | `<run>.tar.gz` bundle (latest attempt) and `index.md`, one row per job attempt | written by jobs |
 | `~/scratch/ula/logs/` | job logs | written by jobs |
 
 ## Build and upload
@@ -53,39 +55,118 @@ directory once with `ssh truba mkdir -p scratch/ula/logs`.
 #SBATCH -A <account>                  # your TRUBA username
 #SBATCH -N 1 -n 1 -c 28
 #SBATCH --time=0-06:00:00
+#SBATCH --signal=B:TERM@120           # TERM to this script 2 min before the time limit
 #SBATCH -o /arf/scratch/%u/ula/logs/%x-%j.out
-# Usage: sbatch -J <run> [--array=0-4] ula-train.slurm [train.py args...]
-# FROM=<run> (sbatch --export=ALL,FROM=<run>) starts from that run's policy.
+# Usage: sbatch -J <run> [--array=0-4] ula-train.slurm --purpose "<why>" [train.py args...]
+# <run> is YYMMDD_<campaign>_[<variant>_]s<seed>; with --array, without _s<seed>.
+# FROM=<run> (sbatch --export=ALL,FROM=<run>) starts from that run's policy
+# and is also its --parent.
 set -euo pipefail
 
 RUN=$SLURM_JOB_NAME${SLURM_ARRAY_TASK_ID:+_s$SLURM_ARRAY_TASK_ID}
+if [[ ! $RUN =~ ^[0-9]{6}_[a-z0-9-]+(_[A-Za-z0-9-]+)?_s[0-9]+$ ]]; then
+  echo "error: run name must be YYMMDD_<campaign>_[<variant>_]s<seed>, got '$RUN'" >&2
+  exit 1
+fi
+args=("$@")
+purpose=""
+for i in "${!args[@]}"; do
+  case "${args[i]}" in
+    --purpose) purpose="${args[i+1]-}" ;;
+    --purpose=*) purpose="${args[i]#*=}" ;;
+  esac
+done
+if [ -z "${purpose//[[:space:]]/}" ]; then
+  echo 'error: pass a non-empty --purpose "<one line on why this run exists>"' >&2
+  exit 1
+fi
 ROOT=/arf/scratch/$USER/ula
 OUT=$ROOT/$RUN
 LIB=/tmp/ula-$SLURM_JOB_ID
 mkdir -p "$OUT" "$LIB"
-trap 'rm -rf "$LIB"' EXIT
+
+# At job end, success or failure: pack the run into few files in scratch and
+# keep one bundle and an index row in $HOME, which the scratch purge spares.
+# Every step runs even if an earlier one fails.
+finish() {
+  set +e
+  rm -rf "$LIB"
+  cd "$OUT" || return
+  shopt -s nullglob
+  ckpts=(*_ckpt_*)
+  if [ ${#ckpts[@]} -gt 0 ] && tar -cf checkpoints.tar "${ckpts[@]}"; then rm -f "${ckpts[@]}"; fi
+  if [ -d tb ] && tar -cf tb.tar tb; then rm -rf tb; fi
+  if grep -q '^- status: running$' RUN.md 2>/dev/null; then     # SIGKILL: train.py could not record it
+    sed -i 's/^- status: running$/- status: killed/' RUN.md
+  fi
+  keep=()
+  for f in RUN.md quadruped_ppo_model_manifest.json source.diff source_untracked.txt; do
+    if [ -f "$f" ]; then keep+=("$f"); fi
+  done
+  if grep -q -E '^- status: (finished|interrupted)$' RUN.md 2>/dev/null; then
+    for f in quadruped_ppo_model.zip quadruped_ppo_model_vecnormalize.pkl; do
+      if [ -f "$f" ]; then keep+=("$f"); fi
+    done
+  fi
+  mkdir -p "$HOME/runs"
+  if [ ${#keep[@]} -gt 0 ]; then tar -czf "$HOME/runs/$RUN.tar.gz" "${keep[@]}"; fi
+  # The row comes from this job's own RUN.md. ${commit:40} is " (dirty)" or empty.
+  field() { sed -n "s/^- $1: //p" RUN.md 2>/dev/null | head -n 1; }
+  purpose=$(field purpose); commit=$(field commit)
+  row="| $RUN | $(field started | cut -c1-16) | $(field status) | ${purpose//|//} | $(field parent) | ${commit:0:7}${commit:40} |"
+  if [ ! -f RUN.md ]; then row="| $RUN | - | no record | - | - | - |"; fi
+  if [ ! -s "$HOME/runs/index.md" ]; then
+    printf '| name | started | status | purpose | parent | commit |\n|---|---|---|---|---|---|\n' >> "$HOME/runs/index.md"
+  fi
+  echo "$row" >> "$HOME/runs/index.md"
+}
+trap finish EXIT
+
 if [ -n "${FROM:-}" ]; then
   cp "$ROOT/$FROM"/quadruped_ppo_model{.zip,_vecnormalize.pkl} "$OUT"/
 fi
 
-run() {
-  apptainer exec --cleanenv --bind "$ROOT" --bind "$HOME/ula:/app" --pwd /app \
-    --env PYTHONPATH="$LIB" "$HOME/images/ula-dev-latest.sif" "$@"
-}
+APPTAINER=(apptainer exec --cleanenv --bind "$ROOT" --bind "$HOME/ula:/app" --pwd /app
+  --env PYTHONPATH="$LIB" --env SLURM_JOB_ID="$SLURM_JOB_ID"
+  --env SLURM_CPUS_PER_TASK="$SLURM_CPUS_PER_TASK" "$HOME/images/ula-dev-latest.sif")
 echo "image: $(readlink -f "$HOME/images/ula-dev-latest.sif")"
-run python3 -m zipfile -e "$HOME/ula_envs.whl" "$LIB"
-run python3 -u src/training/train.py \
+"${APPTAINER[@]}" python3 -m zipfile -e "$HOME/ula_envs.whl" "$LIB"
+# In the background, so that TERM can be forwarded and `finish` runs only after
+# train.py has saved the model and exited.
+"${APPTAINER[@]}" python3 -u src/training/train.py \
   --sim-config-path /app/src/controller/config/robots/sim/envpool_train_v1.toml \
   --num-threads "$SLURM_CPUS_PER_TASK" \
   --tb-log-dir "$OUT/tb" --model-save-path "$OUT/quadruped_ppo_model" \
-  ${SLURM_ARRAY_TASK_ID:+--seed "$SLURM_ARRAY_TASK_ID"} "$@"
+  ${SLURM_ARRAY_TASK_ID:+--seed "$SLURM_ARRAY_TASK_ID"} ${FROM:+--parent "$FROM"} "$@" &
+child=$!
+trap 'trap "" TERM; kill -TERM "$child" 2>/dev/null || true; wait "$child" || true' TERM
+wait "$child"
 ```
 
 It replaces `experiments/train.sh`, which calls `docker exec` outside Docker.
 The repository is mounted at `/app` because the configs use absolute `/app`
 paths. The wheel is unpacked to node-local `/tmp` because pip installs on
 `/arf` are not allowed. `--num-threads` is set because EnvPool otherwise starts
-one worker per core of the whole node, not of the job.
+one worker per core of the whole node, not of the job; `--cleanenv` drops the
+job's environment, so `SLURM_JOB_ID` and `SLURM_CPUS_PER_TASK` are passed in
+for `RUN.md`.
+
+Records: `train.py` writes `RUN.md` and rebuilds `~/scratch/ula/runs.md` from
+the runs' `RUN.md` files (`experiments/README.md`). At job end the script packs
+checkpoints into `checkpoints.tar` and `tb/` into `tb.tar`, and copies a bundle
+(`RUN.md`, manifest, source diff, and the final model when the run finished or
+was interrupted) to `~/runs/<run>.tar.gz`, and appends a row to `~/runs/index.md`.
+The index has one row per job attempt: a resubmitted name gets a second row, and
+the bundle holds the latest attempt. `~/scratch` is purged after 30 days, `$HOME`
+is not. The script refuses to start without a non-empty `--purpose`.
+
+Time limit and `scancel`: Slurm sends TERM to the script (`--signal` gives it two
+minutes before the limit); the script forwards it to `train.py`, which saves the
+model and ends as `interrupted`, and packs only after `train.py` has exited; the job still ends non-zero, so
+`afterok` dependents do not start. A
+run still `running` at job end (SIGKILL) is marked `killed` in `RUN.md` and
+`index.md`; its row in `runs.md` says `running` until the next run in that
+directory rebuilds the table.
 
 ## Run
 
@@ -97,18 +178,21 @@ real path).
 COMMON="--adaptive-lr 0 --target-kl 0.01 --checkpoint-freq 1000000 --randomize-init"
 
 # One run
-ssh truba "cd -P scratch/ula && sbatch -J v1_ours ~/ula-train.slurm $COMMON --total-timesteps 20000000 --learning-rate 1e-5 --force-new"
+ssh truba "cd -P scratch/ula && sbatch -J 261208_v1ours_s0 ~/ula-train.slurm $COMMON --purpose 'v1 ours recipe' --total-timesteps 20000000 --learning-rate 1e-5 --force-new"
 
-# Five seeds: v1_ours_s0 ... v1_ours_s4, with --seed 0 ... 4
-ssh truba "cd -P scratch/ula && sbatch -J v1_ours --array=0-4 ~/ula-train.slurm $COMMON --total-timesteps 20000000 --learning-rate 1e-5 --force-new"
+# Five seeds: 261208_v1ours_s0 ... 261208_v1ours_s4, with --seed 0 ... 4
+ssh truba "cd -P scratch/ula && sbatch -J 261208_v1ours --array=0-4 ~/ula-train.slurm $COMMON --purpose 'v1 ours recipe, five seeds' --total-timesteps 20000000 --learning-rate 1e-5 --force-new"
 
 # Recipe stages (experiments/README.md): each starts from the previous stage's policy
-J=$(ssh truba "cd -P scratch/ula && sbatch --parsable -J v1_ours ~/ula-train.slurm $COMMON --total-timesteps 20000000 --learning-rate 1e-5 --force-new")
-ssh truba "cd -P scratch/ula && sbatch -J v1_ours_2 -d afterok:$J --export=ALL,FROM=v1_ours ~/ula-train.slurm $COMMON --continue-training --total-timesteps 10000000 --learning-rate 1e-6"
+J=$(ssh truba "cd -P scratch/ula && sbatch --parsable -J 261208_v1ours_s0 ~/ula-train.slurm $COMMON --purpose 'v1 ours recipe, stage 1' --total-timesteps 20000000 --learning-rate 1e-5 --force-new")
+ssh truba "cd -P scratch/ula && sbatch -J 261208_v1ours_stage2_s0 -d afterok:$J --export=ALL,FROM=261208_v1ours_s0 ~/ula-train.slurm $COMMON --purpose 'v1 ours recipe, stage 2' --continue-training --total-timesteps 10000000 --learning-rate 1e-6"
 ```
 
-Fetch a run with `rsync -a truba:scratch/ula/<run>/ data/<run>/` and open
-`data/<run>/tb` in TensorBoard.
+Fetch a run with `rsync -a --exclude checkpoints.tar truba:scratch/ula/<run>/ data/<run>/`
+(drop the exclude when the checkpoints are needed), then `tar -xf data/<run>/tb.tar -C data/<run>`
+and open `data/<run>/tb` in TensorBoard. After the 30-day purge only
+`truba:runs/<run>.tar.gz` remains: `mkdir -p data/<run> && ssh truba cat runs/<run>.tar.gz | tar -xz -C data/<run>`
+puts its `RUN.md` in place, so the next `data/runs.md` rebuild lists the run.
 
 ## Speed
 

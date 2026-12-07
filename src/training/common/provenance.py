@@ -55,7 +55,8 @@ def git_state(repo: Path, name: str = "ula", artifacts: Path | None = None,
     """Committed HEAD, branch, dirty flag and a hash of the uncommitted work.
 
     With *artifacts*, the diff and the untracked list are also written into
-    that directory (as ``source_<name>*.diff``/``_untracked.txt``); with
+    that directory (as ``source_<name>.diff``/``source_<name>_untracked.txt``,
+    or ``source.diff``/``source_untracked.txt`` for an empty *name*); with
     *archive_suffixes*, source-like untracked files are archived too. `git
     diff` omits untracked files, which is where new source lives until it is
     committed.
@@ -63,10 +64,11 @@ def git_state(repo: Path, name: str = "ula", artifacts: Path | None = None,
     diff = git(repo, "diff", "HEAD", "--binary")
     untracked = git(repo, "ls-files", "--others", "--exclude-standard")
     if artifacts is not None:
-        (artifacts / f"source_{name}.diff").write_text(diff)
-        (artifacts / f"source_{name}_untracked.txt").write_text(untracked)
+        stem = f"source_{name}" if name else "source"
+        (artifacts / f"{stem}.diff").write_text(diff)
+        (artifacts / f"{stem}_untracked.txt").write_text(untracked)
         if archive_suffixes is not None:
-            with tarfile.open(artifacts / f"source_{name}_untracked.tar.gz",
+            with tarfile.open(artifacts / f"{stem}_untracked.tar.gz",
                               "w:gz") as tar:
                 for rel in untracked.splitlines():
                     path = repo / rel
@@ -106,10 +108,11 @@ def env_binaries() -> dict:
 
 
 def provenance(artifacts: Path | None = None,
-               archive_suffixes: set[str] | None = None) -> dict:
+               archive_suffixes: set[str] | None = None,
+               name: str = "ula") -> dict:
     """The shared provenance block for a training run's manifest."""
     return {
-        "git": {"ula": git_state(REPO_ROOT, artifacts=artifacts,
+        "git": {"ula": git_state(REPO_ROOT, name=name, artifacts=artifacts,
                                  archive_suffixes=archive_suffixes)},
         **env_binaries(),
     }

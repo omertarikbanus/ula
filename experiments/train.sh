@@ -3,18 +3,21 @@
 #
 # Usage: experiments/train.sh <run-name> [train.py args...]
 #
-# The run name selects the output directory: data/<run-name>/tb for TensorBoard
-# and data/<run-name>/quadruped_ppo_model for the policy. Remaining arguments
-# are passed through to src/training/train.py unchanged.
+# The run name (YYMMDD_<campaign>_[<variant>_]s<seed>) selects the output
+# directory: data/<run-name>/tb for TensorBoard and
+# data/<run-name>/quadruped_ppo_model for the policy. --purpose is required.
+# Remaining arguments are passed through to src/training/train.py unchanged.
 set -euo pipefail
 
 usage() {
   cat >&2 <<'EOF'
 Usage: experiments/train.sh <run-name> [train.py args...]
 
-  <run-name>   required; names data/<run-name>/ (no slashes)
-  args...      passed to src/training/train.py, e.g.
-               --total-timesteps 20000000 --learning-rate 1e-5 --force-new
+  <run-name>   required; YYMMDD_<campaign>_[<variant>_]s<seed>, e.g.
+               261208_epsrepro_s0; names data/<run-name>/
+  args...      passed to src/training/train.py; must include
+               --purpose "<why>" (and --parent <run> to compare against one), e.g.
+               --purpose "repeat epsilon" --total-timesteps 20000000 --force-new
 
 Environment:
   SIM_CONFIG      simulator TOML (default:
@@ -31,13 +34,25 @@ fi
 RUN_NAME="$1"
 shift
 
-case "$RUN_NAME" in
-  .|..|*/*)
-    echo "error: run name must be a plain directory name, got '$RUN_NAME'" >&2
-    usage
-    exit 1
-    ;;
-esac
+if [[ ! "$RUN_NAME" =~ ^[0-9]{6}_[a-z0-9-]+(_[A-Za-z0-9-]+)?_s[0-9]+$ ]]; then
+  echo "error: run name must be YYMMDD_<campaign>_[<variant>_]s<seed>, e.g. $(date +%y%m%d)_epsrepro_s0; got '$RUN_NAME'" >&2
+  usage
+  exit 1
+fi
+
+args=("$@")
+purpose=""
+for i in "${!args[@]}"; do
+  case "${args[i]}" in
+    --purpose) purpose="${args[i+1]-}" ;;
+    --purpose=*) purpose="${args[i]#*=}" ;;
+  esac
+done
+if [ -z "${purpose//[[:space:]]/}" ]; then
+  echo "error: pass a non-empty --purpose \"<one line on why this run exists>\"" >&2
+  usage
+  exit 1
+fi
 
 SIM_CONFIG="${SIM_CONFIG:-/app/src/controller/config/robots/sim/envpool_train_v1.toml}"
 

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Sequential launcher for the 8-condition estimator-observations pilot.
-# Extra arguments are appended to every run's train.py arguments.
+# Extra arguments are appended to every run's train.py arguments. Runs are
+# named ${RUN_DATE}_estpilot_<condition>_s0 (RUN_DATE: YYMMDD, default today);
+# an existing run of a condition under any date counts as that condition's run.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG=src/controller/config/robots/sim/envpool_train_ramp123.toml
 TOTAL_TIMESTEPS=85000000
+RUN_DATE="${RUN_DATE:-$(date +%y%m%d)}"
 
 # Follow an extra --total-timesteps override (last one wins) so the finished
 # check matches train.py.
@@ -33,6 +36,17 @@ finished() {
   [[ "$steps" =~ ^[0-9]+$ ]] && [ "$steps" -ge "$TOTAL_TIMESTEPS" ]
 }
 
+# Run directory of a condition: an existing one under any date, else today's.
+run_dir() {
+  local found
+  mapfile -t found < <(compgen -G "$ROOT/data/[0-9][0-9][0-9][0-9][0-9][0-9]_estpilot_$1_s0" || true)
+  if [ "${#found[@]}" -gt 1 ]; then
+    echo "error: several runs of condition $1, remove all but one: ${found[*]}" >&2
+    exit 1
+  fi
+  echo "${found[0]:-$ROOT/data/${RUN_DATE}_estpilot_$1_s0}"
+}
+
 [ -f "$ROOT/$CONFIG" ] || { echo "error: missing config $ROOT/$CONFIG" >&2; exit 1; }
 ramp_line="$(grep -E '^[[:space:]]*external_force_ramp_total_steps[[:space:]]*=' "$ROOT/$CONFIG" | tail -n 1 || true)"
 if [[ ! "$ramp_line" =~ ^[[:space:]]*external_force_ramp_total_steps[[:space:]]*=[[:space:]]*332031([[:space:]]*(#.*)?)?$ ]]; then
@@ -56,33 +70,37 @@ COMMON_ARGS=(
   --force-new
 )
 
-# run:obs_blocks:contact_flags
+# condition:obs_blocks:contact_flags:purpose (conditions: ESTIMATOR_OBSERVATIONS_DESIGN.md)
 RUNS=(
-  "est_B_s0::schedule"
-  "est_E1_s0:est_foot:schedule"
-  "est_E2_s0:est_foot,est_body:schedule"
-  "est_P1_s0:true_foot:schedule"
-  "est_C0_s0::none"
-  "est_C2_s0::estimate"
-  "est_C3_s0::truth"
-  "est_T_s0:torque:schedule"
+  "B::schedule:estimator pilot baseline B: no added observations, retrained on the current physics stack"
+  "E1:est_foot:schedule:estimator pilot E1: policy also observes estimated foot forces"
+  "E2:est_foot,est_body:schedule:estimator pilot E2: policy also observes estimated foot and body forces"
+  "P1:true_foot:schedule:estimator pilot P1: policy also observes true foot forces (upper bound)"
+  "C0::none:estimator pilot C0: no contact flags"
+  "C2::estimate:estimator pilot C2: estimated contact flags"
+  "C3::truth:estimator pilot C3: true contact flags"
+  "T:torque:schedule:estimator pilot T: policy also observes joint torques (control)"
 )
 
 for entry in "${RUNS[@]}"; do
-  IFS=: read -r run obs_blocks contact_flags <<< "$entry"
-  zip="$ROOT/data/$run/quadruped_ppo_model.zip"
+  IFS=: read -r cond obs_blocks contact_flags purpose <<< "$entry"
+  dir="$(run_dir "$cond")"
+  run="$(basename "$dir")"
+  zip="$dir/quadruped_ppo_model.zip"
   if finished "$zip"; then
     echo "SKIP $run: data/$run/quadruped_ppo_model.zip finished"
     continue
   fi
-  if [ -e "$ROOT/data/$run" ]; then
+  if [ -e "$dir" ]; then
     echo "error: partial run '$run': data/$run is not a finished run (no final model, or fewer than $TOTAL_TIMESTEPS steps)" >&2
     echo "  delete data/$run and rerun this launcher" >&2
     exit 1
   fi
+  parent_args=()
+  [ "$cond" = B ] || parent_args=(--parent "$(basename "$(run_dir B)")")
   obs_args=(--contact-flags "$contact_flags")
   [ -z "$obs_blocks" ] || obs_args=(--obs-blocks "$obs_blocks" "${obs_args[@]}")
   echo "=== RUN $run (obs_blocks='${obs_blocks}' contact_flags='${contact_flags}') ==="
-  SIM_CONFIG="/app/$CONFIG" "$ROOT/experiments/train.sh" "$run" "${COMMON_ARGS[@]}" "${obs_args[@]}" "$@"
+  SIM_CONFIG="/app/$CONFIG" "$ROOT/experiments/train.sh" "$run" --purpose "$purpose" "${parent_args[@]}" "${COMMON_ARGS[@]}" "${obs_args[@]}" "$@"
   finished "$zip" || { echo "error: run '$run' did not reach $TOTAL_TIMESTEPS steps; stopping" >&2; exit 1; }
 done
