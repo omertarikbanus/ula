@@ -34,6 +34,7 @@ from common import (
     TRAINING_ACTION_ABLATIONS,
 )
 from common.provenance import provenance
+from common.parallel_ppo import learn_overlapped
 
 # Force PyTorch to use one thread (for speed)
 th.set_num_threads(1)
@@ -101,11 +102,6 @@ class EpisodeInfoLoggingCallback(BaseCallback):
         if self._saturation:
             self.logger.record("rollout/action_saturation_fraction", float(np.mean(self._saturation)))
             self._saturation.clear()
-        std = self.model.policy.log_std.detach().exp().cpu().numpy()
-        self.logger.record("train/std_min", float(std.min()))
-        self.logger.record("train/std_max", float(std.max()))
-        for i, value in enumerate(std.flat):
-            self.logger.record(f"train/action_std_{i:02d}", float(value))
         names = ["noforce", "fwd", "back", "left", "right", "up", "down"]
         for direction, values in self._directional.items():
             if values:
@@ -117,6 +113,20 @@ class EpisodeInfoLoggingCallback(BaseCallback):
             if values:
                 self.logger.record(f"rollout/{key}_mean", float(np.mean(values)))
         self._values = {key: [] for key in self.info_keys}
+
+
+class ActionStdLoggingCallback(BaseCallback):
+    """Log per-channel and min/max policy action std alongside train/std."""
+
+    def _on_rollout_end(self) -> None:
+        std = self.model.policy.log_std.detach().exp().cpu().numpy()
+        self.logger.record("train/std_min", float(std.min()))
+        self.logger.record("train/std_max", float(std.max()))
+        for i, value in enumerate(std.flat):
+            self.logger.record(f"train/action_std_{i:02d}", float(value))
+
+    def _on_step(self) -> bool:
+        return True
 
 
 class LogStdClampCallback(BaseCallback):
@@ -352,6 +362,11 @@ def parse_args():
     parser.add_argument("--num-threads", type=int, default=0, metavar="N",
                         help="EnvPool worker threads; 0 (default) lets EnvPool "
                              "choose min(num_envs, available CPUs)")
+    parser.add_argument("--parallel-mode", action=argparse.BooleanOptionalAction, default=True,
+                        help="Learn from each rollout in a background thread while the "
+                             "next rollout is collected; the collecting policy is one "
+                             "update behind (default on; --no-parallel-mode selects the "
+                             "sequential model.learn loop)")
     parser.add_argument("--seed", type=int, default=0, help="Random seed")
     parser.add_argument("--total-timesteps", type=int,
                         default=147_456_000 if unitree else 10_000_000,
@@ -468,6 +483,12 @@ def parse_args():
                              "at eval), so the policy never gets gradient signal "
                              "to use it. Mirrors core/_rl_eval.py's eval-time "
                              "apply_action_ablation index mapping.")
+    parser.add_argument("--obs-blocks", type=str, default="",
+                        help="QuadrupedWBC-v2 only: comma-separated extra "
+                             "observation blocks to populate (default empty).")
+    parser.add_argument("--contact-flags", type=str, default="schedule",
+                        help="QuadrupedWBC-v2 only: contact flag source "
+                             "(default schedule).")
     # unitree_rl_gym pins rsl_rl v1.0.2, which consumes the environment's
     # explicitly scaled/clipped observations and raw rewards directly. Keep
     # VecNormalize as the established Gamma default only.
@@ -481,6 +502,14 @@ def parse_args():
 def main():
     # Parse command-line arguments
     args = parse_args()
+    if args.parallel_mode and args.adaptive_lr and args.adaptive_lr > 0:
+        # The controller adjusts the collecting model's optimizer, not the learner's.
+        raise ValueError("parallel mode does not support --adaptive-lr; "
+                         "pass --adaptive-lr 0 or --no-parallel-mode")
+    if (args.obs_blocks or args.contact_flags != "schedule") and args.env_name != "QuadrupedWBC-v2":
+        raise ValueError(
+            "--obs-blocks/--contact-flags require --env-name QuadrupedWBC-v2, "
+            f"got {args.env_name}")
     env = None
     config_stub = None
 
@@ -572,6 +601,9 @@ def main():
                 env_config["wbc_init_speed_jitter"] = float(args.init_speed_jitter)
                 logging.info("Commanded-speed jitter enabled: +-%.3f m/s",
                              args.init_speed_jitter)
+            if args.env_name == "QuadrupedWBC-v2":
+                env_config["obs_blocks"] = args.obs_blocks
+                env_config["contact_flags"] = args.contact_flags
             if args.num_threads > 0:
                 env_config["num_threads"] = args.num_threads
                 logging.info("EnvPool worker threads overridden to %d",
@@ -682,7 +714,10 @@ def main():
 
         logging.info("Starting training...")
         interrupted = False
-        callbacks = [EpisodeInfoLoggingCallback(MONITOR_INFO_KEYWORDS)]
+        callbacks = [
+            EpisodeInfoLoggingCallback(MONITOR_INFO_KEYWORDS),
+            ActionStdLoggingCallback(),
+        ]
         if args.recipe == "unitree":
             callbacks.append(StdDivergenceAbortCallback(3.0))
         if args.std_max and args.std_max > 0:
@@ -725,15 +760,30 @@ def main():
             logging.info("Setting target_kl: %g (was %s)",
                          args.target_kl, model.target_kl)
             model.target_kl = args.target_kl
-        episode_info_callback = CallbackList(callbacks)
+        clamp_callbacks = [c for c in callbacks if isinstance(c, LogStdClampCallback)]
+        learner_callbacks = [
+            c for c in callbacks
+            if isinstance(c, (LogStdClampCallback, ActionStdLoggingCallback))
+        ]
         try:
-            model.learn(total_timesteps=args.total_timesteps, callback=episode_info_callback)
+            if args.parallel_mode:
+                # Std clamping and logging belong to the learner, which runs the updates.
+                logging.info("Parallel mode: each rollout is learned in a background "
+                             "thread while the next one is collected (one-update lag)")
+                learn_overlapped(
+                    model, args.total_timesteps,
+                    CallbackList([c for c in callbacks if c not in learner_callbacks]),
+                    learner_callbacks=learner_callbacks)
+            else:
+                episode_info_callback = CallbackList(callbacks)
+                model.learn(total_timesteps=args.total_timesteps, callback=episode_info_callback)
         except KeyboardInterrupt:
             interrupted = True
             logging.info("Training interrupted by user. Saving model...")
 
-        for callback in callbacks:
-            if isinstance(callback, LogStdClampCallback):
+        if not args.parallel_mode:
+            # learn_overlapped runs the final clamp itself and copies the result.
+            for callback in clamp_callbacks:
                 callback._on_training_end()
         save_model_and_stats(model, args.model_save_path, vecnormalize_wrapper)
         logging.info(f"Model saved at: {args.model_save_path}.zip")

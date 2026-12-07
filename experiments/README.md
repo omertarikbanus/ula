@@ -32,5 +32,16 @@ stage runs under its own run name, seeded by copying the previous stage's
 `data/<run-name>/`; all stages use `--adaptive-lr 0 --target-kl 0.01
 --checkpoint-freq 1000000 --randomize-init`.
 
+## Parallel mode
+
+The default. `train.py` learns from each rollout in a background thread while
+the next one is collected, so the collecting policy is one update behind. Same
+hyperparameters and saved files; checkpoints hold the collecting policy.
+`--adaptive-lr` is refused (pass `--adaptive-lr 0`). `--no-parallel-mode` runs
+the old sequential loop, e.g. to check a suspected parallel-mode problem.
+One round (131,072 steps): laptop 60 s → 47 s,
+TRUBA hamsi 27.8 s → 16 s. Training quality is not yet compared with
+`--no-parallel-mode`. Record: [`docs/PARALLEL_MODE.md`](../docs/PARALLEL_MODE.md).
+
 The old per-run shell scripts are in [`archive/`](archive/); they target the
 pass-1 toolchain and are kept as records only.

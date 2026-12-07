@@ -2,16 +2,21 @@
 
 from envpool.registration import register
 
-# The quadruped WBIC environment. Both task ids are the same C++ env; they
+# The quadruped WBIC environment. All task ids are the same C++ env; they
 # differ only in observation width, exactly as Ant-v3/v4 differ only by
 # use_contact_force.
 #
 #   v0  54 obs, symmetric            -- the Gamma line, incl. gamma5_stage3
 #   v1  61 obs, privileged tail      -- the Delta line's asymmetric critic
+#   v2  93 obs, estimator tail       -- the 54 inputs plus the disturbance
+#                                       estimator's force and torque blocks
+#                                       (selected by obs_blocks); runs the
+#                                       estimator, which never changes control
 #
 # v0 is v1 with the trailing 7 simulator-truth values withheld; see
 # quadruped_wbc.h.
-for version, privileged in [("v0", False), ("v1", True)]:
+for version, privileged, extended in [("v0", False, False), ("v1", True, False),
+                                      ("v2", False, True)]:
     register(
         task_id=f"QuadrupedWBC-{version}",
         import_path="ula_envs",
@@ -21,6 +26,7 @@ for version, privileged in [("v0", False), ("v1", True)]:
         post_constraint=True,
         max_episode_steps=1000,
         privileged_observations=privileged,
+        extended_observations=extended,
     )
 
 # End-to-end joint-position PD task: an exact recreation of unitree_rl_gym's

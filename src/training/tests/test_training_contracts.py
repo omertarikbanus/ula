@@ -4,6 +4,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gymnasium as gym
@@ -20,6 +21,7 @@ from common.utils import (
     save_model_and_stats,
     find_vecnormalize_wrapper,
 )
+import train
 from train import AdaptiveLRCallback, LogStdClampCallback
 
 
@@ -59,6 +61,12 @@ class TrainingContracts(unittest.TestCase):
         self.assertEqual(model.vf_coef, 1.0)
         self.assertEqual(model.max_grad_norm, 1.0)
         env.close()
+
+    def test_parallel_mode_is_the_default(self):
+        for argv, expected in (([], True), (["--parallel-mode"], True),
+                               (["--no-parallel-mode"], False)):
+            with mock.patch.object(sys, "argv", ["train.py", *argv]):
+                self.assertIs(train.parse_args().parallel_mode, expected)
 
     def test_adaptive_lr_accepts_unitree_bounds(self):
         callback = AdaptiveLRCallback(0.01, min_lr=1e-5, max_lr=1e-2)

@@ -4,17 +4,21 @@
 // that name long after every line of its dynamics, observation, action and
 // reward had been replaced. Nothing here relates to Gym's Humanoid any more.
 //
-// Two task ids share this class, differing only in observation width:
+// Three task ids share this class, differing only in observation width:
 //
 //   QuadrupedWBC-v0  54 obs  symmetric        (the "Gamma" line)
 //   QuadrupedWBC-v1  61 obs  privileged tail  (the "Delta" line, asymmetric
 //                                              actor-critic; the trailing 7
 //                                              values go to the critic only)
+//   QuadrupedWBC-v2  93 obs  estimator tail   (the estimator-observations
+//                                              pilot: 39 force and torque
+//                                              values in place of the
+//                                              privileged tail)
 //
 // The privileged values are written last and FillObservation is bounded by the
 // buffer it is handed, so v0 is exactly v1 with the tail withheld. Verified
 // against commit 0fd79b7 (the pre-Delta 54-dim env): the first 54 writes are
-// unchanged.
+// unchanged. v2 writes the same first 54 values.
 
 #ifndef ULA_RL_ENV_QUADRUPED_WBC_H_
 #define ULA_RL_ENV_QUADRUPED_WBC_H_
@@ -58,7 +62,51 @@ struct RLConstants {
   static constexpr int kActorObservationDim = 54;
   static constexpr int kPrivilegedObservationDim = 7;
   static constexpr int kObservationDim = 61;
+  // v2: the 54 inputs, then est_foot (12), est_body (3), torque (12) and
+  // true_foot (12), in that order.
+  static constexpr int kExtendedObservationDim = 93;
 };
+
+// The blocks of the v2 tail, in observation order. `obs_blocks` is a comma
+// list of these names; a block left out is written as zeros.
+enum ObsBlock { kEstFoot = 1, kEstBody = 2, kTorque = 4, kTrueFoot = 8 };
+
+inline int ParseObsBlocks(const std::string& list) {
+  int mask = 0;
+  std::size_t pos = 0;
+  while (!list.empty() && pos <= list.size()) {
+    std::size_t end = list.find(',', pos);
+    if (end == std::string::npos) end = list.size();
+    const std::string name = list.substr(pos, end - pos);
+    if (name == "est_foot") mask |= kEstFoot;
+    else if (name == "est_body") mask |= kEstBody;
+    else if (name == "torque") mask |= kTorque;
+    else if (name == "true_foot") mask |= kTrueFoot;
+    else {
+      throw std::invalid_argument(
+          "unknown obs_blocks name '" + name +
+          "'; expected a comma list of est_foot, est_body, torque, true_foot");
+    }
+    pos = end + 1;
+  }
+  return mask;
+}
+
+// Source of observation inputs 34-37.
+enum class ContactFlags { kSchedule, kNone, kTruth, kEstimate };
+
+inline ContactFlags ParseContactFlags(const std::string& name) {
+  if (name == "schedule") return ContactFlags::kSchedule;
+  if (name == "none") return ContactFlags::kNone;
+  if (name == "truth") return ContactFlags::kTruth;
+  if (name == "estimate") return ContactFlags::kEstimate;
+  throw std::invalid_argument(
+      "unknown contact_flags '" + name +
+      "'; expected schedule, none, truth or estimate");
+}
+
+// A foot is in contact when the floor's world-z force on it exceeds this.
+constexpr float kContactForceN = 1.0f;
 
 struct RewardWeights {
   mjtNum base_xvel{static_cast<mjtNum>(0.25)};
@@ -290,6 +338,22 @@ class QuadrupedWBCEnvFns {
         // true  -> 61-dim, appending the 7 simulator-truth values
         // the asymmetric critic consumes (QuadrupedWBC-v1).
         "privileged_observations"_.Bind(true),
+        // true -> 93-dim (QuadrupedWBC-v2): the 54 inputs plus the four
+        // estimator blocks selected by obs_blocks, in place of the privileged
+        // tail. Turns the disturbance estimator on; it never feeds control.
+        "extended_observations"_.Bind(false),
+        // Comma list from est_foot, est_body, torque, true_foot. Blocks not
+        // listed are zeros. Needs extended_observations.
+        "obs_blocks"_.Bind(std::string("")),
+        // Source of inputs 34-37: schedule (the gait schedule), none (zeros),
+        // truth (floor force on the foot above kContactForceN) or estimate
+        // (hysteresis on distLegForce() world z).
+        "contact_flags"_.Bind(std::string("schedule")),
+        // Hysteresis thresholds of the estimated contact flag [N]. The 35/20
+        // defaults come from data/contact_calibration; changing them changes
+        // how existing C2 checkpoints are evaluated (the manifest does not
+        // store them).
+        "contact_est_on_n"_.Bind(35.0), "contact_est_off_n"_.Bind(20.0),
         "ctrl_cost_weight"_.Bind(2e-4), "healthy_reward"_.Bind(1.0),
         "healthy_z_min"_.Bind(0.20), "healthy_z_max"_.Bind(0.75),
         "contact_cost_weight"_.Bind(5e-7), "contact_cost_max"_.Bind(10.0),
@@ -303,9 +367,11 @@ class QuadrupedWBCEnvFns {
   template <typename Config>
   static decltype(auto) StateSpec(const Config& conf) {
     mjtNum inf = std::numeric_limits<mjtNum>::infinity();
-    const int obs_n = conf["privileged_observations"_]
-                          ? RLConstants::kObservationDim
-                          : RLConstants::kActorObservationDim;
+    const int obs_n = conf["extended_observations"_]
+                          ? RLConstants::kExtendedObservationDim
+                          : conf["privileged_observations"_]
+                                ? RLConstants::kObservationDim
+                                : RLConstants::kActorObservationDim;
     return MakeDict("obs"_.Bind(Spec<mjtNum>({obs_n}, {-inf, inf})),
 #ifdef ENVPOOL_TEST
                     "info:qpos0"_.Bind(Spec<mjtNum>({24})),
@@ -321,6 +387,12 @@ class QuadrupedWBCEnvFns {
                     "info:force_direction"_.Bind(Spec<int>({-1})),
                     "info:force_requested_impulse"_.Bind(Spec<mjtNum>({-1})),
                     "info:body_height"_.Bind(Spec<mjtNum>({-1})),
+                    // Per-leg ground force from the estimator's leg rows (world
+                    // frame, N, clamped); zeros unless the estimator runs.
+                    "info:leg_force_est"_.Bind(Spec<mjtNum>({12})),
+                    // 1 when the floor's world-z force on the foot is above
+                    // kContactForceN.
+                    "info:contact_true"_.Bind(Spec<mjtNum>({4})),
                     // legged_gym's time_out_buf. EnvPool's own `trunc` counts
                     // steps since reset, which the recipe's randomised first
                     // episode length makes wrong, so the flag is explicit.
@@ -426,6 +498,12 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   std::string sim_config_path_{
       "/app/src/controller/config/robots/sim/envpool.toml"};
   std::string sim_config_overlay_;
+  bool extended_observations_{false};
+  int obs_blocks_{0};  // ObsBlock bits
+  ContactFlags contact_flags_{ContactFlags::kSchedule};
+  float contact_est_on_n_{};   // set from config; defaults live in DefaultConfig
+  float contact_est_off_n_{};
+  std::array<bool, RLConstants::kNumLegs> contact_est_{};
 
  public:
   QuadrupedWBCEnv(const Spec& spec, int env_id)
@@ -451,11 +529,43 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
         action_penalty_weight_(spec.config["action_penalty_weight"_]),
         locomotion_reward_config_(),
         locomotion_reward_(locomotion_reward_config_) {
+    extended_observations_ = spec.config["extended_observations"_];
+    obs_blocks_ = ParseObsBlocks(spec.config["obs_blocks"_]);
+    contact_flags_ = ParseContactFlags(spec.config["contact_flags"_]);
+    contact_est_on_n_ = static_cast<float>(spec.config["contact_est_on_n"_]);
+    contact_est_off_n_ = static_cast<float>(spec.config["contact_est_off_n"_]);
+    if (!std::isfinite(contact_est_on_n_) ||
+        !std::isfinite(contact_est_off_n_) ||
+        contact_est_off_n_ > contact_est_on_n_) {
+      throw std::invalid_argument(
+          "contact_est_on_n and contact_est_off_n must be finite with "
+          "contact_est_off_n <= contact_est_on_n");
+    }
+    if (obs_blocks_ != 0 && !extended_observations_) {
+      throw std::invalid_argument("obs_blocks needs extended_observations");
+    }
+    if (extended_observations_ && spec.config["privileged_observations"_]) {
+      throw std::invalid_argument(
+          "extended_observations replaces the privileged tail: set "
+          "privileged_observations = false");
+    }
+
     const std::string cfg_sim_path = spec.config["sim_config_path"_];
     if (!cfg_sim_path.empty()) {
       sim_config_path_ = cfg_sim_path;
     }
     sim_config_overlay_ = spec.config["sim_config_overlay"_];
+    if (extended_observations_ || contact_flags_ == ContactFlags::kEstimate) {
+      // Appended, never replacing: the caller's overlay carries its push
+      // settings. Observation only; the estimator never changes control.
+      sim_config_overlay_ +=
+          "\n[state_estimator]\ncontact_consistent_estimator_enable = true\n";
+      // The stacked solve only feeds est_foot and est_body.
+      if ((obs_blocks_ & (kEstFoot | kEstBody)) == 0) {
+        sim_config_overlay_ +=
+            "contact_consistent_stacked_solve_enable = false\n";
+      }
+    }
 
     {
       static std::mutex s_init_mutex;
@@ -593,6 +703,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     last_smoothed_penalties_.fill(static_cast<mjtNum>(0.0));
     last_term_rewards_.fill(static_cast<mjtNum>(0.0));
     locomotion_reward_.Reset();
+    contact_est_.fill(false);
     if(verbose_)
       std::cout << "Resetting the environment..." << std::endl;
     done_ = false;
@@ -792,7 +903,10 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   }
 
  private:
-  void FillObservation(mjtNum* obs, std::size_t obs_count) {
+  void FillObservation(
+      mjtNum* obs, std::size_t obs_count,
+      const std::array<float, 12>& foot_forces,
+      const std::array<bool, RLConstants::kNumLegs>& contact_true) {
     if (!obs || obs_count == 0) {
       return;
     }
@@ -843,11 +957,15 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       }
     }
     for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
-      const mjtNum contact =
-          (last_gait_schedule_.contact_state[leg] > 0.5f)
-              ? static_cast<mjtNum>(1.0)
-              : static_cast<mjtNum>(0.0);
-      write_value(contact);
+      bool contact = false;  // ContactFlags::kNone stays false
+      if (contact_flags_ == ContactFlags::kSchedule) {
+        contact = last_gait_schedule_.contact_state[leg] > 0.5f;
+      } else if (contact_flags_ == ContactFlags::kTruth) {
+        contact = contact_true[leg];
+      } else if (contact_flags_ == ContactFlags::kEstimate) {
+        contact = contact_est_[leg];
+      }
+      write_value(contact ? static_cast<mjtNum>(1.0) : static_cast<mjtNum>(0.0));
     }
 
     std::array<std::array<mjtNum, 3>, RLConstants::kNumLegs> foot_pos_body{};
@@ -894,6 +1012,44 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     // observed and the policy had no way to close the loop on it.
     write_value(static_cast<mjtNum>(last_state_est_.position[2]));
     write_value(static_cast<mjtNum>(desired_h));
+
+    if (extended_observations_) {
+      // v2: the estimator blocks take the place of the privileged tail. A block
+      // that is not selected is written as zeros without being read.
+      const quadruped::MdlWBIC* wbic = runtime_ ? runtime_->wbic() : nullptr;
+      const Eigen::Matrix3f& to_body = last_state_est_.rBody;  // world -> body
+      // World-frame vectors, rotated into the body frame and bounded per
+      // component. A non-finite value passes through to WriteState, which
+      // zeroes it and warns.
+      auto write_forces = [&](bool on, const auto& world) {
+        for (std::size_t k = 0; k < world.size() / 3; ++k) {
+          Eigen::Vector3f f = Eigen::Vector3f::Zero();
+          if (on) f = to_body * Eigen::Map<const Eigen::Vector3f>(&world[3 * k]);
+          for (int axis = 0; axis < 3; ++axis) {
+            write_value(static_cast<mjtNum>(
+                std::isfinite(f[axis])
+                    ? std::clamp(f[axis], -quadruped::MdlWBIC::kForceClampN,
+                                 quadruped::MdlWBIC::kForceClampN)
+                    : f[axis]));
+          }
+        }
+      };
+      const bool on_est_foot = wbic && (obs_blocks_ & kEstFoot);
+      write_forces(on_est_foot, on_est_foot ? wbic->distFootForce()
+                                            : std::array<float, 12>{});
+      const bool on_est_body = wbic && (obs_blocks_ & kEstBody);
+      write_forces(on_est_body, on_est_body ? wbic->distBodyForce()
+                                            : std::array<float, 3>{});
+      const bool on_torque = wbic && (obs_blocks_ & kTorque);
+      const auto torque =
+          on_torque ? wbic->measuredTorque() : std::array<float, 12>{};
+      for (float tau : torque) write_value(static_cast<mjtNum>(tau));
+      const bool on_true_foot = runtime_ && (obs_blocks_ & kTrueFoot);
+      write_forces(on_true_foot, foot_forces);
+      return;
+    }
+
+    if (ptr >= obs_end) return;  // v0: the tail is withheld, do not read it
 
     // Delta asymmetric actor-critic: these final seven simulator-truth values
     // are sliced away before the actor network and are consumed only by the
@@ -1071,6 +1227,28 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     state["info:force_requested_impulse"_] = force.requested_impulse;
     const SimRobotState truth = runtime_ ? runtime_->robotState() : SimRobotState{};
     state["info:body_height"_] = truth.base_pos[2];
+    const std::array<float, 12> foot_forces =
+        runtime_ ? runtime_->footContactForces() : std::array<float, 12>{};
+    std::array<bool, RLConstants::kNumLegs> contact_true{};
+    for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
+      contact_true[leg] = foot_forces[3 * leg + 2] > kContactForceN;
+    }
+    const quadruped::MdlWBIC* wbic = runtime_ ? runtime_->wbic() : nullptr;
+    const std::array<float, 12> leg_force =
+        wbic ? wbic->distLegForce() : std::array<float, 12>{};
+    // Estimated contact: hysteresis on the world-z force of each leg.
+    for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
+      const float fz = leg_force[3 * leg + 2];
+      if (fz > contact_est_on_n_) {
+        contact_est_[leg] = true;
+      } else if (fz < contact_est_off_n_) {
+        contact_est_[leg] = false;
+      }
+    }
+    std::copy(leg_force.begin(), leg_force.end(),
+              static_cast<mjtNum*>(state["info:leg_force_est"_].Data()));
+    std::copy(contact_true.begin(), contact_true.end(),
+              static_cast<mjtNum*>(state["info:contact_true"_].Data()));
     state["info:time_out"_] =
         (done_ && last_done_reason_ == "timeout") ? 1 : 0;
     const mjtNum qw = truth.base_quat_wxyz[0];
@@ -1105,7 +1283,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     auto obs_array = state["obs"_];
     auto* obs = static_cast<mjtNum*>(obs_array.Data());
 
-    FillObservation(obs, obs_array.size);
+    FillObservation(obs, obs_array.size, foot_forces, contact_true);
     bool invalid_obs = false;
     for (std::size_t idx = 0; idx < obs_array.size; ++idx) {
       if (!std::isfinite(static_cast<double>(obs[idx]))) {

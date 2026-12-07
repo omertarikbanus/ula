@@ -89,6 +89,7 @@ OBS_DIM_TO_ENV = {
     48: "QuadrupedPD-v1",
     54: "QuadrupedWBC-v0",
     61: "QuadrupedWBC-v1",
+    93: "QuadrupedWBC-v2",
 }
 DEFAULT_ENV_NAME = "QuadrupedWBC-v0"
 ACTION_ABLATIONS = ("none", "zero_action", "zero_grf", "no_velocity",
@@ -140,6 +141,26 @@ def _env_name_for_obs_dim(want):
     return OBS_DIM_TO_ENV.get(want, DEFAULT_ENV_NAME)
 
 
+def _v2_env_settings(model_path):
+    """Read QuadrupedWBC-v2 observation settings from the run's manifest."""
+    manifest_path = Path(model_path).parent / "quadruped_ppo_model_manifest.json"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(
+            f"QuadrupedWBC-v2 evaluation requires {manifest_path}")
+    manifest = json.loads(manifest_path.read_text())
+    args = manifest.get("args") if isinstance(manifest, dict) else None
+    if not isinstance(args, dict):
+        raise ValueError(f"{manifest_path} is missing 'args'")
+    # obs_blocks may be empty (no extra blocks); contact_flags may not.
+    missing = [k for k in ("obs_blocks", "contact_flags")
+               if not isinstance(args.get(k), str) or (k == "contact_flags" and not args[k])]
+    if missing:
+        raise ValueError(
+            f"{manifest_path} is missing required setting(s): {', '.join(missing)}")
+    return {"obs_blocks": args["obs_blocks"],
+            "contact_flags": args["contact_flags"]}
+
+
 def _make_env(config_path, overlay, seed, model_path, vecnorm_path, num_envs=1,
               terminate_when_unhealthy=True, randomize_init=False):
     # Resolved before the env is built, because it selects the env.
@@ -185,7 +206,9 @@ def _make_env(config_path, overlay, seed, model_path, vecnorm_path, num_envs=1,
                     # traces incomparable for failure-shape analysis. Survival
                     # scoring is unaffected either way: it is computed from the
                     # common truth-based evaluator rule, not EnvPool's done flag.
-                    "terminate_when_unhealthy": terminate_when_unhealthy},
+                    "terminate_when_unhealthy": terminate_when_unhealthy,
+                    **(_v2_env_settings(model_path)
+                       if env_name == "QuadrupedWBC-v2" else {})},
     )
     # Reconcile observation width before VecNormalize is applied. With the env
     # chosen by width above this is normally a no-op; it remains as the fallback
@@ -540,7 +563,8 @@ def main():
             vecnorm = None
             print("WARNING: VecNormalize not found; evaluating without normalization.")
 
-    if args.action_ablation != "none" and checkpoint_obs_dim(model_path, vecnorm) not in (54, 61):
+    if (args.action_ablation != "none"
+            and not OBS_DIM_TO_ENV.get(checkpoint_obs_dim(model_path, vecnorm), "").startswith("QuadrupedWBC")):
         raise ValueError("learned-command ablations apply only to the WBC policy interface")
 
     out_dir = Path(args.out)

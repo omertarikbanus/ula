@@ -66,4 +66,8 @@ environment registers with EnvPool 1.2.8: `import ula_envs` before
 - Paper-facing method and protocol: `docs/controller/docs/ICRA_PAPER_REFERENCE.md`
 - Evaluation harness: `evaluation/README.md`
 - Training: `experiments/README.md`
+- Training on the TRUBA cluster: `docs/truba.md`
+- Parallel mode (learn while the next rollout simulates): `docs/PARALLEL_MODE.md`
+- Open issues with proof and the todo list (living docs; update them when you
+  find or fix something): `docs/memory/OPEN_ISSUES.md`, `docs/memory/todo.md`
 - Older notes, campaign scripts and research records: git tag `pass1`
