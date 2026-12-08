@@ -212,3 +212,9 @@ round; 85 M steps = 649 rounds):
 | E1, E2 | 31.6 s (5.7 h) | 18.6 s (3.4 h) |
 
 All eight runs: about 1,190 core-hours, or 690 in parallel mode (the default).
+
+Outside `debug`, hamsi and orfoz take only 56-core jobs. Epsilon recipe (v0),
+parallel mode, 56 cores (debug jobs 7158937, 7158938), seconds per round:
+hamsi 14.6 (9,000 steps/s; 85 M in 2.6 h, ~150 core-hours), orfoz 11.8
+(11,100 steps/s; 2.1 h, ~120 core-hours). Learning on one core sets the
+round, so 56 cores is only 1.1x faster than 28 on hamsi.
