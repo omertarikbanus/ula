@@ -15,7 +15,12 @@ delete when done.
       ~690 core-h in parallel mode (the default; ~1,190 with
       `--no-parallel-mode`), measured in
       `docs/truba.md`).
-- [ ] Training campaign on TRUBA (parallel mode, the default).
+- [x] Reproduce Epsilon s0 on the new stack: 261208_epsrepro_pfix_s0, sweep
+      76.98 vs 77.43 (after fixing parallel mode, d7b4b31).
+- [ ] Optional: reproduce Epsilon s1 and s2 (paper: 77.29 ± 1.15 over 3 seeds).
+- [ ] Optional: trace why Epsilon s0 loses 11 points on left on the new build.
+- [ ] Training campaign on TRUBA (parallel mode, the default). Outside debug,
+      jobs take 56 cores; run two 28-core trainings per job.
 - [x] Fix or drop the deferred parallel-mode review findings.
 - [ ] Find the ~60 s startup delay in TRUBA jobs.
 - [ ] Find why a second `QuadrupedWBC-v0` env in one process crashes.

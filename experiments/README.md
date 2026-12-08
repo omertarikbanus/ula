@@ -57,8 +57,36 @@ hyperparameters and saved files; checkpoints hold the collecting policy.
 `--adaptive-lr` is refused (pass `--adaptive-lr 0`). `--no-parallel-mode` runs
 the old sequential loop, e.g. to check a suspected parallel-mode problem.
 One round (131,072 steps): laptop 60 s → 47 s,
-TRUBA hamsi 27.8 s → 16 s. Training quality is not yet compared with
-`--no-parallel-mode`. Record: [`docs/PARALLEL_MODE.md`](../docs/PARALLEL_MODE.md).
+TRUBA hamsi 27.8 s → 16 s. It trains like the sequential loop since the fix
+in d7b4b31 (Epsilon s0 reproduction below). Record:
+[`docs/PARALLEL_MODE.md`](../docs/PARALLEL_MODE.md).
+
+## Epsilon reproduction (the paper's proposed controller)
+
+Seed 0 of the paper recipe, reproduced on TRUBA (debug, orfoz, 56 cores, 2 h 15 min):
+
+```bash
+ssh truba "cd -P scratch/ula && sbatch -p debug -C orfoz -c 56 --time=4:00:00 \
+  -J 261208_epsrepro_pfix_s0 ~/ula-train.slurm --purpose '<why>' \
+  --sim-config-path /app/src/controller/config/robots/sim/envpool_train_ramp123.toml \
+  --env-name QuadrupedWBC-v0 --seed 0 --num-envs 256 --randomize-init \
+  --adaptive-lr 0 --target-kl 0.01 --checkpoint-freq 1000000 --std-max 0.30 \
+  --std-min 0.05 --ent-coef 0.05 --learning-rate 1e-5 --total-timesteps 85000000 --force-new"
+```
+
+Push sweep, paper protocol (vectorised `--survival-only`, n=100, eval seed 100;
+about 40 min per model on the laptop):
+
+```bash
+python3 evaluation/run.py sweep --controllers ours --disturbance velocity \
+  --push-semantics add --force-frame body_latched_at_onset \
+  --dirs fwd,back,left,right,up,down --impulses 0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,4.5,5.0 \
+  --runs 100 --seed 100 --survival-only \
+  --rl-model-ours /app/data/<run>/quadruped_ppo_model.zip --run-dir <YYMMDD>_full_<run>
+```
+
+Result: 76.98 against the recorded 77.43; Epsilon s0 itself scores 76.33 on
+this build (`docs/memory/OPEN_ISSUES.md`, "Epsilon on the new stack").
 
 The old per-run shell scripts are in [`archive/`](archive/); they target the
 pass-1 toolchain and are kept as records only.
