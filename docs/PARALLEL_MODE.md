@@ -66,7 +66,11 @@ loop (SB3 expects all envs every step). Not worth it now.
 
 ## Open
 
-- The old-log-prob fix (see How it works) is validated on Pendulum only. Pending
-  on the real recipe: a 10 M-step comparison on TRUBA (sequential, unfixed
-  parallel, fixed parallel), then a full run.
+- The old-log-prob fix (see How it works), Epsilon s0 recipe, first 10 M steps
+  on TRUBA orfoz (runs 261208_epsrepro_seq10m_s0, _pfix10m_s0): KL per update
+  0.0034 / 0.0034 / 0.0057 and clip fraction 0.138 / 0.139 / 0.266 for
+  Epsilon s0 / sequential / unfixed parallel; fixed parallel 0.0034 and
+  0.138, action std at 10 M 0.094 (Epsilon 0.093, unfixed 0.075), no early
+  stops, 10,800 steps/s (sequential 7,300). Pending: a full 85 M run and the
+  push sweep.
 - Open issues: [`docs/memory/OPEN_ISSUES.md`](memory/OPEN_ISSUES.md).
