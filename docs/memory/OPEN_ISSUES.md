@@ -23,6 +23,18 @@ suspect: the per-env Python loop in `src/training/common/vec_adapter.py`
 (`step_wait`). In parallel mode learning (~15 s) is as long as the simulation,
 so this pays off only together with a faster update.
 
+## Epsilon on the new stack
+
+**The new build moves Epsilon s0's sweep by -1.1 points, mostly on left.**
+Paper protocol (6 dirs x 0.5-5.0 m/s, n=100, eval seed 100): recorded 77.43,
+this build 76.33 (`data/evaluation/results/261208_full_eps_s0`). Per direction
+(paper -> new): fwd 81.1 -> 79.5, back 95.0 -> 94.2, left 81.9 -> 70.4, right
+74.4 -> 75.5, up 65.0 -> 68.5, down 67.2 -> 69.9. Left c50 4.25 -> 3.67 m/s.
+v0 is bit-identical to pass-2 HEAD, so the shift comes from the stack change
+(MuJoCo 3.11, EnvPool 1.2.8, Bazel build). A repro trained on this build
+(`261208_epsrepro_pfix_s0`) scores 76.98 (left 76.1), so retraining recovers
+most of it. Cause not traced.
+
 ## Estimator observations pilot
 
 Evidence from Task 2/3 of `docs/controller/docs/ESTIMATOR_OBSERVATIONS_PLAN.md`

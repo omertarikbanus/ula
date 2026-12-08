@@ -71,6 +71,8 @@ loop (SB3 expects all envs every step). Not worth it now.
   0.0034 / 0.0034 / 0.0057 and clip fraction 0.138 / 0.139 / 0.266 for
   Epsilon s0 / sequential / unfixed parallel; fixed parallel 0.0034 and
   0.138, action std at 10 M 0.094 (Epsilon 0.093, unfixed 0.075), no early
-  stops, 10,800 steps/s (sequential 7,300). Pending: a full 85 M run and the
-  push sweep.
+  stops, 10,800 steps/s (sequential 7,300). Full 85 M run
+  (261208_epsrepro_pfix_s0, 2 h 15 min on orfoz 56): reward over the last
+  10 M steps 735 (Epsilon s0-s2 730-735); push sweep 76.98 vs Epsilon s0's
+  77.43 (paper protocol, n=100).
 - Open issues: [`docs/memory/OPEN_ISSUES.md`](memory/OPEN_ISSUES.md).
