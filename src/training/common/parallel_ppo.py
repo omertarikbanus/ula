@@ -19,6 +19,8 @@ import io
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional, Sequence
 
+import numpy as np
+import torch
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.logger import Logger
@@ -31,6 +33,33 @@ def _copy_learner_into(model: PPO, learner: PPO) -> None:
     # changing model's optimizer state in place.
     model.policy.optimizer.load_state_dict(copy.deepcopy(learner.policy.optimizer.state_dict()))
     model._n_updates = learner._n_updates
+
+
+def _train_on_learner_policy(learner: PPO) -> None:
+    """Re-anchor the buffer on the learner's policy, then run ``learner.train``.
+
+    The buffer was collected one update ago. Its ``log_probs`` (the PPO ratio,
+    clipping and approx_kl denominator) and ``values`` (the value-clipping
+    anchor ``old_values``) are recomputed with the current policy, so the first
+    minibatch has ratio 1 and KL 0 as in sequential PPO. ``advantages`` and
+    ``returns`` stay as computed at collection. The one-update-old data is not
+    importance-corrected; acceptable at the learning rates used here.
+    Box action spaces only (actions are cast to float32 as SB3's buffer does).
+    """
+    buffer = learner.rollout_buffer
+    obs = buffer.observations.reshape(-1, *buffer.observations.shape[2:])
+    actions = buffer.actions.reshape(-1, buffer.actions.shape[-1]).astype(np.float32, copy=False)
+    log_probs, values = [], []
+    with torch.no_grad():
+        for start in range(0, len(obs), learner.batch_size):
+            batch_values, batch_log_probs, _ = learner.policy.evaluate_actions(
+                buffer.to_torch(obs[start:start + learner.batch_size]),
+                buffer.to_torch(actions[start:start + learner.batch_size]))
+            log_probs.append(batch_log_probs.cpu().numpy())
+            values.append(batch_values.cpu().numpy())
+    buffer.log_probs[:] = np.concatenate(log_probs).reshape(buffer.log_probs.shape)
+    buffer.values[:] = np.concatenate(values).reshape(buffer.values.shape)
+    learner.train()
 
 
 def _record_learner_metrics(model: PPO, learner: PPO) -> None:
@@ -97,7 +126,7 @@ def learn_overlapped(
                 model.rollout_buffer, learner.rollout_buffer = (
                     learner.rollout_buffer, model.rollout_buffer)
                 learner._current_progress_remaining = model._current_progress_remaining
-                pending = executor.submit(learner.train)
+                pending = executor.submit(_train_on_learner_policy, learner)
         except KeyboardInterrupt:
             if pending is not None:
                 pending.result()

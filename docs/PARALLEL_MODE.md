@@ -20,6 +20,20 @@ thread while rollout k+1 is collected. Code: `src/training/common/parallel_ppo.p
   collecting copy, and its KL thresholds assume no lag. Torch stays at one thread.
 - Checkpoints hold the collecting policy (one update behind a `--no-parallel-mode`
   checkpoint at the same step). Ctrl-C waits for the running update first.
+- Before each update the learner recomputes the buffer's old log-probs and
+  old values (the value-clip anchor) with its own current policy
+  (`_train_on_learner_policy`); advantages and returns stay as computed at
+  collection. Without this, ratio, clipping, `approx_kl` and `target_kl`
+  were measured against the collecting policy, one update behind. The full
+  85 M recipe (lr 1e-5, `target_kl` 0.01, 512 x 256 envs, run
+  `261208_epsrepro_s0`) then learned worse than sequential: 36 updates
+  skipped at step 0 ("max kl") vs 0, clip fraction 0.14–0.27 vs 0.07–0.14,
+  `approx_kl` ~1.7x, action std at its cap at 40.5 M vs 28.3 M steps, final
+  reward 652 vs 730. With the fix the first minibatch has ratio 1 and KL 0;
+  the data is still one update older than the policy (no importance
+  correction). On Pendulum (8 envs x 256, lr 3e-3, `target_kl` 0.01, 40
+  rounds, 3 seeds): skipped updates 26 → 0 (sequential 0), mean clip
+  fraction 0.12–0.13 → 0.06–0.07 (sequential 0.05–0.06).
 
 ## Measured (2026-12-06/07, 256 envs, 131,072 steps per round)
 
@@ -35,11 +49,6 @@ thread while rollout k+1 is collected. Code: `src/training/common/parallel_ppo.p
   learning slowdown first seen on the laptop came from two threads sharing a
   core (SMT), not from Python's lock.
 - 28 torch threads (job 7151511) made rounds slower: 34–43 s.
-- `approx_kl`, `target_kl` and clipping compare against the collecting
-  policy, one update behind, so KL reads higher (laptop, rounds 2–4:
-  0.0029/0.0026/0.0022 vs 0.0025/0.0023/0.0022) and a binding `target_kl`
-  stops updates sooner. No early stops at lr 1e-5; on Pendulum with
-  `target_kl` 0.01 and lr 3e-3, 1,583 of 2,400 update steps ran vs 2,101.
 
 ## EnvPool async mode (measured, not implemented)
 
@@ -57,7 +66,7 @@ loop (SB3 expects all envs every step). Not worth it now.
 
 ## Open
 
-- Training quality is not compared with `--no-parallel-mode` on purpose: exact
-  reproduction of the ICRA runs is not required (2026-12-07), and parallel mode
-  is the only mode used unless it is proven broken.
+- The old-log-prob fix (see How it works) is validated on Pendulum only. Pending
+  on the real recipe: a 10 M-step comparison on TRUBA (sequential, unfixed
+  parallel, fixed parallel), then a full run.
 - Open issues: [`docs/memory/OPEN_ISSUES.md`](memory/OPEN_ISSUES.md).

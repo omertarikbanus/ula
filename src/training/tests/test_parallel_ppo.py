@@ -5,9 +5,11 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gymnasium as gym
+import numpy as np
 import torch
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback, CallbackList
@@ -120,6 +122,42 @@ class LearnOverlapped(unittest.TestCase):
         self.assertFalse(torch.equal(s[1], s[2]))
         self.assertFalse(torch.equal(params(model), s[3]))
         self.assertEqual(model.num_timesteps, FOUR_ROUNDS)
+
+    def test_old_log_probs_and_values_come_from_learner_policy(self):
+        # The buffer was collected by a policy one update behind; right before
+        # train() its log-probs and value anchors must be the learner's own.
+        gaps, collected, unchanged = [], [], []
+        original_train = PPO.train
+
+        class SnapshotCollected(BaseCallback):
+            def _on_rollout_end(self):
+                buffer = self.model.rollout_buffer
+                collected.append((buffer.advantages.copy(), buffer.returns.copy()))
+
+            def _on_step(self):
+                return True
+
+        def checked_train(learner):
+            buffer = learner.rollout_buffer
+            obs = torch.as_tensor(buffer.observations.reshape(-1, *buffer.obs_shape))
+            actions = torch.as_tensor(buffer.actions.reshape(-1, buffer.action_dim))
+            with torch.no_grad():
+                values, log_probs, _ = learner.policy.evaluate_actions(obs, actions)
+            gaps.append((abs(log_probs.numpy() - buffer.log_probs.flatten()).max(),
+                         abs(values.numpy().flatten() - buffer.values.flatten()).max()))
+            advantages, returns = collected[len(gaps) - 1]
+            unchanged.append(np.array_equal(buffer.advantages, advantages)
+                             and np.array_equal(buffer.returns, returns))
+            original_train(learner)
+
+        model = make_model(learning_rate=1e-2)
+        with mock.patch.object(PPO, "train", checked_train):
+            learn_overlapped(model, FOUR_ROUNDS, SnapshotCollected())
+        self.assertEqual(len(gaps), 4)
+        self.assertEqual(unchanged, [True] * 4)
+        for log_prob_gap, value_gap in gaps:
+            self.assertLess(log_prob_gap, 1e-5)
+            self.assertLess(value_gap, 1e-5)
 
     def test_deterministic(self):
         first, second = make_model(), make_model()
