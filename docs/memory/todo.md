@@ -8,16 +8,13 @@ delete when done.
       `calibrate_contact.py`, train/eval plumbing,
       `experiments/estimator_obs_pilot.sh`, its design and plan docs);
       committed as 9d87d8c and bcff264.
-- [ ] HR knee-limit posture: both fixes are in the working tree, uncommitted
-      (OPEN_ISSUES). `pi_00_0100` trained and checked (POLICIES.md); next:
-      the full paper sweep, then the estimator's joint-limit handling.
+- [x] HR knee-limit posture: fixed (9404bc8); `pi_00_0100` sweeps 82.0.
+- [ ] Estimator: handle an active joint limit (design discussed, not started).
 - [ ] Re-collect Kim on this build before comparing against it: the new knee
       floor also acts in MPC+WBIC.
-- [x] Task 5: run the pilot (done 2026-12-11, all 8 single-seed, `experiments/POLICIES.md` family 01; no condition differs from B by 3.3 points)
-- [ ] (old note) Task 5: run the pilot (`experiments/estimator_obs_pilot.sh`; TRUBA
-      ~690 core-h in parallel mode (the default; ~1,190 with
-      `--no-parallel-mode`), measured in
-      `docs/truba.md`).
+- [x] Task 5: run the pilot. Done 2026-12-11: all 8 conditions, one seed
+      each (`experiments/POLICIES.md`, family 01); none differs from B by
+      the 3.3-point threshold.
 - [x] Reproduce Epsilon s0 on the new stack: 261208_epsrepro_pfix_s0, sweep
       76.98 vs 77.43 (after fixing parallel mode, d7b4b31).
 - [ ] Optional: reproduce Epsilon s1 and s2 (paper: 77.29 ± 1.15 over 3 seeds).
