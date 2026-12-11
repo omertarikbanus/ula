@@ -16,9 +16,11 @@ name (`data/<name>/`, `RUN.md` there).
 | family | what it is |
 |---|---|
 | `00` | Residual policy over MPC+WBIC ("Ours" in the paper): `QuadrupedWBC-v0`, 54 observations, 25 actions, Epsilon's recipe (`envpool_train_ramp123.toml`, 85 M steps, flags in `experiments/README.md`). Major version `00` is the paper's Epsilon line, named before this scheme (`epsilon_s0`-`s2`). |
+| `01` | Estimator-observations pilot (`docs/controller/docs/ESTIMATOR_OBSERVATIONS_DESIGN.md`): family 00's recipe on `QuadrupedWBC-v2` (93 inputs). The major version is the condition: `01` B, `02` E1, `03` E2, `04` P1, `05` T, `06` C0, `07` C2, `08` C3. |
 
 ## Versions
 
 | policy | what changed | seed | parent | status |
 |---|---|---|---|---|
 | `pi_00_0100` | Knee-limit fixes: the WBC knee floor moves from 0.3 rad to the URDF limit + 0.05 rad (0.888 rad), and the reward subtracts 1.0 per rad that a knee is below 0.932 rad (legged_gym's joint-limit penalty, 90 % soft range). | 0 | Epsilon s0 | trained (TRUBA job 7180385, 85 M steps, 2 h 14 min). HR stance near the knee limit 13 % (repro 42 % on this build). Paper sweep (`261211_full_pi_00_0100`): 82.0 (Epsilon s0 76.3, repro 77.0 on the old build). Trained before the noise-seeding fix |
+| `pi_01_0200` | E1: also observes the estimated foot forces (`--obs-blocks est_foot`). Knee-limit fixes and the noise-seeding fix. | 0 | `pi_00_0100` | submitted to orfoz (outside debug) |
