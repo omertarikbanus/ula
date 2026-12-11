@@ -13,7 +13,8 @@ delete when done.
       the full paper sweep, then the estimator's joint-limit handling.
 - [ ] Re-collect Kim on this build before comparing against it: the new knee
       floor also acts in MPC+WBIC.
-- [ ] Task 5: run the pilot (`experiments/estimator_obs_pilot.sh`; TRUBA
+- [x] Task 5: run the pilot (done 2026-12-11, all 8 single-seed, `experiments/POLICIES.md` family 01; no condition differs from B by 3.3 points)
+- [ ] (old note) Task 5: run the pilot (`experiments/estimator_obs_pilot.sh`; TRUBA
       ~690 core-h in parallel mode (the default; ~1,190 with
       `--no-parallel-mode`), measured in
       `docs/truba.md`).
