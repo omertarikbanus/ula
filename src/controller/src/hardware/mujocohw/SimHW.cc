@@ -138,7 +138,7 @@ void initHardware(ModuleManager* mm, bool register_default, bool enable_render) 
 }
 
 void initHardware(ModuleManager* mm, bool register_default, bool enable_render,
-                  int env_id) {
+                  int env_id, unsigned int run_seed) {
   if (!mm) return;
 
   std::lock_guard<std::mutex> lock(g_simhw_mutex);
@@ -165,6 +165,7 @@ void initHardware(ModuleManager* mm, bool register_default, bool enable_render,
   // _createSimulation() seeds the force RNG, so the driver has to know its
   // env id before it exists. See MdlSimDriver::setPendingEnvId().
   MdlSimDriver::setPendingEnvId(env_id);
+  MdlSimDriver::setPendingRunSeed(run_seed);
   CREATE_MODULE(mm, MdlSimDriver, ctx->simdriver);
   if (ctx->simdriver) {
     ctx->simdriver->setAllowVideoRecord(enable_render);

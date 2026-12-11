@@ -76,6 +76,8 @@ class RLPipelineRuntime {
 
   struct Options {
     int env_id = 0;
+    // The run's seed; keys the simulator and estimator noise streams.
+    unsigned int run_seed = 0;
     Pipeline pipeline = Pipeline::kWbic;
     std::string sim_config_path = "/app/src/controller/config/robots/sim/envpool.toml";
     // TOML text layered OVER sim_config_path, applied between appendConfigFile
@@ -174,6 +176,7 @@ class RLPipelineRuntime {
 
   Options options_;
   bool initialized_{false};
+  unsigned int episode_{0};  // pipeline builds so far, keys the estimator noise
   bool disabled_{false};
 
   rtcore::ModuleManager module_manager_;

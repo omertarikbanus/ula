@@ -81,12 +81,11 @@ void initHardware(rtcore::ModuleManager *mm);
 void initHardware(rtcore::ModuleManager *mm, bool register_default);
 void initHardware(rtcore::ModuleManager *mm, bool register_default,
                   bool enable_render);
-// env_id: index of this environment within a vectorised (EnvPool) run. It
-// offsets MdlSimDriver's external-force seed so concurrent envs draw different
-// disturbance streams. Defaults to 0 in the overloads above, which reproduces
-// the previous single-environment behaviour exactly.
+// env_id: index of this environment within a vectorised (EnvPool) run;
+// run_seed: the run's seed. Both key MdlSimDriver's force and sensor-noise
+// streams, so envs and runs draw different streams. Both default to 0.
 void initHardware(rtcore::ModuleManager *mm, bool register_default,
-                  bool enable_render, int env_id);
+                  bool enable_render, int env_id, unsigned int run_seed = 0);
 void cleanupHardware();
 void cleanupHardware(rtcore::ModuleManager* mm);
 

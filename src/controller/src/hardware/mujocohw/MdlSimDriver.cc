@@ -302,6 +302,7 @@ void MdlSimDriver::_handleMouseScroll(double xoffset, double yoffset) {
 }
 
 int MdlSimDriver::s_pending_env_id = 0;
+unsigned int MdlSimDriver::s_pending_run_seed = 0;
 
 MdlSimDriver::MdlSimDriver() : Module(MDLSIMDRIVER_NAME, 0, SINGLE_USER) {
   DBGPRINT("MdlSimDriver::MdlSimDriver\n");
@@ -310,6 +311,8 @@ MdlSimDriver::MdlSimDriver() : Module(MDLSIMDRIVER_NAME, 0, SINGLE_USER) {
   // binary, tests) cannot inherit a stale index.
   _env_id = s_pending_env_id;
   s_pending_env_id = 0;
+  _run_seed = s_pending_run_seed;
+  s_pending_run_seed = 0;
   resetCommandState_();
 }
 
@@ -625,17 +628,16 @@ void MdlSimDriver::_reseedExternalForce() {
   // Seeding policy:
   //   external_force_seed = -1 -> entropy; every env and every process gets
   //     an independent stream. Training only: the run is not reproducible.
-  //   otherwise               -> _external_force_seed + _env_id, so the N envs
-  //     of one vectorised run draw DIFFERENT streams while the run as a whole
-  //     stays reproducible. env_id 0 reproduces the old behaviour exactly, so
-  //     the native WBIC binary and every existing single-env evaluation result
-  //     are unchanged.
+  //   otherwise               -> keyed on (_external_force_seed, _run_seed,
+  //     _env_id): the N envs of one vectorised run and different run seeds
+  //     draw DIFFERENT streams while the run as a whole stays reproducible.
   if (_external_force_seed_is_random) {
     std::random_device rd;
     _external_force_rng.seed(rd());
   } else {
-    _external_force_rng.seed(_external_force_seed +
-                             static_cast<unsigned int>(_env_id));
+    std::seed_seq seq{_external_force_seed, _run_seed,
+                      static_cast<unsigned int>(_env_id)};
+    _external_force_rng.seed(seq);
   }
 }
 
@@ -1730,7 +1732,9 @@ double MdlSimDriver::_sensorNoise(double half_width) {
 }
 
 void MdlSimDriver::_reseedSensorNoise() {
-  _sensor_noise_rng.seed(_sensor_noise_seed + static_cast<unsigned int>(_env_id));
+  std::seed_seq seq{_sensor_noise_seed, _run_seed,
+                    static_cast<unsigned int>(_env_id)};
+  _sensor_noise_rng.seed(seq);
 }
 
 void MdlSimDriver::_updateForceCurriculum(mjtNum now) {

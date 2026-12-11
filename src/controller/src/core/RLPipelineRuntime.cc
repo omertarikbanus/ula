@@ -432,7 +432,7 @@ void RLPipelineRuntime::initializeQuadcontrol() {
   }
 
   initHardware(&module_manager_, false, options_.env_id == 0,
-               options_.env_id);
+               options_.env_id, options_.run_seed);
   sim_driver_ = simHWGetDriver(&module_manager_);
   motor_hw_ = simHWGetMotorHW(&module_manager_);
   imu_hw_ = simHWGetIMUHW(&module_manager_);
@@ -519,6 +519,9 @@ void RLPipelineRuntime::createPipelineModules_() {
   }
 
   state_estimator_ = new quadruped::MdlStateEstimator();
+  state_estimator_->setNoiseStream(options_.run_seed,
+                                   static_cast<unsigned int>(options_.env_id),
+                                   episode_++);
   module_manager_.addModule(state_estimator_, 1, 0, kOrderStateEstimator);
   module_manager_.activateModule(state_estimator_);
 

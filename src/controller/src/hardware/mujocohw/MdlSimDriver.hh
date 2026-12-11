@@ -126,6 +126,10 @@ public:
    * so this static hand-off is safe.
    */
   static void setPendingEnvId(int id) { s_pending_env_id = id; }
+  // The run seed (EnvPool's seed), handed off the same way. With the env id it
+  // keys the sensor-noise and force streams, so different run seeds draw
+  // different noise and pushes.
+  static void setPendingRunSeed(unsigned int seed) { s_pending_run_seed = seed; }
 
   // Mouse interaction methods
   void _handleMouseButton(int button, int action, int mods);
@@ -377,10 +381,12 @@ private:
   // the whole pre-onset log and requires left/right pairs to match exactly.
   bool _external_force_seed_is_random = false;
   int _env_id = 0;
+  unsigned int _run_seed = 0;
   // Seeds _external_force_rng from (_external_force_seed, _env_id).
   void _reseedExternalForce();
   void _reseedSensorNoise();
   static int s_pending_env_id;
+  static unsigned int s_pending_run_seed;
   mjtNum _external_force_current[3] = {0.0, 0.0, 0.0};
   mjtNum _external_force_applied_world[3] = {0.0, 0.0, 0.0};
   float _log_external_force_applied_world[3] = {0.f, 0.f, 0.f};

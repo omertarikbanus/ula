@@ -5,6 +5,7 @@
 #ifndef QUADRUPED_MDLSTATEESTIMATOR_HH
 #define QUADRUPED_MDLSTATEESTIMATOR_HH
 
+#include <array>
 #include <random>
 #include <memory>
 #include <cstdint>
@@ -46,6 +47,14 @@ class MdlStateEstimator : public rtcore::Module {
   void deactivate() override;
   void update() override;
 
+  // Keys the noisy_truth noise on (truth_noise_seed, run seed, env id,
+  // episode). Call before the module is activated; without it the key is
+  // (truth_noise_seed, 0, 0, 0).
+  void setNoiseStream(unsigned int run_seed, unsigned int env_id,
+                      unsigned int episode) {
+    _noise_stream = {run_seed, env_id, episode};
+  }
+
   const StateEstimate<double>& getStateEstimate() const { return _stateEstimate; }
   const StateEstimate<float>& getCheetahStateEstimate() const { return _cheetahEstimate; }
   StateEstimate<float>* getCheetahStateEstimateHandle() { return &_cheetahEstimate; }
@@ -80,6 +89,7 @@ class MdlStateEstimator : public rtcore::Module {
   IMUHW* _imuhw = nullptr;
   SimStateProvider* _sim_state_provider = nullptr;
   std::mt19937 _truth_noise_rng{1001};
+  std::array<unsigned int, 3> _noise_stream{};
   rtcore::LogServer* _logserver = nullptr;
   Quadruped<float>* _quadruped = nullptr;
   std::unique_ptr<Quadruped<float>> _quadruped_storage;

@@ -8,7 +8,6 @@ delete when done.
       `calibrate_contact.py`, train/eval plumbing,
       `experiments/estimator_obs_pilot.sh`, its design and plan docs);
       committed as 9d87d8c and bcff264.
-- [ ] Owner decides before Task 5: noise seeding (see OPEN_ISSUES).
 - [ ] HR knee-limit posture: both fixes are in the working tree, uncommitted
       (OPEN_ISSUES). `pi_00_0100` trained and checked (POLICIES.md); next:
       the full paper sweep, then the estimator's joint-limit handling.

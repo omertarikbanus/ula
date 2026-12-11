@@ -427,7 +427,9 @@ void MdlStateEstimator::_loadConfig() {
                          _params.truth_noise_angular_velocity);
     _params.truth_noise_seed = static_cast<unsigned int>(config.getInt(
         "truth_noise_seed", static_cast<int64_t>(_params.truth_noise_seed)));
-    _truth_noise_rng.seed(_params.truth_noise_seed);
+    std::seed_seq seq{_params.truth_noise_seed, _noise_stream[0],
+                      _noise_stream[1], _noise_stream[2]};
+    _truth_noise_rng.seed(seq);
   }
 }
 

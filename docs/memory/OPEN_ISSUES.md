@@ -72,15 +72,6 @@ being trained as `pi_00_0100` (`experiments/POLICIES.md`):
   would pay 0.11-0.15 per step (13-16 % of their reward).
 Proof: `data/limitfix/` (`REPORT.md`, rollouts, `scripts/`).
 
-**Noise streams ignore `--seed`.** `_truth_noise_rng` is seeded from
-`truth_noise_seed` alone (`MdlStateEstimator.cc:428-430`), so every env,
-episode and seed sees the same noise sequence; the force and sensor-noise
-streams use `external_force_seed + env_id` and `sensor_noise_seed + env_id`
-(`MdlSimDriver.cc:637`, `:1727`). Seed-to-seed spread (and the 3.3 pp
-yardstick) is probably underestimated. Pre-existing (HEAD). Proof: observed
-yaw at steps 0, 1, 2 is identical in every env and episode (`advisor-notes.md`
-Q9).
-
 **`footContactState` misses calf-mesh load.** It counts only the foot spheres,
 which carry 37.8 % of m*g while walking (knee body: all of it). v2 uses
 knee-body forces; v1 and `quadruped_pd.h` still use `footContactState`, whose
