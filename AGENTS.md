@@ -58,8 +58,10 @@ environment registers with EnvPool 1.2.8: `import ula_envs` before
 - Keep the tree clean: no dead vendored libraries, generated docs or OS clutter.
 - Do not edit `README.md` or `PLAN.md` unless the task asks for it.
 - Build with Bazel in the container, not on the host; CMake is gone.
-- Every run: name `YYMMDD_<campaign>_[<variant>_]s<seed>` and `--purpose`; its
-  record is `RUN.md` in the run directory (`experiments/README.md`).
+- Every run: name a policy `pi_<family>_<version>` and define it in
+  `experiments/POLICIES.md`; other runs `YYMMDD_<campaign>_[<variant>_]s<seed>`.
+  Pass `--purpose`; the record is `RUN.md` in the run directory
+  (`experiments/README.md`).
 - Keep comments factual and paths relative to the repository layout above.
 
 ## Docs

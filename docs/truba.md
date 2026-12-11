@@ -58,14 +58,15 @@ directory once with `ssh truba mkdir -p scratch/ula/logs`.
 #SBATCH --signal=B:TERM@120           # TERM to this script 2 min before the time limit
 #SBATCH -o /arf/scratch/%u/ula/logs/%x-%j.out
 # Usage: sbatch -J <run> [--array=0-4] ula-train.slurm --purpose "<why>" [train.py args...]
-# <run> is YYMMDD_<campaign>_[<variant>_]s<seed>; with --array, without _s<seed>.
+# <run> is pi_<family>_<version> for a policy (experiments/POLICIES.md), else
+# YYMMDD_<campaign>_[<variant>_]s<seed>; with --array, without _s<seed>.
 # FROM=<run> (sbatch --export=ALL,FROM=<run>) starts from that run's policy
 # and is also its --parent.
 set -euo pipefail
 
 RUN=$SLURM_JOB_NAME${SLURM_ARRAY_TASK_ID:+_s$SLURM_ARRAY_TASK_ID}
-if [[ ! $RUN =~ ^[0-9]{6}_[a-z0-9-]+(_[A-Za-z0-9-]+)?_s[0-9]+$ ]]; then
-  echo "error: run name must be YYMMDD_<campaign>_[<variant>_]s<seed>, got '$RUN'" >&2
+if [[ ! $RUN =~ ^pi_[0-9]{2}_[0-9]{4}$ && ! $RUN =~ ^[0-9]{6}_[a-z0-9-]+(_[A-Za-z0-9-]+)?_s[0-9]+$ ]]; then
+  echo "error: run name must be pi_<family>_<version> or YYMMDD_<campaign>_[<variant>_]s<seed>, got '$RUN'" >&2
   exit 1
 fi
 args=("$@")

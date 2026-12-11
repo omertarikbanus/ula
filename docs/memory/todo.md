@@ -8,9 +8,12 @@ delete when done.
       `calibrate_contact.py`, train/eval plumbing,
       `experiments/estimator_obs_pilot.sh`, its design and plan docs);
       committed as 9d87d8c and bcff264.
-- [ ] Owner decides before Task 5: noise seeding (see OPEN_ISSUES) and the HR
-      posture: fix or accept and record per-condition near-limit share and
-      unpushed est_body mean.
+- [ ] Owner decides before Task 5: noise seeding (see OPEN_ISSUES).
+- [ ] HR knee-limit posture: both fixes are in the working tree, uncommitted
+      (OPEN_ISSUES). `pi_00_0100` trained and checked (POLICIES.md); next:
+      the full paper sweep, then the estimator's joint-limit handling.
+- [ ] Re-collect Kim on this build before comparing against it: the new knee
+      floor also acts in MPC+WBIC.
 - [ ] Task 5: run the pilot (`experiments/estimator_obs_pilot.sh`; TRUBA
       ~690 core-h in parallel mode (the default; ~1,190 with
       `--no-parallel-mode`), measured in

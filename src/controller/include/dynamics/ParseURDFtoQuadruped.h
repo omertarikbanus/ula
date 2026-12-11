@@ -287,6 +287,8 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType,
         upper_limit = M_PI;
     }
     quadruped._maxLegLength = cos(upper_limit) * (quadruped._hipLinkLength + cos(upper_limit) * quadruped._kneeLinkLength);
+    quadruped._kneeLowerLimit = stof(knee_2_joint->FirstChildElement("limit")->Attribute("lower"));
+    quadruped._kneeUpperLimit = stof(knee_2_joint->FirstChildElement("limit")->Attribute("upper"));
     quadruped._jointDamping = stof(hip_2_joint->FirstChildElement("dynamics")->Attribute("damping"));
     quadruped._jointDryFriction = stof(hip_2_joint->FirstChildElement("dynamics")->Attribute("friction"));
 

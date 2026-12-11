@@ -845,7 +845,8 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
         last_action_vector_, prev_action);
 
     bool is_healthy = IsHealthy();
-    mjtNum reward = is_healthy ? reward_result.total : static_cast<mjtNum>(-10.0);
+    mjtNum reward = is_healthy ? reward_result.total - KneeLimitPenalty()
+                               : static_cast<mjtNum>(-10.0);
 
     if (!std::isfinite(static_cast<double>(reward))) {
       if (env_id_ == 0) {
@@ -1061,6 +1062,26 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
         runtime_ ? runtime_->footContactState()
                  : std::array<float, RLConstants::kNumLegs>{};
     for (float contact : contacts) write_value(static_cast<mjtNum>(contact));
+  }
+
+  // legged_gym's joint-limit penalty (dof_pos_limits), knee lower limit only:
+  // 1.0 per rad that a knee is below the soft limit, the edge of the middle
+  // 90 % of the URDF knee range. Zero for a policy that stays clear of it.
+  mjtNum KneeLimitPenalty() const {
+    constexpr mjtNum kKneeLimitWeight = static_cast<mjtNum>(1.0);
+    auto* leg_controller = runtime_ ? runtime_->legController() : nullptr;
+    if (!leg_controller) {
+      return static_cast<mjtNum>(0.0);
+    }
+    const auto& quad = leg_controller->_quadruped;
+    const mjtNum soft_lower = static_cast<mjtNum>(
+        quad._kneeLowerLimit + 0.05f * (quad._kneeUpperLimit - quad._kneeLowerLimit));
+    mjtNum below = static_cast<mjtNum>(0.0);
+    for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
+      below += std::max(static_cast<mjtNum>(0.0),
+                        soft_lower - static_cast<mjtNum>(leg_controller->datas[leg].q[2]));
+    }
+    return kKneeLimitWeight * below;
   }
 
   // Termination is `common_fall_v1`, the SAME rule evaluation scores on and the

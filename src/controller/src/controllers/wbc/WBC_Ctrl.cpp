@@ -118,12 +118,13 @@ void WBC_Ctrl<T>::_UpdateLegCMD(::LegController<T>* leg_controller){
   }
 
 
-  // Knee joint non flip barrier
+  // Knee barrier 0.05 rad above the robot's knee limit (URDF lower limit)
+  const T knee_floor = leg_controller->_quadruped._kneeLowerLimit + 0.05;
   for(size_t leg(0); leg<4; ++leg){
-    if(cmd[leg].qDes[2] < 0.3){
-      cmd[leg].qDes[2] = 0.3;
+    if(cmd[leg].qDes[2] < knee_floor){
+      cmd[leg].qDes[2] = knee_floor;
     }
-    if(leg_controller->datas[leg].q[2] < 0.3){
+    if(leg_controller->datas[leg].q[2] < knee_floor){
       T knee_pos = leg_controller->datas[leg].q[2];
       cmd[leg].tauFeedForward[2] = 1./(knee_pos * knee_pos + 0.02);
     }

@@ -54,6 +54,24 @@ reseed (`truth_noise_seed` 315, `sensor_noise_seed` 1002): unchanged (95.4 ->
 symmetric. Pilot risk: B/E1/E2 may learn the same limp, which confounds H1/H2.
 Proof: `task-2-report.md` "Follow-up" sections, `data/tmp/t2/hr/`.
 
+The Epsilon repro (`261208_epsrepro_pfix_s0`) has the same limp (HR 93 % of
+stance below 0.888 rad). Fixes in the working tree (2026-12-11, uncommitted),
+being trained as `pi_00_0100` (`experiments/POLICIES.md`):
+- **Controller:** the WBC knee floor moved from 0.3 rad to the URDF limit
+  + 0.05 rad (`WBC_Ctrl.cpp`). On the existing policies, not retrained: HR
+  stance below the floor 92 -> 52 % (Epsilon s0) and 93 -> 42 % (repro), HR
+  median 0.76 -> 0.88-0.90 rad, no falls, no torque chatter. The knee still
+  reaches 0.63 rad (1 % quantile): the stretched leg, not the motor, loads the
+  soft MJCF limit. Push check, Epsilon s0, 6 directions x 2/3/4 m/s, n=100,
+  paired seeds: 82.1 -> 80.4 %, all at 4 m/s. The floor also fires in Kim
+  (front knees reach 0.73-0.85 rad while walking): walk distance unchanged
+  within 0.02 m, no falls, but Kim runs are no longer identical to HEAD.
+- **Reward:** minus 1.0 per rad a knee is below 0.932 rad (legged_gym joint
+  limits, 90 % soft range, `KneeLimitPenalty` in `quadruped_wbc.h`). Checked:
+  same motion, reward lower by exactly the penalty. The existing policies
+  would pay 0.11-0.15 per step (13-16 % of their reward).
+Proof: `data/limitfix/` (`REPORT.md`, rollouts, `scripts/`).
+
 **Noise streams ignore `--seed`.** `_truth_noise_rng` is seeded from
 `truth_noise_seed` alone (`MdlStateEstimator.cc:428-430`), so every env,
 episode and seed sees the same noise sequence; the force and sensor-noise

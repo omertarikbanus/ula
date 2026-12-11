@@ -1,0 +1,24 @@
+# Policies
+
+A policy is named `pi_<family>_<version>`, and its training run carries the same
+name (`data/<name>/`, `RUN.md` there).
+
+- **family**, two digits: the policy's interface and training recipe
+  (environment, observations, actions, push curriculum). A change to any of
+  them starts a new family.
+- **version**, four digits `MMmm`: `MM` is the major version, raised by a
+  change that needs retraining (controller, reward, physics); `mm` is the
+  minor version, raised for a retrain of the same code (another seed or
+  hyperparameters).
+
+## Families
+
+| family | what it is |
+|---|---|
+| `00` | Residual policy over MPC+WBIC ("Ours" in the paper): `QuadrupedWBC-v0`, 54 observations, 25 actions, Epsilon's recipe (`envpool_train_ramp123.toml`, 85 M steps, flags in `experiments/README.md`). Major version `00` is the paper's Epsilon line, named before this scheme (`epsilon_s0`-`s2`). |
+
+## Versions
+
+| policy | what changed | seed | parent | status |
+|---|---|---|---|---|
+| `pi_00_0100` | Knee-limit fixes: the WBC knee floor moves from 0.3 rad to the URDF limit + 0.05 rad (0.888 rad), and the reward subtracts 1.0 per rad that a knee is below 0.932 rad (legged_gym's joint-limit penalty, 90 % soft range). | 0 | Epsilon s0 | trained (TRUBA job 7180385, 85 M steps, 2 h 14 min). HR stance near the knee limit 13 % (repro 42 % on this build). Short sweep (12 cells, 3-4 m/s, n=50): 78.0 % vs repro 73.5 % |

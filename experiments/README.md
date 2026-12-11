@@ -34,9 +34,12 @@ stage runs under its own run name, seeded by copying the previous stage's
 
 ## Runs: names and records
 
-Run names are `YYMMDD_<campaign>_[<variant>_]s<seed>`, e.g. `261208_epsrepro_s0`
-or `261208_estpilot_E2_s0`. `train.sh` and the TRUBA job script refuse other
-names and a missing or empty `--purpose "<why>"`. `--parent <run>` names the
+A run that trains a policy is named after the policy, `pi_<family>_<version>`
+(e.g. `pi_00_0100`); [`POLICIES.md`](POLICIES.md) defines every family and
+version. Other runs (smoke tests, speed tests) are named
+`YYMMDD_<campaign>_[<variant>_]s<seed>`, e.g. `261208_epsrepro_s0`. `train.sh`
+and the TRUBA job script refuse other names and a missing or empty
+`--purpose "<why>"`. `--parent <run>` names the
 earlier run to compare against (a directory, or a name next to this run's
 directory).
 
