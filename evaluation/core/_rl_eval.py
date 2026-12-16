@@ -278,14 +278,14 @@ class _RslVecEnv:
     INFO_KEYS = ("force_onset", "sim_time", "force_applied", "body_height",
                  "x_velocity", "fall")
 
-    def __init__(self, config_path, overlay, seed, n):
+    def __init__(self, config_path, overlay, seed, n, speed):
         import envpool
         import ula_envs  # noqa: F401  (registers the Quadruped* task ids)
         self._env = envpool.make(
             RSL_TASK_ID, env_type="gymnasium", num_envs=n, seed=seed,
             num_threads=min(n, os.cpu_count() or 1),
             sim_config_path=str(config_path), sim_config_overlay=overlay,
-            pd_fixed_command=True, pd_command_vx=I.NOMINAL_SPEED,
+            pd_fixed_command=True, pd_command_vx=speed,
             # Same per-run commanded-speed jitter the other two arms get from
             # initstate.perturbation(): without it this arm's reset is fully
             # deterministic (obs noise, pushes, friction and reset
@@ -335,10 +335,10 @@ def _release(model, env):
         model._vec_normalize_env = None
 
 
-def _metrics_from_rows(rows, ep_reward, ep_steps):
+def _metrics_from_rows(rows, ep_reward, ep_steps, vx_desired):
     """Shared compute_metrics + RL action metrics, then attach RL extras."""
     if rows:
-        m = M.compute_metrics(rows)
+        m = M.compute_metrics(rows, vx_desired)
         m.update(M.action_metrics(rows, m["onset_time"]))
     else:
         m = M.empty_metrics()
@@ -389,7 +389,7 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
         # already includes envpool_train_rudin.toml (logserver off).
         base, body = _split_stub(stub_text)
         model = _RslPolicy(model_path)
-        env = _RslVecEnv(base, _rsl_overlay(body), args.seed, n)
+        env = _RslVecEnv(base, _rsl_overlay(body), args.seed, n, _ref_speed(args))
         step_dt = RSL_POLICY_DT
     else:
         base, body = _split_stub(
@@ -427,6 +427,7 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
         z_sq_sum = np.zeros(n)
         # Common controller-independent fall rule inside the scoring window.
         fell = np.zeros(n, dtype=bool)
+        fall_times = np.full(n, np.nan)
         while not finished.all():
             action, _ = model.predict(obs, deterministic=True)
             action = apply_action_ablation(action, args.action_ablation)
@@ -452,9 +453,10 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
                     vx_error_sq[i] += (vx - _ref_speed(args)) ** 2
                     z_sum[i] += z
                     z_sq_sum[i] += z * z
-                if (info["fall"] and onsets[i] >= 0
+                if (not fell[i] and info["fall"] and onsets[i] >= 0
                         and onsets[i] <= t <= onsets[i] + M.T_EVAL):
                     fell[i] = True
+                    fall_times[i] = t
                     common_fall_free[i] = False
                 completed[i] = onsets[i] >= 0 and t >= onsets[i] + M.T_EVAL
                 finished[i] = bool(done_arr[i]) or completed[i]
@@ -471,7 +473,9 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
             m["failure_reason"] = ("none" if m["survived"] else
                                    "common_fall" if fell[i] else
                                    "incomplete_horizon")
-            m["survival_time"] = max(0.0, min(M.T_EVAL, times[i] - onsets[i])) if onsets[i] >= 0 else 0.0
+            survival_end = fall_times[i] if fell[i] else times[i]
+            m["survival_time"] = (
+                max(0.0, min(M.T_EVAL, survival_end - onsets[i])) if onsets[i] >= 0 else 0.0)
             if samples[i]:
                 m["mean_vx"] = vx_sum[i] / samples[i]
                 m["vx_rmse"] = float(np.sqrt(vx_error_sq[i] / samples[i]))
@@ -597,8 +601,11 @@ def main():
             # Training configs disable LogServer for throughput. Full
             # evaluation requires its simulator/controller columns for the
             # tracking, torque, and CoT metrics, so enable it last here.
+            # The speed is pinned for the reason given in _run_vectorised.
             base, body = _split_stub(
-                stub_text.rstrip("\n") + "\n[logserver]\nenabled = true\n")
+                stub_text.rstrip("\n") + "\n"
+                + "\n".join(I.speed_lines("rl", _ref_speed(args)))
+                + "\n[logserver]\nenabled = true\n")
             model, env = _make_env(
                 base, body, args.seed, model_path, vecnorm,
                 terminate_when_unhealthy=False)
@@ -657,7 +664,7 @@ def main():
             else:
                 raise RuntimeError(f"logs.csv missing after ep {ep_i+1}")
             rows = M.load_rows(RL_LOG_SRC)
-            m = _metrics_from_rows(rows, ep_reward, ep_steps)
+            m = _metrics_from_rows(rows, ep_reward, ep_steps, _ref_speed(args))
             m.update(R.prepush_fingerprint(rows))
             # Early termination = fall even if last logged z was marginally healthy.
             if ep_steps < EVALUATION_MAX_STEPS and m["survival_time"] < M.T_EVAL - M.WINDOW_TOL:

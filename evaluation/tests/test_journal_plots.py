@@ -125,5 +125,26 @@ def test_fig_recovery_traces_reads_real_archived_trace(tmp_path, monkeypatch):
     assert (tmp_path / "out" / "fig.pdf").is_file()
 
 
+def test_fig_recovery_traces_aligns_to_the_latched_onset(tmp_path, monkeypatch):
+    """The onset column reads 0 until the push latches it, so row 0 is not the onset."""
+    rows = []
+    for i in range(101):
+        t = 0.1 * i
+        latched = t >= 7.45
+        rows.append({M.SIM_TIME_COL: t, M.ONSET_COLUMN: 7.5 if latched else 0.0,
+                     M.COL_Z: 0.2 if latched else 0.3,
+                     "MdlStateEstimator_rpy[0]": 0.0, "MdlStateEstimator_rpy[1]": 0.0})
+    figures = []
+    monkeypatch.setattr(JP, "_load_trace", lambda *a: rows)
+    monkeypatch.setattr(JP.S, "savefig", lambda fig, out: figures.append(fig))
+
+    JP.fig_recovery_traces("run1", ["wbic"], "fwd", [("Low", 8.0)], tmp_path / "fig")
+
+    t_rel, height = figures[0].axes[0].lines[0].get_data()
+    assert t_rel.min() < 0.0
+    assert set(height[t_rel < -0.01]) == {0.3}
+    assert set(height[t_rel > 0.01]) == {0.2}
+
+
 def test_parse_tiers_supports_label_override_and_default():
     assert JP._parse_tiers(["8:Low", "16"]) == [("Low", 8.0), ("16 N·s", 16.0)]

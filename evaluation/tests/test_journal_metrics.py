@@ -37,6 +37,20 @@ def _row(t, *, x=None, x_error=0.1, yaw=0.0, yaw_cmd=0.0,
     return row
 
 
+def test_speed_metrics_are_scored_against_the_commanded_speed():
+    rows = [_row(0.1 * i) for i in range(56)]
+    for row in rows:
+        row[M.COL_VX] = "0.5"
+
+    at_command = M.compute_metrics(rows, vx_desired=0.5)
+    at_default = M.compute_metrics(rows)
+
+    assert at_command["vx_rmse"] == pytest.approx(0.0)
+    assert at_command["recovered"] == 1
+    assert at_default["vx_rmse"] == pytest.approx(0.3)
+    assert at_default["recovered"] == 0
+
+
 def test_compute_metrics_adds_tracking_effort_and_mechanical_cot():
     rows = [_row(0.0), _row(2.75), _row(5.5)]
 
