@@ -319,19 +319,19 @@ private:
   std::array<double, 6> _external_force_impulses{{10., 10., 10., 10., 10., 10.}};
   // Monotone ceiling ramp for the cardinal sampler, so one run replaces a chain
   // of per-stage configs. The ceilings apply to all six directions; the
-  // boundaries are fractions of this ENVIRONMENT's share of training, which is
-  // why _ramp_total_steps is per-env (total_timesteps / num_envs) rather than
-  // global -- the driver has no way to learn how many envs exist.
+  // boundaries are fractions of _ramp_total_us, the simulated time THIS driver
+  // runs for (the driver has no way to learn how many envs exist).
   //
-  // The clock is control steps, deliberately NOT episodes: early training
-  // terminates in a few steps, so an episode counter would race through the
-  // low-ceiling stage exactly when the policy most needs it.
+  // The clock is simulated time summed over episodes, deliberately NOT an
+  // episode count: early training terminates in a few steps, so an episode
+  // counter would race through the low-ceiling stage exactly when the policy
+  // most needs it.
   bool _external_force_ramp_enable = false;
   std::vector<double> _external_force_ramp_ceilings;
   std::vector<double> _external_force_ramp_fractions;
-  long _external_force_ramp_total_steps = 0;
-  long _external_force_ramp_step = 0;
-  int _log_external_force_ramp_level = 0;
+  rtcore::CLOCK _external_force_ramp_total_us = 0;
+  rtcore::CLOCK _external_force_ramp_us = 0;
+  int _external_force_ramp_level = 0;
   double _external_force_noforce_probability = 0.2;
   int _external_force_direction = -1;
   double _external_force_requested_impulse = 0.0;
@@ -444,7 +444,8 @@ private:
   int _resolveExternalForceBodyId() const;
   // Ceiling in force for the given cardinal direction right now: the config's
   // own value, or the ramp's current level when the ramp is enabled.
-  double _activeCardinalCeiling(int direction);
+  double _activeCardinalCeiling(int direction) const;
+  void _advanceExternalForceRamp(rtcore::CLOCK dt_us);
   void _updateExternalForce(const mjModel* m, mjData* d);
   void _sampleExternalForceOnset();
   void _updateExternalForceOnsetLatch(const mjData* d);
@@ -475,7 +476,7 @@ private:
   rtcore::LogAccessor *_qvel_a = nullptr;
   rtcore::LogAccessor *_qacc_a = nullptr;
   rtcore::LogAccessor *_ctrl_a = nullptr;
-  uintptr_t _logIds[21] = {};
+  uintptr_t _logIds[22] = {};
 
 };
 

@@ -386,6 +386,8 @@ class QuadrupedWBCEnvFns {
                     "info:force_applied"_.Bind(Spec<mjtNum>({3})),
                     "info:force_direction"_.Bind(Spec<int>({-1})),
                     "info:force_requested_impulse"_.Bind(Spec<mjtNum>({-1})),
+                    "info:force_ramp_level"_.Bind(Spec<int>({-1})),
+                    "info:force_ramp_time"_.Bind(Spec<mjtNum>({-1})),
                     "info:body_height"_.Bind(Spec<mjtNum>({-1})),
                     // Per-leg ground force from the estimator's leg rows (world
                     // frame, N, clamped); zeros unless the estimator runs.
@@ -1247,6 +1249,8 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     state["info:force_phase"_] = force.phase;
     state["info:force_direction"_] = force.direction;
     state["info:force_requested_impulse"_] = force.requested_impulse;
+    state["info:force_ramp_level"_] = force.ramp_level;
+    state["info:force_ramp_time"_] = force.ramp_time;
     const SimRobotState truth = runtime_ ? runtime_->robotState() : SimRobotState{};
     state["info:body_height"_] = truth.base_pos[2];
     const std::array<float, 12> foot_forces =

@@ -273,8 +273,8 @@ the MJCF both total 15.017 kg.
   - error if the manifest or either setting is missing.
 - [x] Write the launcher. It runs the conditions below sequentially through
   `experiments/train.sh` and skips runs that already exist. Before starting,
-  it asserts `external_force_ramp_total_steps = 332031` (85 M / 256) in the
-  config.
+  it asserts `external_force_ramp_total_time = 3320.31` (85 M / 256 x 0.01 s)
+  in the config.
 
 | run | `--obs-blocks` | `--contact-flags` |
 |---|---|---|

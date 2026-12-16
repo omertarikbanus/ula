@@ -20,11 +20,12 @@
 # formation, consistent with what v4_card_a needed to stabilize. Extending the
 # overall horizon does not lengthen this stage.
 #
-# THE CLOCK IS CONTROL STEPS, PER ENVIRONMENT. external_force_ramp_total_steps
-# is total_timesteps / num_envs, because the driver cannot know how many envs
-# the trainer built. Steps and not episodes: early training terminates in a few
-# steps, so an episode counter would race through the low-ceiling stage exactly
-# when the policy most needs it. run_ramp123.sh computes the value.
+# THE CLOCK IS SIMULATED SECONDS, PER ENVIRONMENT, summed over episodes.
+# external_force_ramp_total_time is total_timesteps / num_envs * 0.01 s (one
+# policy step), because the driver cannot know how many envs the trainer built.
+# Time and not episodes: early training terminates in a few steps, so an episode
+# counter would race through the low-ceiling stage exactly when the policy most
+# needs it.
 #
 # For external_force_type = "velocity" the drawn magnitude IS the kick in m/s
 # (the on_duration denominator is 1.0), so these are m/s, not N.s.
@@ -56,9 +57,9 @@ external_force_ramp_ceilings = [1.0, 2.0, 3.0]
 #   stage 2  2.0 m/s   8.1M   -> 24.3M   (19.06%)
 #   stage 3  3.0 m/s   24.3M  -> 85.0M   (71.41%)
 external_force_ramp_fractions = [0.09529412, 0.28588235]
-# Per-env steps = total_timesteps / num_envs. OVERWRITTEN by run_ramp123.sh;
-# the value here is 85,000,000 / 256 and is correct only for that pairing.
-external_force_ramp_total_steps = 332031
+# 85,000,000 / 256 * 0.01 s. Correct only for that pairing: change it together
+# with --total-timesteps or --num-envs.
+external_force_ramp_total_time = 3320.31
 
 external_force_noforce_probability = 0.2
 external_force_on_duration = 0.2
