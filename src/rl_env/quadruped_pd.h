@@ -170,7 +170,6 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
   int frame_skip_{};
   int elapsed_step_{0};
   bool done_{true};
-  bool disabled_{false};
 
   // Task state, named after the legged_gym buffers it mirrors.
   std::array<mjtNum, PDConstants::kActionDim> actions_{};
@@ -223,8 +222,13 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
       rt_opts.sim_config_overlay = sim_config_overlay_;
       rt_opts.pipeline = quadruped::RLPipelineRuntime::Pipeline::kJointPD;
       runtime_ = std::make_unique<quadruped::RLPipelineRuntime>(rt_opts);
-      runtime_->initialize();
-      disabled_ = runtime_->disabled();
+      if (!runtime_->initialize()) {
+        // Without a runtime the env can never produce a state, and EnvPool
+        // would wait for it forever.
+        throw std::runtime_error("QuadrupedPD: cannot start from sim config '" +
+                                 sim_config_path_ +
+                                 "'; see the [RLPipelineRuntime] error above");
+      }
     }
 
     done_ = false;
@@ -234,7 +238,7 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
     // it is load-bearing: every measured result was produced with it. Removing
     // it shifts the initial state and must be verified by re-measurement, not
     // assumed safe.
-    if (!disabled_ && runtime_) {
+    if (runtime_) {
       runtime_->stepFrame();
     }
     Init(spec);
@@ -245,10 +249,6 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
   bool IsDone() override { return done_; }
 
   void Reset() override {
-    if (disabled_) {
-      done_ = true;
-      return;
-    }
     done_ = false;
     time_out_ = false;
     fall_ = false;
@@ -315,10 +315,6 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
   }
 
   void Step(const Action& action) override {
-    if (disabled_) {
-      done_ = true;
-      return;
-    }
     auto action_array = action["action"_];
     const auto* act = static_cast<const mjtNum*>(action_array.Data());
     const std::size_t n =
@@ -415,7 +411,7 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
     }
     base_height_scale_ = spec.config["pd_base_height_scale"_];
     base_height_target_ = spec.config["pd_base_height_target"_];
-    if (!runtime_ || disabled_) return;
+    if (!runtime_) return;
 
     const double dt = frame_skip_ * runtime_->stepPeriodSeconds();
     if (std::abs(dt - PDConstants::kPolicyDt) > 1e-9) {
