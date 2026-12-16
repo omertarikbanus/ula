@@ -47,8 +47,9 @@ class MdlRLCommandSource : public rtcore::Module {
   // the config is read once at init, so without a setter every env in the
   // pool rides the same limit cycle. See evaluation/core/initstate.py.
   void setPolicyBaseVelocity(const RlDesiredVelocity& base);
-  const RlDesiredVelocity& policyBaseVelocity() const {
-    return _policy_base_desired;
+  // The user's command, without the policy's residual.
+  const RlDesiredVelocity& baseVelocity() const {
+    return _mode == Mode::kTomlFixed ? _fixed_desired : _policy_base_desired;
   }
   void setPolicyFootForces(const FootForceTargets& forces);
   void setPolicyFootstepResiduals(const FootstepResiduals& residuals);
@@ -62,6 +63,7 @@ class MdlRLCommandSource : public rtcore::Module {
 
   bool usesPolicyInputs() const { return _mode == Mode::kPolicy; }
   Mode mode() const { return _mode; }
+  // What the controller tracks: the base command plus the policy's residual.
   const RlDesiredVelocity& desiredVelocity() const { return _effective_desired; }
 
  private:

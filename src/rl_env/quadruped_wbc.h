@@ -19,6 +19,10 @@
 // buffer it is handed, so v0 is exactly v1 with the tail withheld. Verified
 // against commit 0fd79b7 (the pre-Delta 54-dim env): the first 54 writes are
 // unchanged. v2 writes the same first 54 values.
+//
+// Input 0 is the user's forward-speed command. Policies of families 00 and 01
+// (experiments/POLICIES.md) were trained with their own velocity residual added
+// to it.
 
 #ifndef ULA_RL_ENV_QUADRUPED_WBC_H_
 #define ULA_RL_ENV_QUADRUPED_WBC_H_
@@ -164,7 +168,10 @@ class LocomotionReward {
 
   void SetReferences(const ReferenceTargets& refs) { config_.refs = refs; }
 
-  Result Compute(const Eigen::Matrix<mjtNum, 3, 1>& base_lin_vel,
+  // `forward_vel` is in the body frame, like the command in refs.xdot_ref;
+  // `base_lin_vel` is in the world frame.
+  Result Compute(mjtNum forward_vel,
+                 const Eigen::Matrix<mjtNum, 3, 1>& base_lin_vel,
                  const Eigen::Matrix<mjtNum, 3, 1>& base_pos,
                  const Eigen::Quaternion<mjtNum>& base_quat,
                  const Eigen::Matrix<mjtNum, 3, 1>& base_lin_acc,
@@ -180,7 +187,7 @@ class LocomotionReward {
     constexpr mjtNum kPosPenaltyScale = static_cast<mjtNum>(20.0);
 
     result.penalties[kBaseXVel] =
-        kVelPenaltyScale * std::abs(base_lin_vel[0] - config_.refs.xdot_ref);
+        kVelPenaltyScale * std::abs(forward_vel - config_.refs.xdot_ref);
     result.penalties[kBaseZVel] =
         kVelPenaltyScale * std::abs(base_lin_vel[2] - config_.refs.zdot_ref);
     result.penalties[kBaseZPos] =
@@ -763,7 +770,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       // exists to measure.
       std::uniform_real_distribution<double> jitter(-init_speed_jitter_,
                                                     init_speed_jitter_);
-      quadruped::RlDesiredVelocity base = runtime_->policyBaseVelocity();
+      quadruped::RlDesiredVelocity base = runtime_->baseVelocity();
       base.body_velocity[0] = static_cast<float>(
           static_cast<double>(base.body_velocity[0]) + jitter(init_gen_));
       runtime_->setPolicyBaseVelocity(base);
@@ -842,8 +849,8 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
         static_cast<mjtNum>(last_state_est_.omegaBody[2]));
 
     const auto reward_result = locomotion_reward_.Compute(
-        base_lin_vel, base_pos, base_quat, base_lin_acc, base_ang_vel,
-        last_action_vector_, prev_action);
+        static_cast<mjtNum>(last_state_est_.vBody[0]), base_lin_vel, base_pos,
+        base_quat, base_lin_acc, base_ang_vel, last_action_vector_, prev_action);
 
     bool is_healthy = IsHealthy();
     mjtNum reward = is_healthy ? reward_result.total - KneeLimitPenalty()
@@ -922,9 +929,10 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       }
     };
 
+    // The user's command, the same one the reward tracks.
     const mjtNum cmd_vx = runtime_
                               ? static_cast<mjtNum>(
-                                    runtime_->desiredVelocity().body_velocity[0])
+                                    runtime_->baseVelocity().body_velocity[0])
                               : static_cast<mjtNum>(0.0);
     write_value(cmd_vx);
 
@@ -1163,9 +1171,11 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   }
 
   void UpdateRewardReferences() {
+    // The user's command, deliberately without the policy's velocity residual,
+    // or the policy could lower its own target instead of tracking.
     locomotion_reward_config_.refs.xdot_ref = runtime_
                                                   ? static_cast<mjtNum>(
-                                                        runtime_->desiredVelocity()
+                                                        runtime_->baseVelocity()
                                                             .body_velocity[0])
                                                   : static_cast<mjtNum>(0.0);
     locomotion_reward_config_.refs.zdot_ref = static_cast<mjtNum>(0.0);
