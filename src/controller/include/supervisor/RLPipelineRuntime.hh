@@ -55,7 +55,7 @@ class RLPipelineRuntime {
   struct EnvDebugFrame {
     static constexpr std::size_t kActionDim = 25;
     static constexpr std::size_t kObsDim = 54;
-    static constexpr std::size_t kRewardTermDim = 10;
+    static constexpr std::size_t kRewardTermDim = 9;
 
     int env_id = 0;
     int step = 0;
