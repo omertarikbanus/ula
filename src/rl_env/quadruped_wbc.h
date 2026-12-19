@@ -128,9 +128,10 @@ struct RewardWeights {
   mjtNum base_zpos{static_cast<mjtNum>(0.35)};
   mjtNum base_orientation{static_cast<mjtNum>(0.15)};
   mjtNum base_straight{static_cast<mjtNum>(0.15)};
-  mjtNum base_linear_accel{static_cast<mjtNum>(0.025)};
   mjtNum base_angular_vel{static_cast<mjtNum>(0.025)};
-  mjtNum action_smooth{static_cast<mjtNum>(0.10)};
+  // Coefficient of a linear penalty, not the weight of an exp term: legged_gym's
+  // action_rate (-0.01 against tracking_lin_vel 1.0), scaled to base_xvel.
+  mjtNum action_smooth{static_cast<mjtNum>(0.0025)};
   mjtNum phase_delta{static_cast<mjtNum>(0.05)};
   mjtNum action_magnitude{static_cast<mjtNum>(0.05)};
 };
@@ -151,14 +152,15 @@ struct RewardConfig {
 // Computes a Cassie-inspired locomotion reward from instantaneous penalties.
 class LocomotionReward {
  public:
-  static constexpr int kNumTerms = 10;
+  // Each term is exp(-penalty) in [0, 1], except kActionSmooth, which is
+  // -penalty. The total is the weighted sum of the terms.
+  static constexpr int kNumTerms = 9;
   enum TermIndex {
     kBaseXVel = 0,
     kBaseZVel,
     kBaseZPos,
     kBaseOrientation,
     kBaseStraight,
-    kBaseLinearAccel,
     kBaseAngularVel,
     kActionSmooth,
     kPhaseDelta,
@@ -184,7 +186,6 @@ class LocomotionReward {
                  const Eigen::Matrix<mjtNum, 3, 1>& base_lin_vel,
                  const Eigen::Matrix<mjtNum, 3, 1>& base_pos,
                  const Eigen::Quaternion<mjtNum>& base_quat,
-                 const Eigen::Matrix<mjtNum, 3, 1>& base_lin_acc,
                  const Eigen::Matrix<mjtNum, 3, 1>& base_ang_vel,
                  const std::vector<mjtNum>& action,
                  const std::vector<mjtNum>& prev_action) {
@@ -220,7 +221,6 @@ class LocomotionReward {
         static_cast<mjtNum>(5.0) * std::abs(base_pos[1]) +
         static_cast<mjtNum>(3.0) * std::abs(base_lin_vel[1]);
 
-    result.penalties[kBaseLinearAccel] = base_lin_acc.squaredNorm();
     result.penalties[kBaseAngularVel] = base_ang_vel.squaredNorm();
     result.penalties[kActionSmooth] =
         ComputeActionSmoothPenalty(action, prev_action);
@@ -231,6 +231,10 @@ class LocomotionReward {
     for (int idx = 0; idx < kNumTerms; ++idx) {
       result.rewards[idx] = std::exp(-result.penalties[idx]);
     }
+    // Linear, because exp() of a 25-action sum saturates under PPO's exploration
+    // noise: at std 0.30 the exp term averaged 0.001 against 0.78 for the mean
+    // action, so it gave the policy no gradient while training.
+    result.rewards[kActionSmooth] = -result.penalties[kActionSmooth];
 
     const auto& w = config_.weights;
     result.total = w.base_xvel * result.rewards[kBaseXVel] +
@@ -238,7 +242,6 @@ class LocomotionReward {
                    w.base_zpos * result.rewards[kBaseZPos] +
                    w.base_orientation * result.rewards[kBaseOrientation] +
                    w.base_straight * result.rewards[kBaseStraight] +
-                   w.base_linear_accel * result.rewards[kBaseLinearAccel] +
                    w.base_angular_vel * result.rewards[kBaseAngularVel] +
                    w.action_smooth * result.rewards[kActionSmooth] +
                    w.phase_delta * result.rewards[kPhaseDelta] +
@@ -258,7 +261,7 @@ class LocomotionReward {
       const mjtNum diff = action[i] - prev_action[i];
       diff_sq_sum += diff * diff;
     }
-    return static_cast<mjtNum>(3.0) * diff_sq_sum;
+    return diff_sq_sum;
   }
 
   // Prices how LARGE an action is; kActionSmooth prices only how fast it
@@ -927,10 +930,6 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
         static_cast<mjtNum>(last_state_est_.orientation[1]),
         static_cast<mjtNum>(last_state_est_.orientation[2]),
         static_cast<mjtNum>(last_state_est_.orientation[3]));
-    const Eigen::Matrix<mjtNum, 3, 1> base_lin_acc(
-        static_cast<mjtNum>(last_state_est_.aWorld[0]),
-        static_cast<mjtNum>(last_state_est_.aWorld[1]),
-        static_cast<mjtNum>(last_state_est_.aWorld[2]));
     const Eigen::Matrix<mjtNum, 3, 1> base_ang_vel(
         static_cast<mjtNum>(last_state_est_.omegaBody[0]),
         static_cast<mjtNum>(last_state_est_.omegaBody[1]),
@@ -938,7 +937,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
 
     const auto reward_result = locomotion_reward_.Compute(
         static_cast<mjtNum>(last_state_est_.vBody[0]), base_lin_vel, base_pos,
-        base_quat, base_lin_acc, base_ang_vel, last_action_vector_, prev_action);
+        base_quat, base_ang_vel, last_action_vector_, prev_action);
 
     bool is_healthy = IsHealthy();
     mjtNum reward = is_healthy ? reward_result.total - KneeLimitPenalty()
