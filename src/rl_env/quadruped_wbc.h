@@ -465,7 +465,6 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   int max_episode_steps_{};
   int elapsed_step_{0};
   bool done_{true};
-  bool disabled_{false};
 
   quadruped::GaitSchedule last_gait_schedule_{};
   quadruped::StateEstimate<float> last_state_est_{};
@@ -577,8 +576,13 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       rt_opts.sim_config_overlay = sim_config_overlay_;
       rt_opts.pipeline = quadruped::RLPipelineRuntime::Pipeline::kWbic;
       runtime_ = std::make_unique<quadruped::RLPipelineRuntime>(rt_opts);
-      runtime_->initialize();
-      disabled_ = runtime_->disabled();
+      if (!runtime_->initialize()) {
+        // Without a runtime the env can never produce a state, and EnvPool
+        // would wait for it forever.
+        throw std::runtime_error("QuadrupedWBC: cannot start from sim config '" +
+                                 sim_config_path_ +
+                                 "'; see the [RLPipelineRuntime] error above");
+      }
     }
 
     // One fixed coefficient per env for its whole lifetime, drawn from the
@@ -608,7 +612,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
                         static_cast<std::uint32_t>(env_id_), 0x9E3779B9U};
       pose_gen_.seed(seq);
     }
-    if (!disabled_ && runtime_) {
+    if (runtime_) {
       friction_ = runtime_->groundFriction();
       if (randomize_friction_) {
         friction_ = FrictionRandomisation::Sample(
@@ -621,7 +625,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     elapsed_step_ = 0;
     locomotion_reward_.Reset();
     UpdateRewardReferences();
-    if (!disabled_ && runtime_) {
+    if (runtime_) {
       runtime_->stepFrame();
       last_state_est_ = runtime_->stateEstimate();
       last_gait_schedule_ = runtime_->gaitSchedule();
@@ -694,10 +698,6 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   }
 
   void Reset() override {
-    if (disabled_) {
-      done_ = true;
-      return;
-    }
     last_action_vector_.clear();
     prev_action_vector_.clear();
     last_penalties_.fill(static_cast<mjtNum>(0.0));
@@ -773,10 +773,6 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   }
 
   void Step(const Action& action) override {
-    if (disabled_) {
-      done_ = true;
-      return;
-    }
     auto action_array = action["action"_];
     auto* act = static_cast<mjtNum*>(action_array.Data());
     std::size_t action_count = action_array.size;
