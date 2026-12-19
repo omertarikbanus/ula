@@ -20,6 +20,7 @@ name (`data/<name>/`, `RUN.md` there).
 |---|---|
 | `00` | Residual policy over MPC+WBIC ("Ours" in the paper): `QuadrupedWBC-v0`, 54 observations, 25 actions, Epsilon's recipe (`envpool_train_ramp123.toml`, 85 M steps, flags in `experiments/README.md`). Major version `00` is the paper's Epsilon line, named before this scheme (`epsilon_s0`-`s2`). |
 | `01` | Estimator-observations pilot (`docs/controller/docs/ESTIMATOR_OBSERVATIONS_DESIGN.md`): family 00's recipe on `QuadrupedWBC-v2` (93 inputs). The major version is the condition: `01` B, `02` E1, `03` E2, `04` P1, `05` T, `06` C0, `07` C2, `08` C3. |
+| `02` | Uneven ground: family 00's recipe on `QuadrupedWBC-v3` (105 inputs, schedule contact flags) and `envpool_train_ramp123_rough.toml` with `--terrain-max-height 0.16` (bump levels 0-16 cm per robot). Trained after the six bughunt fixes (main 18561ce): the push ramp now really reaches 2 and 3 m/s at 8.1 M and 24.3 M steps. The major version is the condition: `01` schedule only, `02` + `est_leg`, `03` + `true_foot`. |
 
 Families 00 and 01 were trained with the policy's own velocity residual added to
 input 0, the forward-speed command. The environment now writes the user's command
@@ -38,3 +39,6 @@ there, so evaluate those two families with the code before that change (`8ac1adf
 | `pi_01_0600` | C0: no contact flags (`--contact-flags none`). Knee-limit fixes and the noise-seeding fix. | 0 | `pi_00_0100` | trained (orfoz, outside debug). HR stance near the knee limit 27 %. Paper sweep (`261211_full_pi_01_0600`): 81.7 |
 | `pi_01_0700` | C2: estimated contact flags (`--contact-flags estimate`). Knee-limit fixes and the noise-seeding fix. | 0 | `pi_00_0100` | trained (orfoz, outside debug). HR stance near the knee limit 11 %. Paper sweep (`261211_full_pi_01_0700`): 81.8 |
 | `pi_01_0800` | C3: true contact flags (`--contact-flags truth`). Knee-limit fixes and the noise-seeding fix. | 0 | `pi_00_0100` | trained (orfoz, outside debug). HR stance near the knee limit 14 %. Paper sweep (`261211_full_pi_01_0800`): 82.5 |
+| `pi_02_0100` | Schedule only (`--obs-blocks ''`). | 0 | `pi_01_0100` | planned |
+| `pi_02_0200` | Also observes the per-leg force estimate (`--obs-blocks est_leg`). | 0 | `pi_01_0100` | planned |
+| `pi_02_0300` | Also observes the true foot forces (`--obs-blocks true_foot`), the upper limit. | 0 | `pi_01_0100` | planned |

@@ -1,0 +1,7 @@
+# envpool_train_ramp123.toml on the height-field scene, for training on bumps
+# (policy family 02, experiments/POLICIES.md). The bump levels need
+# train.py --terrain-max-height; without it the field stays level.
+%include envpool_train_ramp123.toml
+
+[simulation]
+model_path = "/app/src/controller/models/go2/scene_rough.xml"
