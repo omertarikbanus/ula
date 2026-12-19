@@ -82,6 +82,11 @@ being trained as `pi_00_0100` (`experiments/POLICIES.md`):
   paired seeds: 82.1 -> 80.4 %, all at 4 m/s. The floor also fires in Kim
   (front knees reach 0.73-0.85 rad while walking): walk distance unchanged
   within 0.02 m, no falls, but Kim runs are no longer identical to HEAD.
+  Later (`fix/knee-barrier`): below the floor the barrier adds a 100 Nm/rad
+  spring to the WBIC torque instead of replacing it, and qdDes >= 0. With
+  `pi_00_0100` and 3 m/s pushes, the lowest knee angle went from 0.69 to
+  0.85 rad (above the MJCF limit), and HR stance below the floor while walking
+  fell from 7 to 2 %.
 - **Reward:** minus 1.0 per rad a knee is below 0.932 rad (legged_gym joint
   limits, 90 % soft range, `KneeLimitPenalty` in `quadruped_wbc.h`). Checked:
   same motion, reward lower by exactly the penalty. The existing policies

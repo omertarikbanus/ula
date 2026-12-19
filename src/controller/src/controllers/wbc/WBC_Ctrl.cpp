@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "controllers/wbc/WBC_Ctrl/WBC_Ctrl.hpp"
 #include <utilities/Utilities_print.h>
 
@@ -118,15 +119,21 @@ void WBC_Ctrl<T>::_UpdateLegCMD(::LegController<T>* leg_controller){
   }
 
 
-  // Knee barrier 0.05 rad above the robot's knee limit (URDF lower limit)
+  // Knee floor 0.05 rad above the robot's knee limit (URDF lower limit).
+  // Below it a one-sided spring is ADDED to the WBIC torque, which carries the
+  // stance load (about -3 Nm at the floor) and must not be replaced. 100 Nm/rad
+  // adds 5 Nm at the URDF limit, about that load. The joint targets may not
+  // push further in: with qdDes >= 0, the joint damping brakes the knee.
+  constexpr T kKneeBarrierStiffness = 100;  // Nm/rad
   const T knee_floor = leg_controller->_quadruped._kneeLowerLimit + 0.05;
   for(size_t leg(0); leg<4; ++leg){
-    if(cmd[leg].qDes[2] < knee_floor){
-      cmd[leg].qDes[2] = knee_floor;
+    const T knee_pos = leg_controller->datas[leg].q[2];
+    if(cmd[leg].qDes[2] < knee_floor || knee_pos < knee_floor){
+      cmd[leg].qDes[2] = std::max(cmd[leg].qDes[2], knee_floor);
+      cmd[leg].qdDes[2] = std::max(cmd[leg].qdDes[2], T(0));
     }
-    if(leg_controller->datas[leg].q[2] < knee_floor){
-      T knee_pos = leg_controller->datas[leg].q[2];
-      cmd[leg].tauFeedForward[2] = 1./(knee_pos * knee_pos + 0.02);
+    if(knee_pos < knee_floor){
+      cmd[leg].tauFeedForward[2] += kKneeBarrierStiffness * (knee_floor - knee_pos);
     }
   }
 }
