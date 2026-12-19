@@ -16,6 +16,14 @@ message (2026-12-07, laptop: a loop over `batch_size` values printed only the
 first result; one process per env worked). Training creates one env and is
 unaffected.
 
+**The paper's push schedule is not what the policies trained on.**
+`docs/controller/docs/ICRA_PAPER_REFERENCE.md` (ceiling schedule) says 2 m/s
+pushes start at 8.1 M steps and 3 m/s at 24.3 M. Until `fix/push-clock` the ramp
+counted MuJoCo physics steps, about 11.25 per policy step, so every policy up to
+pi_01_0800 switched at about 0.7 M and 2.2 M. Proof:
+`data/bughunt/sonnet/05_sim_driver.md` finding 1. The configured stage lengths
+now hold, so a new run gets weaker pushes for longer than those policies did.
+
 **SB3 collection overhead.** Rollout collection through `VecAdapter`/SB3 costs
 about 3 s of a 15.7 s round on TRUBA and 5 s of 42 s on the laptop, compared
 with stepping EnvPool with the policy and no SB3 (12.6 s and 37.2 s). Main

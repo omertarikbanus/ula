@@ -23,6 +23,8 @@ struct SimForceState {
   double applied[3] = {0.0, 0.0, 0.0};
   int direction = -1;
   double requested_impulse = 0.0;
+  int ramp_level = 0;      // index into external_force_ramp_ceilings
+  double ramp_time = 0.0;  // simulated seconds over all episodes
 };
 SimForceState simHWGetForceState(MdlSimDriver* driver);
 std::array<float, 4> simHWGetFootContactState(

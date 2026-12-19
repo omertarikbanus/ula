@@ -28,8 +28,8 @@ external_force_impulses = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 external_force_ramp_enable = true
 external_force_ramp_ceilings = [1.0, 1.0, 1.0]
 external_force_ramp_fractions = [0.15, 0.45]
-# OVERWRITTEN by run_ramp123.sh; see envpool_train_ramp123.toml.
-external_force_ramp_total_steps = 210938
+# 54,000,000 / 256 * 0.01 s; see envpool_train_ramp123.toml.
+external_force_ramp_total_time = 2109.38
 
 external_force_noforce_probability = 0.2
 external_force_on_duration = 0.2

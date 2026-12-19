@@ -132,6 +132,8 @@ class QuadrupedPDEnvFns {
         "info:force_applied"_.Bind(Spec<mjtNum>({3})),
         "info:force_direction"_.Bind(Spec<int>({-1})),
         "info:force_requested_impulse"_.Bind(Spec<mjtNum>({-1})),
+        "info:force_ramp_level"_.Bind(Spec<int>({-1})),
+        "info:force_ramp_time"_.Bind(Spec<mjtNum>({-1})),
         "info:body_height"_.Bind(Spec<mjtNum>({-1})),
         // legged_gym's time_out_buf. EnvPool's own `trunc` counts steps since
         // reset, which the recipe's randomised first episode length makes
@@ -627,6 +629,8 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
     state["info:force_phase"_] = force.phase;
     state["info:force_direction"_] = force.direction;
     state["info:force_requested_impulse"_] = force.requested_impulse;
+    state["info:force_ramp_level"_] = force.ramp_level;
+    state["info:force_ramp_time"_] = force.ramp_time;
     auto applied = state["info:force_applied"_];
     auto* force_data = static_cast<mjtNum*>(applied.Data());
     for (int i = 0; i < 3; ++i) force_data[i] = force.applied[i];

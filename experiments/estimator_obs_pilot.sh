@@ -48,9 +48,9 @@ run_dir() {
 }
 
 [ -f "$ROOT/$CONFIG" ] || { echo "error: missing config $ROOT/$CONFIG" >&2; exit 1; }
-ramp_line="$(grep -E '^[[:space:]]*external_force_ramp_total_steps[[:space:]]*=' "$ROOT/$CONFIG" | tail -n 1 || true)"
-if [[ ! "$ramp_line" =~ ^[[:space:]]*external_force_ramp_total_steps[[:space:]]*=[[:space:]]*332031([[:space:]]*(#.*)?)?$ ]]; then
-  echo "error: expected 'external_force_ramp_total_steps = 332031' in $ROOT/$CONFIG (got: ${ramp_line:-missing})" >&2
+ramp_line="$(grep -E '^[[:space:]]*external_force_ramp_total_time[[:space:]]*=' "$ROOT/$CONFIG" | tail -n 1 || true)"
+if [[ ! "$ramp_line" =~ ^[[:space:]]*external_force_ramp_total_time[[:space:]]*=[[:space:]]*3320\.31([[:space:]]*(#.*)?)?$ ]]; then
+  echo "error: expected 'external_force_ramp_total_time = 3320.31' in $ROOT/$CONFIG (got: ${ramp_line:-missing})" >&2
   exit 1
 fi
 

@@ -506,6 +506,9 @@ void MdlSimDriver::update() {
     _logIds[15] = _logserver->registerVar(
         rtcore::LOG_FLOAT, 1, "MdlSimDriver", "curriculum_scale",
         reinterpret_cast<unsigned char*>(&_log_curriculum_scale));
+    _logIds[21] = _logserver->registerVar(
+        rtcore::LOG_INT, 1, "MdlSimDriver", "external_force_ramp_level",
+        reinterpret_cast<unsigned char*>(&_external_force_ramp_level));
   }
 
   if (_step_mode) {
@@ -548,6 +551,7 @@ void MdlSimDriver::update() {
     --_step_steps;
   }
 
+  _advanceExternalForceRamp(_mgr->getStepPeriod());
   _integrate(CLOCK_TO_SEC(_mgr->getStepPeriod()));
 
   double sim_time = _data ? _data->time : 0.0;
@@ -916,14 +920,23 @@ void MdlSimDriver::_createSimulation() {
         }
         _external_force_ramp_fractions.push_back(value);
       }
-      _external_force_ramp_total_steps = static_cast<long>(simConfig.getInt(
-          "external_force_ramp_total_steps", static_cast<int64_t>(0)));
-      if (_external_force_ramp_total_steps <= 0) {
+      if (simConfig.exists("external_force_ramp_total_steps")) {
         throw std::runtime_error(
-            "external_force_ramp_enable requires external_force_ramp_total_steps "
-            "> 0: this environment's share of training, i.e. "
-            "total_timesteps / num_envs. It is per-env because the driver "
-            "cannot know how many environments the trainer built");
+            "external_force_ramp_total_steps was replaced by "
+            "external_force_ramp_total_time, in simulated seconds");
+      }
+      const double ramp_total_time =
+          simConfig.getDouble("external_force_ramp_total_time", 0.0);
+      _external_force_ramp_total_us =
+          std::isfinite(ramp_total_time)
+              ? static_cast<rtcore::CLOCK>(std::llround(ramp_total_time * 1e6))
+              : 0;
+      if (_external_force_ramp_total_us <= 0) {
+        throw std::runtime_error(
+            "external_force_ramp_enable requires external_force_ramp_total_time "
+            "> 0: the simulated seconds this environment trains for, i.e. "
+            "total_timesteps / num_envs * policy step. It is per-env because "
+            "the driver cannot know how many environments the trainer built");
       }
       // The ramp IS the cardinal sampler's ceiling schedule; without cardinal
       // it would silently do nothing, the same failure the curriculum guard
@@ -2005,28 +2018,32 @@ void MdlSimDriver::_updateExternalForceOnsetLatch(const mjData* d) {
   _log_external_force_onset_time = static_cast<float>(d->time);
 }
 
-double MdlSimDriver::_activeCardinalCeiling(int direction) {
+void MdlSimDriver::_advanceExternalForceRamp(rtcore::CLOCK dt_us) {
+  if (!_external_force_ramp_enable) return;
+  // Counted once per control tick, not in the MuJoCo callback, which runs a
+  // varying number of times per tick. Deliberately NOT reset between episodes:
+  // it measures progress through training, not through an episode. Past the
+  // total, the last level holds.
+  _external_force_ramp_us += dt_us;
+  const double progress = static_cast<double>(_external_force_ramp_us) /
+                          static_cast<double>(_external_force_ramp_total_us);
+  const int levels = static_cast<int>(_external_force_ramp_fractions.size());
+  while (_external_force_ramp_level < levels &&
+         progress >= _external_force_ramp_fractions[_external_force_ramp_level]) {
+    ++_external_force_ramp_level;
+  }
+}
+
+double MdlSimDriver::_activeCardinalCeiling(int direction) const {
   // Without a ramp the per-direction ceilings are the config's, unchanged --
   // every pre-ramp config keeps its exact behaviour.
-  if (!_external_force_ramp_enable || _external_force_ramp_ceilings.empty()) {
+  if (!_external_force_ramp_enable) {
     return _external_force_impulses[direction];
   }
-  // Progress through THIS env's share of training. Clamped at 1.0 so a run
-  // that overshoots total_timesteps (or an evaluation reusing a training
-  // config) holds the final ceiling rather than walking off the end.
-  const double progress =
-      std::min(1.0, static_cast<double>(_external_force_ramp_step) /
-                        static_cast<double>(_external_force_ramp_total_steps));
-  size_t level = 0;
-  while (level < _external_force_ramp_fractions.size() &&
-         progress >= _external_force_ramp_fractions[level]) {
-    ++level;
-  }
-  _log_external_force_ramp_level = static_cast<int>(level);
   // One ceiling for all six directions: the ramp exists to state a schedule in
   // one line ("1 -> 2 -> 3 m/s"), and per-direction ceilings are what made the
   // v4 card_a/card_b stages impossible to justify in a paper.
-  return _external_force_ramp_ceilings[level];
+  return _external_force_ramp_ceilings[_external_force_ramp_level];
 }
 
 void MdlSimDriver::_updateExternalForce(const mjModel* m, mjData* d) {
@@ -2034,12 +2051,6 @@ void MdlSimDriver::_updateExternalForce(const mjModel* m, mjData* d) {
     _external_force_applied_world[i] = 0.0;
     _log_external_force_applied_world[i] = 0.f;
   }
-
-  // Training clock for the ceiling ramp. Counted here, before any early
-  // return, so the schedule advances at the same rate in every environment
-  // regardless of how its episodes terminate. Deliberately NOT reset between
-  // episodes: it measures progress through training, not through an episode.
-  if (_external_force_ramp_enable) ++_external_force_ramp_step;
 
   if (!m || !d) return;
   if (_external_force_body_id < 0 ||
@@ -2308,6 +2319,8 @@ SimForceState MdlSimDriver::forceState() const {
   out.phase = _external_force_onset_phase_target;
   out.direction = _external_force_direction;
   out.requested_impulse = _external_force_requested_impulse;
+  out.ramp_level = _external_force_ramp_level;
+  out.ramp_time = CLOCK_TO_SEC(_external_force_ramp_us);
   std::copy_n(_external_force_applied_world, 3, out.applied);
   return out;
 }
