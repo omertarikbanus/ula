@@ -242,6 +242,8 @@ def _wbic_episode(spec: ForceSpec, run_index: int, randomize_init: bool,
             I.lines_for("wbic", spec.seed + run_index)
             if nominal_speed is None else
             I.lines_for("wbic", spec.seed + run_index, float(nominal_speed))) + "\n"
+    elif nominal_speed is not None:
+        run_cfg += "\n".join(I.speed_lines("wbic", float(nominal_speed))) + "\n"
     source_log = R.HOST_LOG if port is None else log_path
     if port is not None:
         run_cfg += _wbic_isolated_override(port, log_path)
@@ -255,7 +257,8 @@ def _wbic_episode(spec: ForceSpec, run_index: int, randomize_init: bool,
     # every full CSV would turn a long parallel ladder into many GB of
     # duplicate data; only the requested traces are archival artifacts.
     source_log.unlink(missing_ok=True)
-    m = M.compute_metrics(log_rows)
+    m = M.compute_metrics(
+        log_rows, I.NOMINAL_SPEED if nominal_speed is None else float(nominal_speed))
     bad = M.nonfinite_required_journal_metrics(m)
     if bad:
         raise RuntimeError(

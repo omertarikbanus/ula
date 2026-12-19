@@ -207,12 +207,14 @@ def time_col(rows: List[dict]) -> str:
     return SIM_TIME_COL if (rows and SIM_TIME_COL in rows[0]) else WALL_TIME_COL
 
 
-def compute_metrics(rows: List[dict]) -> Dict[str, float]:
+def compute_metrics(rows: List[dict],
+                    vx_desired: float = VX_DESIRED) -> Dict[str, float]:
     """Compute scalar metrics from a run's timeseries rows (list of dicts).
 
     This is the single source of truth for survival, shared by WBIC and RL. RL
     callers pass rows from their DataFrame; the early-termination override
     (ep_steps < horizon => fall) is applied by the RL runner, not here.
+    `vx_desired` is the forward speed the run was commanded at.
     """
     if not rows:
         return empty_metrics()
@@ -292,7 +294,7 @@ def compute_metrics(rows: List[dict]) -> Dict[str, float]:
 
     vx_vals = [float(r[vx_col]) for r in window]
     mean_vx = sum(vx_vals) / len(vx_vals)
-    vx_rmse = math.sqrt(sum((v - VX_DESIRED) ** 2 for v in vx_vals) / len(vx_vals))
+    vx_rmse = math.sqrt(sum((v - vx_desired) ** 2 for v in vx_vals) / len(vx_vals))
 
     def duty(idx: int) -> float:
         vals = [float(r[COL_CONTACT.format(idx)]) for r in window]
@@ -318,14 +320,15 @@ def compute_metrics(rows: List[dict]) -> Dict[str, float]:
         "contact_duty_rr": round(duty(2), 4),
     }
     m.update(_recovery(window, tcol, onset_time, survived, roll_col,
-                       pitch_col, vx_col))
+                       pitch_col, vx_col, vx_desired))
     m.update(_transient(rows, onset_time, window))
     m.update(_tracking(window, tcol, onset_time))
     m.update(_effort(window, tcol))
     return m
 
 
-def _recovery(window, tcol, onset_time, survived, roll_col, pitch_col, vx_col):
+def _recovery(window, tcol, onset_time, survived, roll_col, pitch_col, vx_col,
+              vx_desired):
     """Secondary recovery outcome against the external velocity command.
 
     Recovery requires velocity and level-body errors to remain within their
@@ -340,7 +343,7 @@ def _recovery(window, tcol, onset_time, survived, roll_col, pitch_col, vx_col):
         if COL_CMD_VEL_PD.format(0) in row:
             return (float(row[COL_CMD_VEL_PD.format(0)]),
                     float(row[COL_CMD_VEL_PD.format(1)]))
-        return VX_DESIRED, 0.0
+        return vx_desired, 0.0
 
     def errors(row):
         vx_des, vy_des = desired(row)

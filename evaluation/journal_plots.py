@@ -435,9 +435,10 @@ def fig_recovery_traces(test: str, tags: Sequence[str], direction: str,
                 rows = traces.get(tag)
                 if not rows:
                     continue
-                onset = _f(rows[0].get(M.ONSET_COLUMN)) or 0.0
+                # 0 until the push latches it, so the onset is the maximum.
+                onset = max(_f(r.get(M.ONSET_COLUMN)) or 0.0 for r in rows)
                 t = _series(rows, M.SIM_TIME_COL)
-                t_rel = t - (onset if onset is not None else 0.0)
+                t_rel = t - onset
                 mask = (t_rel >= -t_before) & (t_rel <= t_after)
                 label, color, _marker, _dash = S.controller_style(tag, thesis=thesis)
                 actual = _series(rows, actual_col, scale)

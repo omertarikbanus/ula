@@ -1,10 +1,14 @@
-"""Unit tests for QuadrupedWBC-v2 manifest loading in evaluation/core/_rl_eval.py."""
+"""Unit tests for evaluation/core/_rl_eval.py."""
+import csv
 import json
+import sys
 import types
 
+import numpy as np
 import pytest
 
 from evaluation.core import _rl_eval
+from evaluation.core import metrics as M
 
 
 def _write_manifest(directory, payload):
@@ -72,3 +76,51 @@ def test_make_env_passes_v2_settings_and_skips_manifest_for_v0(tmp_path, monkeyp
     assert seen[-1][0] == "QuadrupedWBC-v2"
     assert seen[-1][1]["obs_blocks"] == "est_foot"
     assert seen[-1][1]["contact_flags"] == "estimate"
+
+
+class _PooledEnv:
+    """Two episodes with onset at 0.5 s; env 0 falls 0.1 s later, env 1 never."""
+
+    def reset(self):
+        self.step_count = 0
+        return np.zeros((2, 1))
+
+    def step(self, action):
+        self.step_count += 1
+        t = 0.01 * self.step_count
+        infos = [{"sim_time": t, "force_onset": 0.5, "force_applied": np.zeros(3),
+                  "body_height": 0.3, "x_velocity": 0.5,
+                  "fall": float(i == 0 and t >= 0.6)} for i in range(2)]
+        return np.zeros((2, 1)), np.zeros(2), np.zeros(2, dtype=bool), infos
+
+    def close(self):
+        pass
+
+
+def test_pooled_survival_time_stops_at_the_first_fall(tmp_path, monkeypatch):
+    model = types.SimpleNamespace(predict=lambda obs, deterministic: (np.zeros((2, 1)), None))
+    monkeypatch.setattr(_rl_eval, "_make_env", lambda *a, **kw: (model, _PooledEnv()))
+    monkeypatch.setattr(_rl_eval.time, "sleep", lambda s: None)
+    args = types.SimpleNamespace(runs=2, seed=0, nominal_speed=0.5, randomize_init=False,
+                                 action_ablation="none", episode_offset=0)
+    summary = tmp_path / "summary.csv"
+    sf = open(summary, "w", newline="")
+    sw = csv.DictWriter(sf, fieldnames=_rl_eval.SUMMARY_COLS, extrasaction="ignore")
+    sw.writeheader()
+
+    _rl_eval._run_vectorised(args, "[simulation]\n", "m.zip", None, sw, sf, tmp_path)
+
+    with open(summary, newline="") as f:
+        fallen, survivor = list(csv.DictReader(f))
+    assert fallen["survived"] == "0"
+    assert float(fallen["survival_time"]) == pytest.approx(0.1)
+    assert survivor["survived"] == "1"
+    assert float(survivor["survival_time"]) == pytest.approx(M.T_EVAL)
+
+
+def test_rsl_env_is_commanded_at_the_requested_speed(monkeypatch):
+    seen = {}
+    monkeypatch.setitem(sys.modules, "envpool", types.SimpleNamespace(
+        make=lambda task, **kw: seen.update(kw)))
+    _rl_eval._RslVecEnv("cfg.toml", "", 0, 1, 0.5)
+    assert seen["pd_command_vx"] == 0.5
