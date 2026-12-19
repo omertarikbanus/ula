@@ -1,0 +1,73 @@
+<mujoco model="go2">
+  <!-- scene.xml on a height-field ground, for training on bumps. The simulator
+       refills the field "terrain" at every reset (MdlSimDriver::setTerrainHeight);
+       at height 0 it is level at z = 0. The robot, actuators, contacts and sensors
+       must stay identical to scene.xml: test_parameter_parity checks both files. -->
+  <include file="robot.xml" />
+  <compiler angle="radian" autolimits="true" meshdir="./meshes" />
+  <option timestep="0.001" />
+  <statistic meansize="0.233652" extent="1.00882" center="0 0 -0.175588" />
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.3 0.5 0.7" rgb2="0 0 0" width="32"
+      height="192" />
+    <texture type="cube" name="body" builtin="flat" mark="cross" rgb1="0.8 0.6 0.4"
+      rgb2="0.8 0.6 0.4" markrgb="1 1 1" width="127" height="762" />
+    <texture type="2d" name="grid" builtin="checker" rgb1="0.1 0.2 0.3" rgb2="0.2 0.3 0.4"
+      width="512" height="512" />
+    <material name="body" texture="body" texuniform="true" rgba="0.8 0.6 0.4 1" />
+    <material name="grid" texture="grid" texuniform="true" reflectance="0.2" />
+    <!-- A point every 10 cm over x -5..20 m and y -6..6 m, heights within
+         +-10 cm of z = 0: room for any 10 s episode from a spawn at the origin. -->
+    <hfield name="terrain" nrow="121" ncol="251" size="12.5 6 0.2 0.1" />
+  </asset>
+  <worldbody>
+    <!-- Below the field: a floor at z = 0 would fill every dip. -->
+    <geom name="floor" pos="0 0 -0.2" size="0 0 1" type="plane" material="grid"
+      friction="1.0 0.005 0.0001" />
+    <geom name="terrain" type="hfield" hfield="terrain" pos="7.5 0 -0.1" material="grid"
+      friction="1.0 0.005 0.0001" />
+    <light name="spotlight" target="go2/base_link_inertia" pos="0 -6 6" dir="0 0 -1" cutoff="30"
+      diffuse="0.8 0.8 0.8" mode="targetbodycom" />
+  </worldbody>
+  <actuator>
+    <motor name="go2/abad_1_torque" joint="go2/abad_1_joint" forcelimited="true"
+      forcerange="-23.7 23.7" />
+    <motor name="go2/hip_1_joint" joint="go2/hip_1_joint" forcelimited="true"
+      forcerange="-23.7 23.7" />
+    <motor name="go2/knee_1_joint" joint="go2/knee_1_joint" forcelimited="true"
+      forcerange="-45.43 45.43" />
+    <motor name="go2/abad_2_torque" joint="go2/abad_2_joint" forcelimited="true"
+      forcerange="-23.7 23.7" />
+    <motor name="go2/hip_2_joint" joint="go2/hip_2_joint" forcelimited="true"
+      forcerange="-23.7 23.7" />
+    <motor name="go2/knee_2_joint" joint="go2/knee_2_joint" forcelimited="true"
+      forcerange="-45.43 45.43" />
+    <motor name="go2/abad_3_torque" joint="go2/abad_3_joint" forcelimited="true"
+      forcerange="-23.7 23.7" />
+    <motor name="go2/hip_3_joint" joint="go2/hip_3_joint" forcelimited="true"
+      forcerange="-23.7 23.7" />
+    <motor name="go2/knee_3_joint" joint="go2/knee_3_joint" forcelimited="true"
+      forcerange="-45.43 45.43" />
+    <motor name="go2/abad_4_torque" joint="go2/abad_4_joint" forcelimited="true"
+      forcerange="-23.7 23.7" />
+    <motor name="go2/hip_4_joint" joint="go2/hip_4_joint" forcelimited="true"
+      forcerange="-23.7 23.7" />
+    <motor name="go2/knee_4_joint" joint="go2/knee_4_joint" forcelimited="true"
+      forcerange="-45.43 45.43" />
+  </actuator>
+  <contact>
+    <exclude body1="go2/hip_1" body2="go2/base_link_inertia" />
+    <exclude body1="go2/hip_2" body2="go2/base_link_inertia" />
+    <exclude body1="go2/hip_3" body2="go2/base_link_inertia" />
+    <exclude body1="go2/hip_4" body2="go2/base_link_inertia" />
+    <exclude body1="go2/knee_1" body2="go2/base_link_inertia" />
+    <exclude body1="go2/knee_2" body2="go2/base_link_inertia" />
+    <exclude body1="go2/knee_3" body2="go2/base_link_inertia" />
+    <exclude body1="go2/knee_4" body2="go2/base_link_inertia" />
+  </contact>
+  <sensor>
+    <accelerometer name="acc" site="sensorsurf" />
+    <gyro site="sensorsurf" />
+    <framequat name="quat" objtype="body" objname="go2/base_link_inertia" />
+  </sensor>
+</mujoco>

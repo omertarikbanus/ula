@@ -636,6 +636,10 @@ double RLPipelineRuntime::groundFriction() const {
   return simHWGetGroundFriction(sim_driver_);
 }
 
+void RLPipelineRuntime::setTerrainHeight(double height) {
+  simHWSetTerrainHeight(sim_driver_, height);
+}
+
 double RLPipelineRuntime::baseContactForceNorm() const {
   return simHWGetBaseContactForceNorm(sim_driver_);
 }

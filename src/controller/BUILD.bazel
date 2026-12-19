@@ -202,6 +202,7 @@ cc_library(
     ],
     hdrs = [
         "src/hardware/mujocohw/MdlSimDriver.hh",
+        "src/hardware/mujocohw/RoughTerrain.hh",
         "src/hardware/mujocohw/SimClockHW.hh",
         "src/hardware/mujocohw/SimIMUHW.hh",
         "src/hardware/mujocohw/SimMotorHW.hh",
@@ -431,6 +432,24 @@ cc_test(
         ":controllers",
         ":dynamics",
         ":headers",
+    ],
+)
+
+cc_test(
+    name = "test_rough_terrain",
+    srcs = [
+        "src/hardware/mujocohw/RoughTerrain.hh",
+        "src/tests/test_rough_terrain.cc",
+    ],
+    copts = ["-UNDEBUG"],
+    data = glob(["models/go2/meshes/*"]) + [
+        "models/go2/robot.xml",
+        "models/go2/scene_rough.xml",
+    ],
+    includes = ["src/hardware/mujocohw"],
+    deps = [
+        "@mujoco//:mujoco_lib",
+        "@mujoco//:mujoco_stl_decoder_plugin_lib",
     ],
 )
 

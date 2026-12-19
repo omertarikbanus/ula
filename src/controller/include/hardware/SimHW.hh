@@ -58,6 +58,9 @@ void simHWAddBaseLinearVelocityXY(MdlSimDriver* driver, double vx, double vy);
 void simHWSetFriction(MdlSimDriver* driver, double mu);
 // Sliding friction of the ground plane geom as declared by the MJCF.
 double simHWGetGroundFriction(MdlSimDriver* driver);
+// Bump height (m, peak to peak) of the ground drawn at every later reset;
+// above zero the model needs a height field named "terrain".
+void simHWSetTerrainHeight(MdlSimDriver* driver, double height);
 // Per-joint [abad, hip, knee] actuator force range, applied at every physics
 // step by MuJoCo's ctrl clamp.
 // Norm of the net contact force on the floating-base body (world frame).

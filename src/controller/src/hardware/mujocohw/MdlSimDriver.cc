@@ -31,6 +31,7 @@
 #include <sys/select.h>
 #include <sys/time.h>
 
+#include "RoughTerrain.hh"
 #include "SimClockHW.hh"
 #include "rtcore/ModuleManager.hh"
 #include "rtcore/quaternion.h"
@@ -685,6 +686,21 @@ void MdlSimDriver::_createSimulation() {
       "go2/knee_1", "go2/knee_2", "go2/knee_3", "go2/knee_4"};
   for (int leg = 0; leg < 4; ++leg) {
     _knee_body_ids[leg] = mj_name2id(_model, mjOBJ_BODY, kKneeBodyNames[leg]);
+  }
+  _terrain_hfield = mj_name2id(_model, mjOBJ_HFIELD, "terrain");
+  _terrain_geom = mj_name2id(_model, mjOBJ_GEOM, "terrain");
+  if (_terrain_hfield >= 0) {
+    // FillRoughTerrain places the grid by the geom's position alone.
+    const mjtNum* q = _terrain_geom >= 0 ? _model->geom_quat + 4 * _terrain_geom
+                                         : nullptr;
+    if (!q || _model->geom_dataid[_terrain_geom] != _terrain_hfield ||
+        _model->geom_bodyid[_terrain_geom] != 0 || q[0] != 1.0 || q[1] != 0.0 ||
+        q[2] != 0.0 || q[3] != 0.0) {
+      throw std::runtime_error(
+          "height field 'terrain' needs an unrotated world geom named 'terrain'");
+    }
+    std::seed_seq seq{_run_seed, static_cast<unsigned int>(_env_id), 0x7e44a1u};
+    _terrain_rng.seed(seq);
   }
 
   if (hasSimConfig) {
@@ -1470,6 +1486,7 @@ void MdlSimDriver::_destroySimulation() {
     _model = nullptr;
   }
   _knee_body_ids.fill(-1);
+  _terrain_hfield = _terrain_geom = -1;
 
   _closeVideo();
   if (_render_initialized) {
@@ -2280,6 +2297,13 @@ void MdlSimDriver::resetSimulation() {
   if (static_cast<int>(_reset_qvel.size()) == _model->nv) {
     std::copy(_reset_qvel.begin(), _reset_qvel.end(), _data->qvel);
   }
+  if (_terrain_hfield >= 0) {
+    // A new ground every episode, level around the spawn point.
+    quadruped::FillRoughTerrain(_model, _terrain_hfield, _terrain_geom,
+                                _terrain_height, _data->qpos[0], _data->qpos[1],
+                                _terrain_rng);
+    if (_render_initialized) mjr_uploadHField(_model, &_con, _terrain_hfield);
+  }
   mj_forward(_model, _data);
   _sampleExternalForceOnset();
   _external_force_next_time =
@@ -2408,6 +2432,26 @@ void MdlSimDriver::setFriction(double mu) {
   for (int g = 0; g < _model->ngeom; ++g) {
     _model->geom_friction[3 * g] = mu;
   }
+}
+
+void MdlSimDriver::setTerrainHeight(double height) {
+  if (!std::isfinite(height) || height < 0.0) {
+    throw std::invalid_argument("terrain height must be finite and >= 0");
+  }
+  if (height > 0.0 && _terrain_hfield < 0) {
+    throw std::invalid_argument(
+        "terrain height > 0 needs a model with a height field named 'terrain', "
+        "such as models/go2/scene_rough.xml");
+  }
+  if (_model && _terrain_hfield >= 0) {
+    const double base = _model->geom_pos[3 * _terrain_geom + 2];
+    const double top = base + _model->hfield_size[4 * _terrain_hfield + 2];
+    if (base > -0.5 * height || top < 0.5 * height) {
+      throw std::invalid_argument(
+          "terrain height exceeds the range of the 'terrain' height field");
+    }
+  }
+  _terrain_height = height;
 }
 
 // The ground plane's sliding friction, read straight from the MJCF. This is
