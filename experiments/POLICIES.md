@@ -21,6 +21,10 @@ name (`data/<name>/`, `RUN.md` there).
 | `00` | Residual policy over MPC+WBIC ("Ours" in the paper): `QuadrupedWBC-v0`, 54 observations, 25 actions, Epsilon's recipe (`envpool_train_ramp123.toml`, 85 M steps, flags in `experiments/README.md`). Major version `00` is the paper's Epsilon line, named before this scheme (`epsilon_s0`-`s2`). |
 | `01` | Estimator-observations pilot (`docs/controller/docs/ESTIMATOR_OBSERVATIONS_DESIGN.md`): family 00's recipe on `QuadrupedWBC-v2` (93 inputs). The major version is the condition: `01` B, `02` E1, `03` E2, `04` P1, `05` T, `06` C0, `07` C2, `08` C3. |
 
+Families 00 and 01 were trained with the policy's own velocity residual added to
+input 0, the forward-speed command. The environment now writes the user's command
+there, so evaluate those two families with the code before that change (`8ac1adf`).
+
 ## Versions
 
 | policy | what changed | seed | parent | status |

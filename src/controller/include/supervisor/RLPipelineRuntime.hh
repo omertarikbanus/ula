@@ -109,7 +109,7 @@ class RLPipelineRuntime {
   // the evaluation harness so one vectorised pool samples several limit
   // cycles instead of replaying one; a no-op when left alone.
   void setPolicyBaseVelocity(const quadruped::RlDesiredVelocity& base);
-  quadruped::RlDesiredVelocity policyBaseVelocity() const;
+  quadruped::RlDesiredVelocity baseVelocity() const;
   void setFootForces(const quadruped::FootForceTargets& forces);
   void setFootstepResiduals(const quadruped::FootstepResiduals& residuals);
   void setPhaseDelta(float delta);

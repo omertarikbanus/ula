@@ -61,9 +61,9 @@ RESIDUAL_WBC_CONTROLLER_DT = 0.002
 # consumes them, and this exporter refuses a source that needs them.
 RESIDUAL_WBC_OBS_LAYOUT = [
     {"indices": [0], "name": "cmd_vx",
-     "note": "effective desired body-frame forward velocity after the previous "
-             "action's residual and clipping -- NOT the raw user command, and not "
-             "synchronised with the action computed from this observation"},
+     "note": "the user's body-frame forward velocity command; policy families "
+             "00 and 01 were trained with the previous action's residual and "
+             "clipping applied to it"},
     {"indices": [1, 3], "name": "v_body",
      "note": "estimated body-frame linear velocity"},
     {"indices": [4, 6], "name": "omega_body",

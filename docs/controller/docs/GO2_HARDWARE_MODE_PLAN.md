@@ -140,7 +140,7 @@ Critical hardware-relevant facts (from the RL-mode inspection):
   motor measurements, with heading-mode command semantics (heading-rate =
   `0.5·wrapToPi(ψ_des−ψ)` clamped ±1; commands zeroed when `hypot(vx,vy) ≤
   0.2`).
-- WBC-line obs layout (54): `[cmd_vx_eff (1) | v_body (3) | ω_body (3) | rpy
+- WBC-line obs layout (54): `[cmd_vx (1) | v_body (3) | ω_body (3) | rpy
   (3) | q (12) | qd (12) | gait contact flags (4) | foot pos body (12) |
   sin/cos phase (2) | z (1) | desired_h (1)]`, raw (unnormalized); the
   normalization lives **only** in the `*_vecnormalize.pkl` artifact (SB3

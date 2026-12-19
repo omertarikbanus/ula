@@ -219,8 +219,8 @@ void RLPipelineRuntime::setPolicyBaseVelocity(
   }
 }
 
-quadruped::RlDesiredVelocity RLPipelineRuntime::policyBaseVelocity() const {
-  return rl_command_source_ ? rl_command_source_->policyBaseVelocity()
+quadruped::RlDesiredVelocity RLPipelineRuntime::baseVelocity() const {
+  return rl_command_source_ ? rl_command_source_->baseVelocity()
                             : quadruped::RlDesiredVelocity{};
 }
 

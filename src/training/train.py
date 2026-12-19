@@ -475,10 +475,6 @@ def parse_args():
     parser.add_argument("--ent-coef", type=float,
                         default=0.01 if unitree else None,
                         help="Override PPO entropy coefficient for this run")
-    parser.add_argument("--recovery-reward", action="store_true",
-                        help="Track the fixed user vx command and remove the slow-gait reward incentive.")
-    parser.add_argument("--recovery-target-vx", type=float, default=0.8,
-                        help="Fixed user vx for --recovery-reward; must match the training command.")
     parser.add_argument("--freeze-normalization", action="store_true",
                         help="Keep the loaded observation and reward statistics fixed during continuation.")
     parser.add_argument("--gae-lambda", type=float, default=None,
@@ -655,10 +651,6 @@ def main():
             env_config=env_config,
         )
         
-        if args.recovery_reward:
-            from common.recovery_reward import RecoveryReward
-            env = RecoveryReward(env, target_vx=args.recovery_target_vx)
-
         if args.action_ablation != "none":
             if not args.env_name.startswith("QuadrupedWBC"):
                 raise ValueError(
