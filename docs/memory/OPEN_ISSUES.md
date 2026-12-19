@@ -88,6 +88,13 @@ being trained as `pi_00_0100` (`experiments/POLICIES.md`):
   would pay 0.11-0.15 per step (13-16 % of their reward).
 Proof: `data/limitfix/` (`REPORT.md`, rollouts, `scripts/`).
 
+**Footstep targets move late in the swing (not fixed).** `pi_00_0100` moves
+its footstep target 6-12 cm inward in the last ~45 ms of each swing, too late
+for the foot to follow, so feet land 3-12 cm from the final target. With the
+footstep offsets zeroed they land within 2 cm. Before `fix/footstep-reach`, HR
+planned beyond the leg's reach in 11-13 % of steps; its knee reaches the limit
+late in stance, as the body passes over the foot, not at touchdown.
+
 **`footContactState` misses calf-mesh load.** It counts only the foot spheres,
 which carry 37.8 % of m*g while walking (knee body: all of it). v2 uses
 knee-body forces; v1 and `quadruped_pd.h` still use `footContactState`, whose

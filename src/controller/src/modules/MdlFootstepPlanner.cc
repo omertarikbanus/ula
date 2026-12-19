@@ -5,6 +5,7 @@
 #include "modules/MdlFootstepPlanner.hh"
 
 #include <algorithm>
+#include <cmath>
 
 #include <Eigen/Dense>
 #include <Eigen/Geometry>
@@ -16,6 +17,25 @@
 #include "rtcore/ModuleManager.hh"
 
 namespace quadruped {
+
+namespace {
+
+// Keep swing targets this far inside the leg's reach, so the knee is not at
+// its limit at touchdown (2 cm keeps it about 0.2 rad clear on the Go2).
+constexpr float kReachMargin = 0.02f;
+
+// Farthest the foot can be from the abad joint: the thigh-to-foot distance is
+// largest at the knee's straightest limit, and the leg plane sits
+// abad + knee-y offset from the abad axis.
+float legReach(const Quadruped<float>& quad) {
+  const float l2 = quad._hipLinkLength;
+  const float l3 = quad._kneeLinkLength;
+  const float d = quad._abadLinkLength + quad._kneeLinkY_offset;
+  return std::sqrt(l2 * l2 + l3 * l3 +
+                   2.0f * l2 * l3 * std::cos(quad._kneeLowerLimit) + d * d);
+}
+
+}  // namespace
 
 MdlFootstepPlanner::MdlFootstepPlanner()
     : Module(FOOTSTEPPLANNER_NAME, 0, MULTI_USER) {
@@ -115,10 +135,20 @@ void MdlFootstepPlanner::update() {
           std::clamp(gait.swing_phase[leg], 0.0f, 1.0f);
       const float swing_time_remaining =
           std::max((1.0f - clamped_phase) * swing_duration, 0.0f);
+      // Nominal foothold: under the thigh joint, i.e. natural stance width.
+      Eigen::Vector3f nominal = hip;
+      if (leg_data.quadruped) {
+        nominal[1] += Quadruped<float>::getSideSign(leg) *
+                      (leg_data.quadruped->_abadLinkLength +
+                       leg_data.quadruped->_kneeLinkY_offset);
+      }
+      // Where the hip will be at mid-stance: rotated by +yaw_rate * T / 2,
+      // as in ConvexMPCLocomotion (its coordinateRotation is passive, so
+      // the -yaw_rate there is an active +yaw_rate here).
       const Eigen::AngleAxisf yaw_correction(
-          -yaw_rate_des * stance_duration * 0.5f,
+          yaw_rate_des * stance_duration * 0.5f,
           Eigen::Vector3f::UnitZ());
-      const Eigen::Vector3f p_yaw_corrected = yaw_correction * hip;
+      const Eigen::Vector3f p_yaw_corrected = yaw_correction * nominal;
       Eigen::Vector3f commanded_velocity_body = Rwb.transpose() * v_des_world;
       commanded_velocity_body[2] = 0.0f;
       Eigen::Vector3f foot_target_world =
@@ -134,7 +164,7 @@ void MdlFootstepPlanner::update() {
       // forward kick, 20260913_ours_add_v1_n30). Policy residuals are still
       // added after this clamp and are bounded separately by
       // residual_xy_scale, so widening it moves the PRIOR the policy corrects,
-      // not the policy's own authority.
+      // not the policy's own authority. The reach clamp below bounds both.
       constexpr float kPRelMax = 0.30f;
       float pfx_rel =
           v_world[0] * 0.5f * stance_duration +
@@ -146,14 +176,32 @@ void MdlFootstepPlanner::update() {
           0.03f * (v_world[1] - v_des_world[1]) +
           (0.5f * base_pos[2] / kGravity) *
               (-v_world[0] * yaw_rate_des);
-      pfx_rel = std::clamp(pfx_rel, -kPRelMax, kPRelMax) +
-                residuals.offsets[leg][0];
-      pfy_rel = std::clamp(pfy_rel, -kPRelMax, kPRelMax) +
-                residuals.offsets[leg][1];
+      // The policy observes the body frame, so its offsets are in body axes:
+      // rotate them by the heading.
+      const Eigen::Vector2f residual_world =
+          Eigen::Rotation2Df(std::atan2(Rwb(1, 0), Rwb(0, 0))) *
+          Eigen::Vector2f(residuals.offsets[leg][0], residuals.offsets[leg][1]);
+      pfx_rel = std::clamp(pfx_rel, -kPRelMax, kPRelMax) + residual_world[0];
+      pfy_rel = std::clamp(pfy_rel, -kPRelMax, kPRelMax) + residual_world[1];
 
       foot_target_world[0] += pfx_rel;
       foot_target_world[1] += pfy_rel;
       foot_target_world[2] = -0.003f;
+
+      // Pull the target toward the hip, sideways and forward only, until the
+      // leg can reach it.
+      if (leg_data.quadruped) {
+        const Eigen::Vector3f hip_world = base_pos + Rwb * hip;
+        Eigen::Vector3f rel = foot_target_world - hip_world;
+        const float reach = legReach(*leg_data.quadruped) - kReachMargin;
+        const float max_horizontal =
+            std::sqrt(std::max(reach * reach - rel[2] * rel[2], 0.0f));
+        const float horizontal = rel.head<2>().norm();
+        if (horizontal > max_horizontal) {
+          rel.head<2>() *= max_horizontal / horizontal;
+          foot_target_world = hip_world + rel;
+        }
+      }
 
       swing_traj.setFinalPosition(foot_target_world);
       swing_traj.setHeight(kSwingHeight);
