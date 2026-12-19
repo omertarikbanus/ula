@@ -137,6 +137,8 @@ class RLPipelineRuntime {
   void addBaseLinearVelocityXY(double vx, double vy);
   void setFriction(double mu);
   double groundFriction() const;
+  // Bump height (m) of the ground drawn at every later resetEpisode().
+  void setTerrainHeight(double height);
   double baseContactForceNorm() const;
   // Seconds per control tick (one stepFrame()).
   double stepPeriodSeconds() const;

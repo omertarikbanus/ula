@@ -69,11 +69,19 @@ struct RLConstants {
   // v2: the 54 inputs, then est_foot (12), est_body (3), torque (12) and
   // true_foot (12), in that order.
   static constexpr int kExtendedObservationDim = 93;
+  // v3: v2, then est_leg (12).
+  static constexpr int kLegObservationDim = 105;
 };
 
-// The blocks of the v2 tail, in observation order. `obs_blocks` is a comma
+// The blocks of the v2/v3 tail, in observation order. `obs_blocks` is a comma
 // list of these names; a block left out is written as zeros.
-enum ObsBlock { kEstFoot = 1, kEstBody = 2, kTorque = 4, kTrueFoot = 8 };
+enum ObsBlock {
+  kEstFoot = 1,
+  kEstBody = 2,
+  kTorque = 4,
+  kTrueFoot = 8,
+  kEstLeg = 16
+};
 
 inline int ParseObsBlocks(const std::string& list) {
   int mask = 0;
@@ -86,10 +94,12 @@ inline int ParseObsBlocks(const std::string& list) {
     else if (name == "est_body") mask |= kEstBody;
     else if (name == "torque") mask |= kTorque;
     else if (name == "true_foot") mask |= kTrueFoot;
+    else if (name == "est_leg") mask |= kEstLeg;
     else {
       throw std::invalid_argument(
           "unknown obs_blocks name '" + name +
-          "'; expected a comma list of est_foot, est_body, torque, true_foot");
+          "'; expected a comma list of est_foot, est_body, torque, true_foot, "
+          "est_leg");
     }
     pos = end + 1;
   }
@@ -349,9 +359,16 @@ class QuadrupedWBCEnvFns {
         // estimator blocks selected by obs_blocks, in place of the privileged
         // tail. Turns the disturbance estimator on; it never feeds control.
         "extended_observations"_.Bind(false),
-        // Comma list from est_foot, est_body, torque, true_foot. Blocks not
-        // listed are zeros. Needs extended_observations.
+        // true -> 105-dim (QuadrupedWBC-v3): v2 plus est_leg, the per-leg
+        // force estimate. Needs extended_observations.
+        "leg_observations"_.Bind(false),
+        // Comma list from est_foot, est_body, torque, true_foot and (v3)
+        // est_leg. Blocks not listed are zeros. Needs extended_observations.
         "obs_blocks"_.Bind(std::string("")),
+        // Bump height (m, peak to peak) of the top terrain level; 0 keeps the
+        // ground flat. Above 0 the sim config's model needs the "terrain"
+        // height field (models/go2/scene_rough.xml).
+        "terrain_max_height"_.Bind(0.0),
         // Source of inputs 34-37: schedule (the gait schedule), none (zeros),
         // truth (floor force on the foot above kContactForceN) or estimate
         // (hysteresis on distLegForce() world z).
@@ -375,7 +392,9 @@ class QuadrupedWBCEnvFns {
   static decltype(auto) StateSpec(const Config& conf) {
     mjtNum inf = std::numeric_limits<mjtNum>::infinity();
     const int obs_n = conf["extended_observations"_]
-                          ? RLConstants::kExtendedObservationDim
+                          ? (conf["leg_observations"_]
+                                 ? RLConstants::kLegObservationDim
+                                 : RLConstants::kExtendedObservationDim)
                           : conf["privileged_observations"_]
                                 ? RLConstants::kObservationDim
                                 : RLConstants::kActorObservationDim;
@@ -402,6 +421,8 @@ class QuadrupedWBCEnvFns {
                     // 1 when the floor's world-z force on the foot is above
                     // kContactForceN.
                     "info:contact_true"_.Bind(Spec<mjtNum>({4})),
+                    // Bump height of this episode's ground (m, peak to peak).
+                    "info:terrain_height"_.Bind(Spec<mjtNum>({-1})),
                     // legged_gym's time_out_buf. EnvPool's own `trunc` counts
                     // steps since reset, which the recipe's randomised first
                     // episode length makes wrong, so the flag is explicit.
@@ -512,6 +533,14 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   float contact_est_on_n_{};   // set from config; defaults live in DefaultConfig
   float contact_est_off_n_{};
   std::array<bool, RLConstants::kNumLegs> contact_est_{};
+  bool leg_observations_{false};
+  // Terrain curriculum: this robot's bump level, from 0 (flat) to
+  // kTerrainLevels - 1 (terrain_max_height), and where its episode started.
+  static constexpr int kTerrainLevels = 9;
+  double terrain_max_height_{0.0};
+  int terrain_level_{0};
+  std::array<double, 2> episode_start_xy_{};
+  std::mt19937 terrain_gen_;
 
  public:
   QuadrupedWBCEnv(const Spec& spec, int env_id)
@@ -551,6 +580,18 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     }
     if (obs_blocks_ != 0 && !extended_observations_) {
       throw std::invalid_argument("obs_blocks needs extended_observations");
+    }
+    leg_observations_ = spec.config["leg_observations"_];
+    if (leg_observations_ && !extended_observations_) {
+      throw std::invalid_argument("leg_observations needs extended_observations");
+    }
+    if ((obs_blocks_ & kEstLeg) && !leg_observations_) {
+      throw std::invalid_argument(
+          "obs_blocks est_leg needs QuadrupedWBC-v3 (leg_observations)");
+    }
+    terrain_max_height_ = spec.config["terrain_max_height"_];
+    if (!std::isfinite(terrain_max_height_) || terrain_max_height_ < 0.0) {
+      throw std::invalid_argument("terrain_max_height must be finite and >= 0");
     }
     if (extended_observations_ && spec.config["privileged_observations"_]) {
       throw std::invalid_argument(
@@ -621,12 +662,22 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
                         static_cast<std::uint32_t>(env_id_), 0x9E3779B9U};
       pose_gen_.seed(seq);
     }
+    {
+      std::seed_seq seq{static_cast<std::uint32_t>(spec.config["seed"_]),
+                        static_cast<std::uint32_t>(env_id_), 0x7E44A1U};
+      terrain_gen_.seed(seq);
+    }
     if (runtime_) {
       friction_ = runtime_->groundFriction();
       if (randomize_friction_) {
         friction_ = FrictionRandomisation::Sample(
             friction_, static_cast<unsigned>(spec.config["seed"_]), &gen_);
         runtime_->setFriction(friction_);
+      }
+      if (terrain_max_height_ > 0.0) {
+        // Fails here, at make(), when the scene cannot hold the top level.
+        runtime_->setTerrainHeight(terrain_max_height_);
+        runtime_->setTerrainHeight(0.0);
       }
     }
 
@@ -706,7 +757,42 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     runtime_->stepFrame();
   }
 
+  double TerrainHeight_() const {
+    return terrain_max_height_ * terrain_level_ / (kTerrainLevels - 1);
+  }
+
+  // legged_gym's terrain curriculum (Rudin et al. 2022), per robot: a fall
+  // drops it one level; an episode that ran to the time limit and covered at
+  // least half its commanded distance lifts it one, and past the top level it
+  // restarts at a random level so easier ground stays in the mix. Called at
+  // reset, while the simulator still holds the episode's final pose.
+  void UpdateTerrainLevel_() {
+    if (!done_ || elapsed_step_ == 0) return;  // no finished episode
+    if (last_done_reason_ == "unhealthy" ||
+        last_done_reason_ == "nonfinite_reward") {
+      terrain_level_ = std::max(terrain_level_ - 1, 0);
+      return;
+    }
+    if (last_done_reason_ != "timeout") return;
+    const SimRobotState end = runtime_->robotState();
+    const double walked = std::hypot(end.base_pos[0] - episode_start_xy_[0],
+                                     end.base_pos[1] - episode_start_xy_[1]);
+    const auto cmd = runtime_->baseVelocity().body_velocity;
+    const double seconds =
+        elapsed_step_ * frame_skip_ * runtime_->stepPeriodSeconds();
+    if (walked < 0.5 * std::hypot(cmd[0], cmd[1]) * seconds) return;
+    terrain_level_ =
+        terrain_level_ + 1 < kTerrainLevels
+            ? terrain_level_ + 1
+            : std::uniform_int_distribution<int>(0, kTerrainLevels - 1)(
+                  terrain_gen_);
+  }
+
   void Reset() override {
+    if (runtime_ && terrain_max_height_ > 0.0) {
+      UpdateTerrainLevel_();  // before done_ and elapsed_step_ are cleared
+      runtime_->setTerrainHeight(TerrainHeight_());
+    }
     last_action_vector_.clear();
     prev_action_vector_.clear();
     last_penalties_.fill(static_cast<mjtNum>(0.0));
@@ -776,6 +862,10 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       base.body_velocity[0] = static_cast<float>(
           static_cast<double>(base.body_velocity[0]) + jitter(init_gen_));
       runtime_->setPolicyBaseVelocity(base);
+    }
+    if (runtime_ && terrain_max_height_ > 0.0) {
+      const SimRobotState start = runtime_->robotState();
+      episode_start_xy_ = {start.base_pos[0], start.base_pos[1]};
     }
     WriteState(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     UpdateRewardReferences();
@@ -1054,6 +1144,12 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       for (float tau : torque) write_value(static_cast<mjtNum>(tau));
       const bool on_true_foot = runtime_ && (obs_blocks_ & kTrueFoot);
       write_forces(on_true_foot, foot_forces);
+      if (leg_observations_) {
+        // v3: the per-leg estimate, framed and bounded like true_foot.
+        const bool on_est_leg = wbic && (obs_blocks_ & kEstLeg);
+        write_forces(on_est_leg, on_est_leg ? wbic->distLegForce()
+                                            : std::array<float, 12>{});
+      }
       return;
     }
 
@@ -1281,6 +1377,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
               static_cast<mjtNum*>(state["info:leg_force_est"_].Data()));
     std::copy(contact_true.begin(), contact_true.end(),
               static_cast<mjtNum*>(state["info:contact_true"_].Data()));
+    state["info:terrain_height"_] = TerrainHeight_();
     state["info:time_out"_] =
         (done_ && last_done_reason_ == "timeout") ? 1 : 0;
     const mjtNum qw = truth.base_quat_wxyz[0];

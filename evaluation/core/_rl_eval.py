@@ -90,6 +90,7 @@ OBS_DIM_TO_ENV = {
     54: "QuadrupedWBC-v0",
     61: "QuadrupedWBC-v1",
     93: "QuadrupedWBC-v2",
+    105: "QuadrupedWBC-v3",
 }
 DEFAULT_ENV_NAME = "QuadrupedWBC-v0"
 ACTION_ABLATIONS = ("none", "zero_action", "zero_grf", "no_velocity",
@@ -208,7 +209,8 @@ def _make_env(config_path, overlay, seed, model_path, vecnorm_path, num_envs=1,
                     # common truth-based evaluator rule, not EnvPool's done flag.
                     "terminate_when_unhealthy": terminate_when_unhealthy,
                     **(_v2_env_settings(model_path)
-                       if env_name == "QuadrupedWBC-v2" else {})},
+                       if env_name in ("QuadrupedWBC-v2", "QuadrupedWBC-v3")
+                       else {})},
     )
     # Reconcile observation width before VecNormalize is applied. With the env
     # chosen by width above this is normally a no-op; it remains as the fallback

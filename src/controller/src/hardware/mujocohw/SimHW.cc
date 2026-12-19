@@ -111,6 +111,10 @@ double simHWGetGroundFriction(MdlSimDriver* driver) {
   return driver ? driver->groundFriction() : 0.0;
 }
 
+void simHWSetTerrainHeight(MdlSimDriver* driver, double height) {
+  if (driver) driver->setTerrainHeight(height);
+}
+
 double simHWGetBaseContactForceNorm(MdlSimDriver* driver) {
   return driver ? driver->baseContactForceNorm() : 0.0;
 }

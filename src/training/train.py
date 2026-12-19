@@ -487,11 +487,17 @@ def parse_args():
                              "to use it. Mirrors core/_rl_eval.py's eval-time "
                              "apply_action_ablation index mapping.")
     parser.add_argument("--obs-blocks", type=str, default="",
-                        help="QuadrupedWBC-v2 only: comma-separated extra "
+                        help="QuadrupedWBC-v2/v3 only: comma-separated extra "
                              "observation blocks to populate (default empty).")
     parser.add_argument("--contact-flags", type=str, default="schedule",
-                        help="QuadrupedWBC-v2 only: contact flag source "
+                        help="QuadrupedWBC-v2/v3 only: contact flag source "
                              "(default schedule).")
+    parser.add_argument("--terrain-max-height", type=float, default=0.0,
+                        help="WBC envs: bump height in m of the top terrain "
+                             "level; each robot climbs the levels as it walks "
+                             "and drops one when it falls (default 0, flat). "
+                             "Needs a sim config whose model_path is "
+                             "models/go2/scene_rough.xml.")
     # unitree_rl_gym pins rsl_rl v1.0.2, which consumes the environment's
     # explicitly scaled/clipped observations and raw rewards directly. Keep
     # VecNormalize as the established Gamma default only.
@@ -516,10 +522,15 @@ def main():
         # The controller adjusts the collecting model's optimizer, not the learner's.
         raise ValueError("parallel mode does not support --adaptive-lr; "
                          "pass --adaptive-lr 0 or --no-parallel-mode")
-    if (args.obs_blocks or args.contact_flags != "schedule") and args.env_name != "QuadrupedWBC-v2":
+    if ((args.obs_blocks or args.contact_flags != "schedule")
+            and args.env_name not in ("QuadrupedWBC-v2", "QuadrupedWBC-v3")):
         raise ValueError(
-            "--obs-blocks/--contact-flags require --env-name QuadrupedWBC-v2, "
-            f"got {args.env_name}")
+            "--obs-blocks/--contact-flags require --env-name QuadrupedWBC-v2 "
+            f"or QuadrupedWBC-v3, got {args.env_name}")
+    # With terrain on, also log the bump height episodes ran on
+    # (rollout/terrain_height_mean): the curriculum's progress.
+    monitor_keywords = MONITOR_INFO_KEYWORDS + (
+        ("terrain_height",) if args.terrain_max_height else ())
     signal.signal(signal.SIGTERM, end_like_ctrl_c)
     env = None
     config_stub = None
@@ -615,9 +626,14 @@ def main():
                 env_config["wbc_init_speed_jitter"] = float(args.init_speed_jitter)
                 logging.info("Commanded-speed jitter enabled: +-%.3f m/s",
                              args.init_speed_jitter)
-            if args.env_name == "QuadrupedWBC-v2":
+            if args.env_name in ("QuadrupedWBC-v2", "QuadrupedWBC-v3"):
                 env_config["obs_blocks"] = args.obs_blocks
                 env_config["contact_flags"] = args.contact_flags
+            if args.terrain_max_height:
+                if not wbc_env:
+                    raise ValueError("--terrain-max-height is a WBC-env option; "
+                                     f"{args.env_name} has no terrain")
+                env_config["terrain_max_height"] = args.terrain_max_height
             if args.num_threads > 0:
                 env_config["num_threads"] = args.num_threads
                 logging.info("EnvPool worker threads overridden to %d",
@@ -661,7 +677,7 @@ def main():
                          "neutral on every step", args.action_ablation)
 
         # Monitor raw rewards before normalization; PPO still trains on normalized rewards.
-        env = VecMonitor(env, info_keywords=MONITOR_INFO_KEYWORDS)
+        env = VecMonitor(env, info_keywords=monitor_keywords)
         env, vecnormalize_wrapper = setup_vecnormalize(env, args.use_vecnormalize)
 
         # Create policy kwargs using our utility function
@@ -727,7 +743,7 @@ def main():
         logging.info("Starting training...")
         interrupted = False
         callbacks = [
-            EpisodeInfoLoggingCallback(MONITOR_INFO_KEYWORDS),
+            EpisodeInfoLoggingCallback(monitor_keywords),
             ActionStdLoggingCallback(),
         ]
         if args.recipe == "unitree":

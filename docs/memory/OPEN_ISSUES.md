@@ -14,7 +14,15 @@ in `~/scratch/ula/{speed28_tt28,speed28_parallel}` on TRUBA. Cause unknown.
 after closing one in the same Python process kills the process with no error
 message (2026-12-07, laptop: a loop over `batch_size` values printed only the
 first result; one process per env worked). Training creates one env and is
-unaffected.
+unaffected. Not reproduced on 2026-12-19: `test_terrain.py` makes and closes
+five WBC envs in one pytest process.
+
+**Spawning far from the origin makes robots fall.** With
+`wbc_init_pos_jitter = 1.0` m, 16 of 32 `pi_01_0100` robots fell on flat
+ground within 4 s; at 0.3 m none did (2026-12-17,
+`data/tmp/bumps_261217/walk.py --ground plane --jitter 1.0`). Cause not found.
+The terrain levels avoid it: each robot's ground is redrawn around its spawn
+point instead.
 
 **The paper's push schedule is not what the policies trained on.**
 `docs/controller/docs/ICRA_PAPER_REFERENCE.md` (ceiling schedule) says 2 m/s

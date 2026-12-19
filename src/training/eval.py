@@ -70,9 +70,9 @@ def parse_args():
 
 def setup_evaluation_environment(args):
     """Set up the evaluation environment with proper wrappers."""
-    if args.env_name == "QuadrupedWBC-v2":
+    if args.env_name in ("QuadrupedWBC-v2", "QuadrupedWBC-v3"):
         raise ValueError(
-            "QuadrupedWBC-v2 is not supported by src/training/eval.py because it does not "
+            f"{args.env_name} is not supported by src/training/eval.py because it does not "
             "apply manifest obs_blocks/contact_flags; use evaluation/run.py instead."
         )
     env_config = {}

@@ -94,6 +94,9 @@ public:
   void setFriction(double mu);
   double groundFriction() const;
   double baseContactForceNorm() const;
+  // Bump height (m, peak to peak) of the ground drawn at every later reset.
+  // Above zero it needs the "terrain" height field of scene_rough.xml.
+  void setTerrainHeight(double height);
 
   /** Sets the update period, which is also the integration time step
       between updates */
@@ -200,6 +203,12 @@ private:
   // Cached MuJoCo body ids for go2/knee_1..4 (FR, FL, HR, HL); populated in
   // _createSimulation() and cleared in _destroySimulation().
   std::array<int, 4> _knee_body_ids = {-1, -1, -1, -1};
+  // Height field "terrain" and its geom (scene_rough.xml), refilled with
+  // random bumps of _terrain_height at every reset; -1 when the model has none.
+  int _terrain_hfield = -1;
+  int _terrain_geom = -1;
+  double _terrain_height = 0.0;
+  std::mt19937 _terrain_rng;
   
   // Latest command setting relayed by MotorHW
   MotorHW::cmd_t _cmd[12];

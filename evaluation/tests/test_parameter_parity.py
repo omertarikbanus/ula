@@ -46,8 +46,12 @@ def test_rl_configs_do_not_override_torque(name):
     )
 
 
-def test_mjcf_forcerange_matches_go2():
-    ranges = configscan.mjcf_actuator_forceranges(MODEL_DIR / "scene.xml")
+SCENES = ("scene.xml", "scene_rough.xml")
+
+
+@pytest.mark.parametrize("scene", SCENES)
+def test_mjcf_forcerange_matches_go2(scene):
+    ranges = configscan.mjcf_actuator_forceranges(MODEL_DIR / scene)
     assert len(ranges) == 12, f"expected 12 actuators, found {len(ranges)}"
     for joint, span in ranges.items():
         if "abad" in joint:
@@ -100,11 +104,13 @@ def test_controller_mu_is_configured_with_margin():
     assert 0.0 < CONTROLLER_MU < SIM_MU
 
 
-def test_sim_friction_is_explicit_on_both_contact_surfaces():
+@pytest.mark.parametrize("scene, ground", [("scene.xml", ["floor"]),
+                                           ("scene_rough.xml", ["floor", "terrain"])])
+def test_sim_friction_is_explicit_on_both_contact_surfaces(scene, ground):
     """Both contact surfaces must state the plant friction explicitly."""
     frictions = configscan.mjcf_geom_frictions(MODEL_DIR / "robot.xml")
-    frictions.update(configscan.mjcf_geom_frictions(MODEL_DIR / "scene.xml"))
-    for name in ["go2/foot_1", "go2/foot_2", "go2/foot_3", "go2/foot_4", "floor"]:
+    frictions.update(configscan.mjcf_geom_frictions(MODEL_DIR / scene))
+    for name in ["go2/foot_1", "go2/foot_2", "go2/foot_3", "go2/foot_4", *ground]:
         assert name in frictions, f"{name} does not set friction explicitly"
         assert frictions[name][0] == SIM_MU, f"{name}: {frictions[name]}"
 
@@ -159,13 +165,14 @@ TIMESTEP_S = 0.001
 CONTROLLER_DT_S = 0.002
 
 
-def test_model_declares_its_timestep():
+@pytest.mark.parametrize("scene", SCENES)
+def test_model_declares_its_timestep(scene):
     """Physics fidelity. Independent of the control rate: the baseline falls at
     a 2 ms integration step and is healthy at 1 ms (10/10 vs 1/10 undisturbed).
     """
-    root = ET.parse(MODEL_DIR / "scene.xml").getroot()
+    root = ET.parse(MODEL_DIR / scene).getroot()
     options = [o.get("timestep") for o in root.iter("option") if o.get("timestep")]
-    assert options, "scene.xml does not declare <option timestep=...>"
+    assert options, f"{scene} does not declare <option timestep=...>"
     assert float(options[0]) == TIMESTEP_S
 
 

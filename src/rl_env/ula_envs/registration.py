@@ -12,11 +12,13 @@ from envpool.registration import register
 #                                       estimator's force and torque blocks
 #                                       (selected by obs_blocks); runs the
 #                                       estimator, which never changes control
+#   v3  105 obs                      -- v2 plus est_leg, the per-leg force
+#                                       estimate
 #
 # v0 is v1 with the trailing 7 simulator-truth values withheld; see
 # quadruped_wbc.h.
 for version, privileged, extended in [("v0", False, False), ("v1", True, False),
-                                      ("v2", False, True)]:
+                                      ("v2", False, True), ("v3", False, True)]:
     register(
         task_id=f"QuadrupedWBC-{version}",
         import_path="ula_envs",
@@ -27,6 +29,7 @@ for version, privileged, extended in [("v0", False, False), ("v1", True, False),
         max_episode_steps=1000,
         privileged_observations=privileged,
         extended_observations=extended,
+        leg_observations=version == "v3",
     )
 
 # End-to-end joint-position PD task: an exact recreation of unitree_rl_gym's
