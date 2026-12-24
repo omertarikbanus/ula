@@ -45,10 +45,6 @@ private:
   // SimDriver module is needed to retrieve state and relay torque
   // commands to the joints. 
   MdlSimDriver *_simdriver = nullptr;
-  
-  // Blank command and state structures to be returned for invalid indices
-  cmd_t   _cmd_zero;
-  state_t _state_zero;
 };
   
 #endif
