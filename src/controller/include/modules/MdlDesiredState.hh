@@ -46,7 +46,6 @@ class MdlDesiredState : public rtcore::Module {
  void _ensureDesiredCommand();
  void _resolveModules();
   void _registerLogs();
-  void _unregisterLogs();
   void _updateLogBuffers();
 
   GamepadCommand _gamepad;

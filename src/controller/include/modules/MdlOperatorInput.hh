@@ -71,7 +71,6 @@ class MdlOperatorInput : public rtcore::Module,
   void _loadConfig();
   void _tryAttach(double now);
   void _registerLogs();
-  void _unregisterLogs();
   void _updateLogBuffers();
 
   bool _enabled = false;       // explicit [operator_input] enabled = true

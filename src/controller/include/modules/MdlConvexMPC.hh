@@ -47,7 +47,6 @@ class MdlConvexMPC : public rtcore::Module {
   void _copyOutput();
   void _clearOutput();
   void _registerLogs();
-  void _unregisterLogs();
   void _updateLogBuffers(int mode, bool ran_mpc);
 
   std::unique_ptr<ConvexMPCLocomotion> _convexMPC;

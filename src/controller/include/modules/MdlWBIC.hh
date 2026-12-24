@@ -66,7 +66,6 @@ class MdlWBIC : public rtcore::Module {
   void _ensureWbc();
   void _restoreCartesianCommands(Vec3<float> vdes[4], Mat3<float> kd[4]);
   void _registerLogs();
-  void _unregisterLogs();
   void _updateLogs();
   void _alignSwingStartWithCurrentFoot(LocomotionCtrlData<float>& command,
                                        const StateEstimate<float>& state);

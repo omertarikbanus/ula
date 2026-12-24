@@ -334,9 +334,7 @@ void MdlRLCommandSource::applyCommand_() {
       residuals.offsets[leg][2] = 0.0f;
     }
 
-    // Body-height residual. The only action that reaches pBody_des[2]; without
-    // it the policy could be penalised for its ride height with no channel to
-    // change it, which is how Beta3 settled 4.6 cm below the commanded stance.
+    // Body-height residual: the only action that reaches pBody_des[2].
     desired.height_residual =
         mapRange_(read_action(23), -1.0f, 1.0f, -_height_residual_limit,
                   _height_residual_limit);

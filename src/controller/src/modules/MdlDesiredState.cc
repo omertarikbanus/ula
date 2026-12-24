@@ -5,9 +5,11 @@
 #include "modules/MdlDesiredState.hh"
 
 #include <cstring>
+#include <iterator>
 
 #include "modules/MdlControlParams.hh"
 #include "modules/MdlOperatorInput.hh"
+#include "core/LogVars.hh"
 #include "rtcore/ClockHW.hh"
 #include "rtcore/ConfigTable.hh"
 #include "rtcore/ModuleManager.hh"
@@ -33,8 +35,7 @@ void MdlDesiredState::init() {
 }
 
 void MdlDesiredState::uninit() {
-  _unregisterLogs();
-  _logserver = nullptr;
+  unregisterLogVars(_mgr, _logserver, _logIds, std::size(_logIds));
   _desiredStateCmd.reset();
 }
 
@@ -166,24 +167,6 @@ void MdlDesiredState::_registerLogs() {
   _logIds[6] = _logserver->registerVar(rtcore::LOG_FLOAT, 1, module_name,
                                        "desired_rc_height",
                                        reinterpret_cast<unsigned char*>(&_log_rc_height));
-}
-
-void MdlDesiredState::_unregisterLogs() {
-  if (!_mgr || _mgr->findModule(LOGSERVER_NAME, 0) != _logserver) {
-    _logserver = nullptr;
-  }
-  if (!_logserver) {
-    for (auto& id : _logIds) {
-      id = 0;
-    }
-    return;
-  }
-  for (auto& id : _logIds) {
-    if (id) {
-      _logserver->deleteVar(id);
-      id = 0;
-    }
-  }
 }
 
 void MdlDesiredState::_updateLogBuffers() {

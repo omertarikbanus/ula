@@ -14,9 +14,30 @@
 #include <dynamics/Quadruped.h>
 #include <math.h>
 
+#include <array>
+#include <sstream>
+#include <string>
+
 #include <tinyxml2.h>
 // #include <glog/logging.h>
 using namespace std;
+
+// Reads the xyz of the element's <origin>. False if it is missing; throws, like
+// std::stof, if it does not hold three numbers.
+inline bool readOriginXyz(const tinyxml2::XMLElement *element, std::array<float, 3> &xyz)
+{
+    const tinyxml2::XMLElement *origin = element->FirstChildElement("origin");
+    const char *text = origin ? origin->Attribute("xyz") : nullptr;
+    if (!text) return false;
+    std::stringstream ss(text);
+    for (float &value : xyz)
+    {
+        std::string token;
+        ss >> token;
+        value = std::stof(token);
+    }
+    return true;
+}
 
 template <typename T>
 Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType,
@@ -184,65 +205,29 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType,
         return quadruped;
     }
 
-    std::string abad_2_joint_origin[3];
-    int i = 0;
-    if (!abad_2_joint->FirstChildElement("origin") ||
-        !abad_2_joint->FirstChildElement("origin")->Attribute("xyz")) {
+    std::array<float, 3> abad_2_joint_origin;
+    if (!readOriginXyz(abad_2_joint, abad_2_joint_origin)) {
         std::cout << "[URDF Parser] Missing abad joint origin.";
         return quadruped;
     }
-    std::stringstream abad_2_joint_origin_ss(std::string(abad_2_joint->FirstChildElement("origin")->Attribute("xyz")));
-    while (abad_2_joint_origin_ss.good() && i < 3)
-    {
-        abad_2_joint_origin_ss >> abad_2_joint_origin[i];
-        ++i;
-    }
-    quadruped._bodyLength = stof(abad_2_joint_origin[0]) * 2;
-    quadruped._bodyWidth = abs(stof(abad_2_joint_origin[1])) * 2;
-    // std::cout << abad_2_joint_origin[1] << " jo " << abs(stof(abad_2_joint_origin[1])) * 2 << std::endl;
 
-    std::string hip_2_joint_origin[3];
-    i = 0;
-    if (!hip_2_joint->FirstChildElement("origin") ||
-        !hip_2_joint->FirstChildElement("origin")->Attribute("xyz")) {
+    std::array<float, 3> hip_2_joint_origin;
+    if (!readOriginXyz(hip_2_joint, hip_2_joint_origin)) {
         std::cout << "[URDF Parser] Missing hip joint origin.";
         return quadruped;
     }
-    std::stringstream hip_2_joint_origin_ss(std::string(hip_2_joint->FirstChildElement("origin")->Attribute("xyz")));
-    while (hip_2_joint_origin_ss.good() && i < 3)
-    {
-        hip_2_joint_origin_ss >> hip_2_joint_origin[i];
-        ++i;
-    }
 
-    std::string knee_2_joint_origin[3];
-    i = 0;
-    if (!knee_2_joint->FirstChildElement("origin") ||
-        !knee_2_joint->FirstChildElement("origin")->Attribute("xyz")) {
+    std::array<float, 3> knee_2_joint_origin;
+    if (!readOriginXyz(knee_2_joint, knee_2_joint_origin)) {
         std::cout << "[URDF Parser] Missing knee joint origin.";
         return quadruped;
     }
-    std::stringstream knee_2_joint_origin_ss(std::string(knee_2_joint->FirstChildElement("origin")->Attribute("xyz")));
-    while (knee_2_joint_origin_ss.good() && i < 3)
-    {
-        knee_2_joint_origin_ss >> knee_2_joint_origin[i];
-        ++i;
-    }
 
-    std::string foot_2_joint_origin[3];
-    i = 0;
-    if (!foot_2_joint->FirstChildElement("origin") ||
-        !foot_2_joint->FirstChildElement("origin")->Attribute("xyz")) {
+    std::array<float, 3> foot_2_joint_origin;
+    if (!readOriginXyz(foot_2_joint, foot_2_joint_origin)) {
         std::cout << "[URDF Parser] Missing foot joint origin.";
         return quadruped;
     }
-    std::stringstream foot_2_joint_origin_ss(std::string(foot_2_joint->FirstChildElement("origin")->Attribute("xyz")));
-    while (foot_2_joint_origin_ss.good() && i < 3)
-    {
-        foot_2_joint_origin_ss >> foot_2_joint_origin[i];
-        ++i;
-    }
-    ~i;
 
     if (!footLink || !footLink->FirstChildElement("collision") ||
         !footLink->FirstChildElement("collision")->FirstChildElement("geometry") ||
@@ -254,28 +239,28 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType,
     quadruped._footRadius = stof(std::string(footLink->FirstChildElement("collision")->FirstChildElement("geometry")->FirstChildElement("sphere")->Attribute("radius")));
 
     // Joint lengths for the jacobian
-    quadruped._abadLinkLength = stof(hip_2_joint_origin[1]);
-    quadruped._abadXOffset = stof(hip_2_joint_origin[0]);
-    quadruped._hipLinkLength = -1 * stof(knee_2_joint_origin[2]);
+    quadruped._abadLinkLength = hip_2_joint_origin[1];
+    quadruped._abadXOffset = hip_2_joint_origin[0];
+    quadruped._hipLinkLength = -1 * knee_2_joint_origin[2];
     // sphere_foot: the foot point is the sphere's lowest point, reached from
     // the sphere's centre (the URDF foot joint) along world down. Off: the
     // point sits _footRadius further along the shank, as before.
     quadruped._sphereFoot = sphere_foot;
     quadruped._kneeLinkLength =
-        -1 * stof(foot_2_joint_origin[2]) +
+        -1 * foot_2_joint_origin[2] +
         (sphere_foot ? 0 : quadruped._footRadius);
-    // quadruped._kneeLinkLength = std::sqrt( std::pow(stof(foot_2_joint_origin[2]),2) + std::pow( quadruped._footRadius,2)+ 2*(stof(foot_2_joint_origin[2]))*quadruped._footRadius*cos(145*M_PI/180));
+    // quadruped._kneeLinkLength = std::sqrt( std::pow(foot_2_joint_origin[2],2) + std::pow( quadruped._footRadius,2)+ 2*(foot_2_joint_origin[2])*quadruped._footRadius*cos(145*M_PI/180));
     // TODO @tarik this is defined to be?
 
     // Match the existing leg-frame convention (per robot model calibration).
     // TODO Check this.
-    quadruped._kneeLinkY_offset = -1 * stof(knee_2_joint_origin[1]);
+    quadruped._kneeLinkY_offset = -1 * knee_2_joint_origin[1];
 
     quadruped._kneeLowerLimit = stof(knee_2_joint->FirstChildElement("limit")->Attribute("lower"));
     quadruped._kneeUpperLimit = stof(knee_2_joint->FirstChildElement("limit")->Attribute("upper"));
 
-    quadruped._bodyLength = stof(abad_2_joint_origin[0]) * 2 ;
-    quadruped._bodyWidth = stof(abad_2_joint_origin[1]) * 2; //  + stof(hip_2_joint_origin[1])*2;
+    quadruped._bodyLength = abad_2_joint_origin[0] * 2 ;
+    quadruped._bodyWidth = abad_2_joint_origin[1] * 2; //  + hip_2_joint_origin[1]*2;
     // TODO @tarik this is defined to be?
 
     // spatial inertias
@@ -290,16 +275,13 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType,
         stof(abadLink->FirstChildElement("inertial")->FirstChildElement("inertia")->Attribute("ixz")),
         stof(abadLink->FirstChildElement("inertial")->FirstChildElement("inertia")->Attribute("iyz")),
         stof(abadLink->FirstChildElement("inertial")->FirstChildElement("inertia")->Attribute("izz"));
-    std::string abad_2_com_origin[3];
-    i = 0;
-    std::stringstream abad_2_com_origin_ss(std::string(abadLink->FirstChildElement("inertial")->FirstChildElement("origin")->Attribute("xyz")));
-    while (abad_2_com_origin_ss.good() && i < 3)
-    {
-        abad_2_com_origin_ss >> abad_2_com_origin[i];
-        ++i;
+    std::array<float, 3> abad_2_com_origin;
+    if (!readOriginXyz(abadLink->FirstChildElement("inertial"), abad_2_com_origin)) {
+        std::cout << "[URDF Parser] Missing abad link COM origin.";
+        return quadruped;
     }
 
-    Vec3<T> abadCOM(stof(abad_2_com_origin[0]), stof(abad_2_com_origin[1]), stof(abad_2_com_origin[2])); // LEFT
+    Vec3<T> abadCOM(abad_2_com_origin[0], abad_2_com_origin[1], abad_2_com_origin[2]); // LEFT
 
     SpatialInertia<T> abadInertia(stof(abadLink->FirstChildElement("inertial")->FirstChildElement("mass")->Attribute("value")), abadCOM, abadRotationalInertia);
 
@@ -315,16 +297,13 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType,
         stof(hipLink->FirstChildElement("inertial")->FirstChildElement("inertia")->Attribute("iyz")),
         stof(hipLink->FirstChildElement("inertial")->FirstChildElement("inertia")->Attribute("izz"));
 
-    std::string hip_2_com_origin[3];
-    i = 0;
-    std::stringstream hip_2_com_origin_ss(std::string(hipLink->FirstChildElement("inertial")->FirstChildElement("origin")->Attribute("xyz")));
-    while (hip_2_com_origin_ss.good() && i < 3)
-    {
-        hip_2_com_origin_ss >> hip_2_com_origin[i];
-        ++i;
+    std::array<float, 3> hip_2_com_origin;
+    if (!readOriginXyz(hipLink->FirstChildElement("inertial"), hip_2_com_origin)) {
+        std::cout << "[URDF Parser] Missing hip link COM origin.";
+        return quadruped;
     }
 
-    Vec3<T> hipCOM(stof(hip_2_com_origin[0]), stof(hip_2_com_origin[1]), stof(hip_2_com_origin[2])); // LEFT
+    Vec3<T> hipCOM(hip_2_com_origin[0], hip_2_com_origin[1], hip_2_com_origin[2]); // LEFT
 
     SpatialInertia<T> hipInertia(stof(hipLink->FirstChildElement("inertial")->FirstChildElement("mass")->Attribute("value")), hipCOM, hipRotationalInertia);
 
@@ -340,16 +319,13 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType,
         stof(kneeLink->FirstChildElement("inertial")->FirstChildElement("inertia")->Attribute("iyz")),
         stof(kneeLink->FirstChildElement("inertial")->FirstChildElement("inertia")->Attribute("izz"));
 
-    std::string knee_2_com_origin[3];
-    i = 0;
-    std::stringstream knee_2_com_origin_ss(std::string(kneeLink->FirstChildElement("inertial")->FirstChildElement("origin")->Attribute("xyz")));
-    while (knee_2_com_origin_ss.good() && i < 3)
-    {
-        knee_2_com_origin_ss >> knee_2_com_origin[i];
-        ++i;
+    std::array<float, 3> knee_2_com_origin;
+    if (!readOriginXyz(kneeLink->FirstChildElement("inertial"), knee_2_com_origin)) {
+        std::cout << "[URDF Parser] Missing knee link COM origin.";
+        return quadruped;
     }
 
-    Vec3<T> kneeCOM(stof(knee_2_com_origin[0]), stof(knee_2_com_origin[1]), stof(knee_2_com_origin[2])); // LEFT
+    Vec3<T> kneeCOM(knee_2_com_origin[0], knee_2_com_origin[1], knee_2_com_origin[2]); // LEFT
 
     SpatialInertia<T> kneeInertia(stof(kneeLink->FirstChildElement("inertial")->FirstChildElement("mass")->Attribute("value")), kneeCOM, kneeRotationalInertia);
 
@@ -382,16 +358,13 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType,
         stof(bodyLink->FirstChildElement("inertial")->FirstChildElement("inertia")->Attribute("iyz")),
         stof(bodyLink->FirstChildElement("inertial")->FirstChildElement("inertia")->Attribute("izz"));
 
-    std::string body_com_origin[3];
-    i = 0;
-    std::stringstream body_com_origin_ss(std::string(bodyLink->FirstChildElement("inertial")->FirstChildElement("origin")->Attribute("xyz")));
-    while (body_com_origin_ss.good() && i < 3)
-    {
-        body_com_origin_ss >> body_com_origin[i];
-        ++i;
+    std::array<float, 3> body_com_origin;
+    if (!readOriginXyz(bodyLink->FirstChildElement("inertial"), body_com_origin)) {
+        std::cout << "[URDF Parser] Missing body link COM origin.";
+        return quadruped;
     }
 
-    Vec3<T> bodyCOM(stof(body_com_origin[0]), stof(body_com_origin[1]), stof(body_com_origin[2])); // LEFT
+    Vec3<T> bodyCOM(body_com_origin[0], body_com_origin[1], body_com_origin[2]); // LEFT
 
     SpatialInertia<T> bodyInertia(quadruped._bodyMass, bodyCOM, bodyRotationalInertia);
 
@@ -405,10 +378,10 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType,
     quadruped._bodyInertia = bodyInertia;
 
     // locations
-    quadruped._abadLocation = Vec3<T>(stof(abad_2_joint_origin[0]), stof(abad_2_joint_origin[1]), stof(abad_2_joint_origin[2]));
-    quadruped._hipLocation = Vec3<T>(stof(hip_2_joint_origin[0]) , stof(hip_2_joint_origin[1]), stof(hip_2_joint_origin[2]));
+    quadruped._abadLocation = Vec3<T>(abad_2_joint_origin[0], abad_2_joint_origin[1], abad_2_joint_origin[2]);
+    quadruped._hipLocation = Vec3<T>(hip_2_joint_origin[0] , hip_2_joint_origin[1], hip_2_joint_origin[2]);
     // TODO @tarik this is defined to be?
-    quadruped._kneeLocation = Vec3<T>(-stof(knee_2_joint_origin[0]),stof(knee_2_joint_origin[1]),stof(knee_2_joint_origin[2]));
+    quadruped._kneeLocation = Vec3<T>(-knee_2_joint_origin[0],knee_2_joint_origin[1],knee_2_joint_origin[2]);
 
     quadruped._abadRotorLocation = Vec3<T>(quadruped._bodyLength, quadruped._bodyWidth, 0) * 0.5;
     quadruped._hipRotorLocation = Vec3<T>(quadruped._abadXOffset, quadruped._abadLinkLength, 0);

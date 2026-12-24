@@ -5,13 +5,15 @@
 #include "modules/MdlLegController.hh"
 
 #include "estimators/StateEstimatorTypes.hh"
+#include "modules/LoadRobotModel.hh"
 #include "modules/MdlControlParams.hh"
 #include "modules/MdlWBIC.hh"
-#include "rtcore/ConfigTable.hh"
+#include "core/LogVars.hh"
 #include "rtcore/LogServer.hh"
 #include "rtcore/ModuleManager.hh"
 
 #include <algorithm>
+#include <iterator>
 
 namespace quadruped {
 
@@ -23,41 +25,8 @@ MdlLegController::~MdlLegController() = default;
 void MdlLegController::init() {
   _motorhw = MotorHW::instance();
   _imuhw = IMUHW::instance();
-  std::string urdf_path = "/app/src/controller/models/go2/go2.urdf";
-  bool sphere_foot = false;
-  rtcore::ConfigTable simConfig;
-  if (_mgr && _mgr->getConfigTable("simulation", simConfig)) {
-    std::string config_path = simConfig.getString("urdf_path");
-    if (!config_path.empty()) {
-      urdf_path = config_path;
-    }
-    sphere_foot = simConfig.getBool("sphere_foot", false);
-  }
-
-  // B4: a failed URDF parse is fatal. The parser's fallback model is empty
-  // (and uninitialized) -- continuing would mean controlling the robot with
-  // garbage kinematics, which is exactly how the 2026-10-21 loopback runs
-  // "passed" with the URDF silently missing.
-  bool urdf_ok = false;
-  try {
-    _quadruped_storage = std::make_unique<Quadruped<float>>(
-        ParseURDFtoQuadruped<float>(urdf_path, RobotType::MINI_CHEETAH,
-                                    &urdf_ok, sphere_foot));
-  } catch ( const std::exception& e ) {
-    // The parser's number reads throw on unparsable values; fail cleanly
-    // like every other parse error instead of terminating during init.
-    _mgr->fatalError(LEGCONTROLLER_NAME,
-                     "URDF parse threw for '%s': %s",
-                     urdf_path.c_str(), e.what());
-    return;
-  }
-  if (!urdf_ok) {
-    _mgr->fatalError(LEGCONTROLLER_NAME,
-                     "URDF parse failed for '%s' -- refusing to run with an "
-                     "empty robot model",
-                     urdf_path.c_str());
-    return;
-  }
+  _quadruped_storage = loadRobotModel<float>(_mgr, LEGCONTROLLER_NAME);
+  if (!_quadruped_storage) return;
   _quadruped = _quadruped_storage.get();
   _legController = std::make_unique<LegController<float>>(*_quadruped);
 
@@ -71,8 +40,7 @@ void MdlLegController::init() {
 }
 
 void MdlLegController::uninit() {
-  _unregisterLogs();
-  _logserver = nullptr;
+  unregisterLogVars(_mgr, _logserver, _logIds, std::size(_logIds));
   _legController.reset();
   _quadruped_storage.reset();
   _motorhw = nullptr;
@@ -259,24 +227,6 @@ void MdlLegController::_registerLogs() {
                                        reinterpret_cast<unsigned char*>(_log_qd_des));
   _logIds[5] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module_name, "tau_ff",
                                        reinterpret_cast<unsigned char*>(_log_tau_ff));
-}
-
-void MdlLegController::_unregisterLogs() {
-  if (!_mgr || _mgr->findModule(LOGSERVER_NAME, 0) != _logserver) {
-    _logserver = nullptr;
-  }
-  if (!_logserver) {
-    for (auto& id : _logIds) {
-      id = 0;
-    }
-    return;
-  }
-  for (auto& id : _logIds) {
-    if (id) {
-      _logserver->deleteVar(id);
-      id = 0;
-    }
-  }
 }
 
 void MdlLegController::_updateLogBuffers() {

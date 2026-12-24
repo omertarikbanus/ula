@@ -93,18 +93,14 @@ bool Quadruped<T>::buildModel(FloatingBaseModel<T>& model) {
                     _kneeRotorInertia.flipAlongAxis(CoordinateAxis::Y),
                     _kneeGearRatio, bodyID - 1, JointType::Revolute,
                     CoordinateAxis::Y, xtreeKnee, xtreeKneeRotor);
-
-      model.addGroundContactPoint(bodyID, Vec3<T>(0, 0, -_kneeLinkLength), true);
     } else {
       model.addBody(_kneeInertia, _kneeRotorInertia, _kneeGearRatio, bodyID - 1,
                     JointType::Revolute, CoordinateAxis::Y, xtreeKnee,
                     xtreeKneeRotor);
-
-      model.addGroundContactPoint(bodyID, Vec3<T>(0, 0, -_kneeLinkLength), true);
     }
 
     // add foot
-    //model.addGroundContactPoint(bodyID, Vec3<T>(0, 0, -_kneeLinkLength), true);
+    model.addGroundContactPoint(bodyID, Vec3<T>(0, 0, -_kneeLinkLength), true);
 
     sideSign *= -1;
     

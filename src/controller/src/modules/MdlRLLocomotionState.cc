@@ -5,12 +5,14 @@
 #include "modules/MdlRLLocomotionState.hh"
 
 #include <algorithm>
+#include <iterator>
 
 #include "modules/MdlControlParams.hh"
 #include "modules/MdlCtGaitScheduler.hh"
 #include "modules/MdlFootstepPlanner.hh"
 #include "modules/MdlStateEstimator.hh"
 #include "modules/MdlWBIC.hh"
+#include "core/LogVars.hh"
 #include "rtcore/ConfigTable.hh"
 #include "rtcore/ModuleManager.hh"
 
@@ -28,8 +30,7 @@ void MdlRLLocomotionState::init() {
 
 void MdlRLLocomotionState::uninit() {
   resetState();
-  _unregisterLogs();
-  _logserver = nullptr;
+  unregisterLogVars(_mgr, _logserver, _logIds, std::size(_logIds));
 }
 
 void MdlRLLocomotionState::activate() {
@@ -173,12 +174,8 @@ void MdlRLLocomotionState::update() {
     }
   }
 
-  // Nominal stance height is the same knob the convex-MPC baseline reads, so
-  // the two controllers start from one commanded height. On top of it the RL
-  // layer adds its own height residual (action 23, bounded to
-  // +-height_residual_limit); the baseline has no such DOF, which is a real
-  // difference in task-space authority between the two and is stated as such in
-  // the write-up rather than left for a reviewer to find.
+  // The convex-MPC baseline reads the same nominal height. The policy adds its
+  // own residual (action 23, bounded to +-height_residual_limit).
   const float nominal_body_height =
       user_params ? static_cast<float>(user_params->body_height) : 0.32f;
   cmd.pBody_des[2] = nominal_body_height + desired.height_residual;
@@ -223,24 +220,6 @@ void MdlRLLocomotionState::_registerLogs() {
   _logIds[1] = _logserver->registerVar(rtcore::LOG_FLOAT, 3, module_name,
                                        "rl_body_rpy_cmd",
                                        reinterpret_cast<unsigned char*>(_log_body_rpy_cmd));
-}
-
-void MdlRLLocomotionState::_unregisterLogs() {
-  if (!_mgr || _mgr->findModule(LOGSERVER_NAME, 0) != _logserver) {
-    _logserver = nullptr;
-  }
-  if (!_logserver) {
-    for (auto& id : _logIds) {
-      id = 0;
-    }
-    return;
-  }
-  for (auto& id : _logIds) {
-    if (id) {
-      _logserver->deleteVar(id);
-      id = 0;
-    }
-  }
 }
 
 void MdlRLLocomotionState::resolveModules_() {

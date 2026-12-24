@@ -4,8 +4,11 @@
 
 #include "modules/MdlStandUp.hh"
 
+#include <iterator>
+
 #include "modules/MdlControlParams.hh"
 #include "modules/MdlLegController.hh"
+#include "core/LogVars.hh"
 #include "rtcore/ModuleManager.hh"
 #include "rtcore/LogMsg.hh"
 
@@ -20,8 +23,7 @@ void MdlStandUp::init() {
 }
 
 void MdlStandUp::uninit() {
-  _unregisterLogs();
-  _logserver = nullptr;
+  unregisterLogVars(_mgr, _logserver, _logIds, std::size(_logIds));
 }
 
 void MdlStandUp::activate() {
@@ -137,24 +139,6 @@ void MdlStandUp::_registerLogs() {
   _logIds[4] = _logserver->registerVar(rtcore::LOG_FLOAT, 4, module_name,
                                        "standup_foot_z_des",
                                        reinterpret_cast<unsigned char*>(_log_foot_z_des));
-}
-
-void MdlStandUp::_unregisterLogs() {
-  if (!_mgr || _mgr->findModule(LOGSERVER_NAME, 0) != _logserver) {
-    _logserver = nullptr;
-  }
-  if (!_logserver) {
-    for (auto& id : _logIds) {
-      id = 0;
-    }
-    return;
-  }
-  for (auto& id : _logIds) {
-    if (id) {
-      _logserver->deleteVar(id);
-      id = 0;
-    }
-  }
 }
 
 void MdlStandUp::_updateLogBuffers(float progress, bool active) {

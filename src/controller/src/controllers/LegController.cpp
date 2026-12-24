@@ -119,6 +119,11 @@ void computeLegJacobianAndPosition(Quadruped<T>& quad, Vec3<T>& q, Mat3<T>* J,
   if (p) *p += o;
 }
 
+template void computeLegJacobianAndPosition<double>(Quadruped<double>& quad,
+                                                    Vec3<double>& q,
+                                                    Mat3<double>* J,
+                                                    Vec3<double>* p, int leg,
+                                                    const Vec3<double>& down);
 template void computeLegJacobianAndPosition<float>(Quadruped<float>& quad,
                                                    Vec3<float>& q,
                                                    Mat3<float>* J,

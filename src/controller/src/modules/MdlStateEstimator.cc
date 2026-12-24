@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "modules/LoadRobotModel.hh"
 #include "modules/MdlControlParams.hh"
 #include "control/ControlMessages.hh"
 #include "core/LogVars.hh"
@@ -42,40 +43,8 @@ void MdlStateEstimator::init() {
   _motorhw = MotorHW::instance();
   _imuhw = IMUHW::instance();
 
-  std::string urdf_path = "/app/src/controller/models/go2/go2.urdf";
-  bool sphere_foot = false;
-  rtcore::ConfigTable simConfig;
-  if (_mgr && _mgr->getConfigTable("simulation", simConfig)) {
-    std::string config_path = simConfig.getString("urdf_path");
-    if (!config_path.empty()) {
-      urdf_path = config_path;
-    }
-    sphere_foot = simConfig.getBool("sphere_foot", false);
-  }
-  // B4: a failed URDF parse is fatal. The parser's fallback model is empty
-  // (and uninitialized) -- continuing would mean controlling the robot with
-  // garbage kinematics, which is exactly how the 2026-10-21 loopback runs
-  // "passed" with the URDF silently missing.
-  bool urdf_ok = false;
-  try {
-    _quadruped_storage = std::make_unique<Quadruped<float>>(
-        ParseURDFtoQuadruped<float>(urdf_path, RobotType::MINI_CHEETAH,
-                                    &urdf_ok, sphere_foot));
-  } catch ( const std::exception& e ) {
-    // The parser's number reads throw on unparsable values; fail cleanly
-    // like every other parse error instead of terminating during init.
-    _mgr->fatalError(STATEESTIMATOR_NAME,
-                     "URDF parse threw for '%s': %s",
-                     urdf_path.c_str(), e.what());
-    return;
-  }
-  if (!urdf_ok) {
-    _mgr->fatalError(STATEESTIMATOR_NAME,
-                     "URDF parse failed for '%s' -- refusing to run with an "
-                     "empty robot model",
-                     urdf_path.c_str());
-    return;
-  }
+  _quadruped_storage = loadRobotModel<float>(_mgr, STATEESTIMATOR_NAME);
+  if (!_quadruped_storage) return;
   _quadruped = _quadruped_storage.get();
 
   _initializeModel();
@@ -84,17 +53,10 @@ void MdlStateEstimator::init() {
   ConfigTable se_config;
   if (_mgr->getConfigTable("state_estimator", se_config) &&
       se_config.getBool("contact_observer_enable", false)) {
-    bool ok = false;
-    Quadruped<double> quad =
-        ParseURDFtoQuadruped<double>(urdf_path, RobotType::MINI_CHEETAH, &ok,
-                                     sphere_foot);
-    if (!ok) {
-      _mgr->fatalError(STATEESTIMATOR_NAME,
-                       "URDF parse failed for the contact observer: '%s'",
-                       urdf_path.c_str());
-      return;
-    }
-    _contactObserver = std::make_unique<MomentumContactObserver>(quad.buildModel());
+    const auto quad = loadRobotModel<double>(_mgr, STATEESTIMATOR_NAME);
+    if (!quad) return;
+    _contactObserver =
+        std::make_unique<MomentumContactObserver>(quad->buildModel());
     if (se_config.getBool("kf_use_contact_probability", false)) {
       _stateData.contactProbability = &_contactProb;
     }

@@ -39,7 +39,6 @@ class MdlRLLocomotionState : public rtcore::Module {
   void resolveModules_();
   float loadFloatingBaseWeight_();
   void _registerLogs();
-  void _unregisterLogs();
 
   bool _initialized = false;
   bool _configured_weight = false;

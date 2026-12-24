@@ -156,15 +156,9 @@ void MdlFootstepPlanner::update() {
           Rwb * (p_yaw_corrected +
                  commanded_velocity_body * swing_time_remaining);
 
-      // Matched to the MPC arm's p_rel_max (ConvexMPCLocomotion.cpp:330).
-      // This was 0.15 -- "the historical RL training envelope" -- which left
-      // the analytic capture-point correction half as reactive as the MPC's
-      // on the identical quantity, and the forward direction was the only one
-      // where Kim beat the learned arm (100% vs 60% survival at a 2.5 m/s
-      // forward kick, 20260913_ours_add_v1_n30). Policy residuals are still
-      // added after this clamp and are bounded separately by
-      // residual_xy_scale, so widening it moves the PRIOR the policy corrects,
-      // not the policy's own authority. The reach clamp below bounds both.
+      // Same limit as p_rel_max in ConvexMPCLocomotion.cpp. Policy residuals are
+      // added after this clamp and are bounded by residual_xy_scale; the reach
+      // clamp below bounds both.
       constexpr float kPRelMax = 0.30f;
       float pfx_rel =
           v_world[0] * 0.5f * stance_duration +
