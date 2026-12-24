@@ -42,7 +42,7 @@ class LogServer;
  * and decoded into a mutex-guarded snapshot (joint states, IMU, wireless
  * remote) that the hardware wrappers serve to the module stack.
  *
- * Watchdogs (see docs/GO2_HARDWARE_MODE_PLAN.md §6.1) run inside update(),
+ * Driver-loop watchdogs (see docs/go2.md) run inside update(),
  * below the module stack's authority: stale state, non-finite commands,
  * remote L2+B and sustained loop overruns force a damping command. Because a
  * frozen update() cannot run its own watchdog, a separate monitor thread

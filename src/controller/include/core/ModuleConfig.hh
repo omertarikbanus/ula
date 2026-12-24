@@ -61,7 +61,7 @@ const std::map<ModuleId_t, ModuleConfig_t, ModuleCompare_t> moduleConfig = {
   { {"MdlCtGaitScheduler", -1}, { 1, 0, USER_CONTROLLERS + 2 } },
   { {"MdlFootstepPlanner", -1}, { 1, 0, USER_CONTROLLERS + 3 } },
   { {"MdlRLLocomotionState", -1}, { 1, 0, USER_CONTROLLERS + 4 } },
-  // RL deployment (see docs/controller/docs/GO2_HARDWARE_MODE_PLAN.md §7): the policy runs
+  // RL deployment (see docs/go2.md): the policy runs
   // after state estimation (12) and before its consumers -- MdlRLJointPD
   // (joint_pd line) or the MdlRLCommandSource -> gait (10002) chain
   // (residual line), hence the 94xx-96xx slots below USER_CONTROLLERS.

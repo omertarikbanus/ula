@@ -2,7 +2,7 @@
 // unitree_rl_gym's Go2 task (GO2RoughCfg over LeggedRobotCfg, commit 276801e)
 // into the controller runtime. The official paper recipe adds a documented
 // 500-iteration height-adjustment warm start; see
-// docs/controller/docs/ICRA_PAPER_REFERENCE.md.
+// docs/paper.md.
 //
 //   QuadrupedPD-v1   48 obs / 12 actions
 //

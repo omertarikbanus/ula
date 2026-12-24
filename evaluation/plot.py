@@ -6,7 +6,7 @@ Compares the controllers found under a directional impulse-sweep result. Reads
 $ULA_EVAL_RESULTS/<test>/<tag>/<cell>/summary.csv where cell = "<dir>_<J>Ns",
 computes per-cell survival rate, and writes three PDFs to
 $ULA_EVAL_ANALYSIS/<test>/. Both roots default to the gitignored
-data/evaluation/ tree; see evaluation/README.md for the environment variables.
+data/evaluation/ tree; see docs/evaluation.md for the environment variables.
 
   fig3_survival_curves.pdf   survival vs impulse, one panel per direction
   fig3_survival_heatmap.pdf  direction × magnitude survival, one panel per ctrl

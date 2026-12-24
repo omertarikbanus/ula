@@ -2,7 +2,7 @@
 
 No DDS, no robot: validates the config trees, the joint-sign table against
 the pinned defaults, and the loopback/real-robot gating differences. Part of
-docs/GO2_TESTING_PIPELINE.md Stage 0.
+the static gates in docs/go2.md.
 """
 
 import os

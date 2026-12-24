@@ -2,7 +2,7 @@
 """Loopback stage runner for the Go2 testing pipeline.
 
 Drives the unitree_mujoco simulator and the go2 executables through the
-stages of docs/GO2_TESTING_PIPELINE.md, saving logs, pass/fail results and
+stages described in docs/go2.md, saving logs, pass/fail results and
 screenshots under data/loopback/<timestamp>/.
 
 Stages:

@@ -81,7 +81,7 @@ default_joint_positions = [
 
 [go2_bench]
 # Low-level bench gains (go2bench stand; not policy parity -- see
-# docs/GO2_TESTING_PIPELINE.md Stage 3). Official stand-example values.
+# docs/go2.md, Stage 3). Official stand-example values.
 stiffness = 60.0
 damping = 5.0
 ramp_s = 2.0

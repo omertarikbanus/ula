@@ -39,7 +39,7 @@ constexpr std::array<int, kNumAxes> kMotorIndex = {
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
 
 // Controller -> wire sign for position, velocity and torque. PD gains are
-// sign-invariant (see plan docs/GO2_HARDWARE_MODE_PLAN.md §5.2-5.3).
+// sign-invariant (see docs/go2.md).
 constexpr std::array<double, kNumAxes> kDefaultAxisSigns = {
     1.0, -1.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0, -1.0};
 

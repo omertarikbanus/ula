@@ -54,7 +54,7 @@ void registerRLPolicyBackendFactory(
  * and feeds MdlRLJointPD (joint_pd line; the residual_wbc line dispatches
  * to MdlRLCommandSource instead). The observation layout, scales and
  * clipping replicate quadruped_pd.h::ComputeObservation exactly -- that
- * parity is the contract (see docs/GO2_HARDWARE_MODE_PLAN.md §7).
+ * parity is the contract (see docs/go2.md).
  *
  * Engage sequence (the reference deployment pattern): HOLD the measured
  * pose, RAMP the joint targets to the default pose over engage_ramp_s,

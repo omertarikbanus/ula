@@ -495,7 +495,7 @@ def _latch_name(value, table: Dict[int, str]) -> Optional[str]:
 def frame_from_status(obj: dict) -> Tuple[Optional[Frame], Optional[str]]:
     """Map one decoded status object.  Returns (frame, error).
 
-    The record contract is documented in OBSERVER.md.  Unknown keys are
+    See docs/go2.md for an example. Unknown keys are
     ignored; a record without a finite ``t`` is rejected with an error.
     """
     t = _finite(obj.get("t") if isinstance(obj, dict) else None)
