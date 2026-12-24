@@ -176,7 +176,7 @@ each command changes there first (`-P` resolves the `~/scratch` link to the
 real path).
 
 ```bash
-COMMON="--adaptive-lr 0 --target-kl 0.01 --checkpoint-freq 1000000 --randomize-init"
+COMMON="--target-kl 0.01 --checkpoint-freq 1000000 --randomize-init"
 
 # One run
 ssh truba "cd -P scratch/ula && sbatch -J 261208_v1ours_s0 ~/ula-train.slurm $COMMON --purpose 'v1 ours recipe' --total-timesteps 20000000 --learning-rate 1e-5 --force-new"

@@ -211,103 +211,6 @@ class PeriodicCheckpointCallback(BaseCallback):
 
 
 
-class AdaptiveLRCallback(BaseCallback):
-    """KL-adaptive learning rate -- the standard for legged-locomotion PPO.
-
-    Rudin et al., "Learning to Walk in Minutes" (CoRL 2021), and every RSL-RL /
-    legged_gym descendant: after each update, compare the measured policy KL to
-    a desired KL and scale the learning rate by 1.5 toward it. The rate becomes
-    a controlled variable instead of a guess, which matters here because the
-    right value is not constant across a run -- early updates can take large
-    steps, late ones cannot.
-
-    Gamma1 run 1 (data/gamma1_run1_lr_too_high) ran this with desired_kl=0.01
-    and LR_MAX=1e-4: measured approx_kl never exceeded 0.007 at any tested
-    rate, an unreachable target that only ever pushes the increase branch, so
-    it ratcheted past the point that stayed stable (5.06e-05) up to 7.59e-05
-    and reward dipped. Run 2 fixed it by capping LR_MAX at 5e-05 -- the level
-    that was already stable -- and is what Gamma4 restores (see the LR_MAX
-    comment). Gamma2/3 tried the opposite direction (LR falling from a 1e-5
-    ceiling); see git history for that variant's calibration.
-
-    It must not run against SB3's target_kl at the same threshold. target_kl
-    aborts the remaining epochs once a minibatch exceeds 1.5x it, so the LOGGED
-    approx_kl -- a mean over the minibatches that actually ran -- can never reach
-    this controller's decrease threshold at 2x desired. The decrease branch would
-    then never fire while the increase branch keeps firing on the truncated
-    (hence small) mean: a one-way ratchet to LR_MAX, discarding more of each
-    rollout as it climbs. --adaptive-lr therefore moves target_kl out to
-    4x desired_kl, where it stops interfering and becomes a genuine backstop for
-    pathology rather than the primary regulator.
-
-    Shrinking the step is the better response to an over-large update than
-    discarding the rest of the batch: early stopping wastes the data and leaves
-    the cause untouched, so the next rollout hits the same wall. The real trust
-    region is clip_range (0.1) either way; target_kl was only ever a second line.
-    """
-
-    # Bounds are safety rails, not the operating range; 1.5 is RSL-RL's step.
-    # Gamma4 restores Gamma1 run 2's config (desired_kl=0.01, LR_MAX=5e-05):
-    # the one combination already measured stable across a full 40M-step run
-    # -- LR climbed from 1e-5 to the 5e-05 ceiling in the first ~3.6M steps and
-    # HELD there (approx_kl ~0.006, ep_rew_mean rising, no dip) for the rest of
-    # training. Run 1's failure was climbing PAST this ceiling to 7.59e-05,
-    # not the ceiling itself, so restoring exactly 5e-05 -- not Gamma2/3's
-    # tighter 1e-5 -- is deliberate: this continuation trains a harder task
-    # (up to 100 N.s vs Gamma3's 40-70 N.s ceiling) and needs more update
-    # budget than Gamma3's flat 1e-5 gave the value function, whose
-    # explained_variance never cleared ~0.4 across Gamma3's whole run.
-    LR_MIN = 1e-7
-    LR_MAX = 5e-05
-    STEP = 1.5
-
-    # Multiplicative deadband around desired_kl: act only when measured KL is
-    # outside [desired_kl / TOL, desired_kl * TOL].
-    #
-    # TOL = 2.0 is the RSL-RL default and is what made desired_kl unusable in
-    # the 0.003-0.005 range here: this environment produces approx_kl ~0.005 at
-    # LR 5e-05, so a setpoint anywhere near the natural KL sits INSIDE the band
-    # and the controller never fires in either direction. Gamma2 only descended
-    # because desired_kl=0.001 put 2*desired_kl (0.002) below the natural KL.
-    # A smaller TOL turns desired_kl into a real setpoint the controller tracks.
-    # Pair a tight TOL with a smaller STEP or the coarse 1.5x jumps hunt around
-    # the equilibrium instead of settling on it.
-    TOL = 2.0
-
-    def __init__(self, desired_kl, tol=None, step=None,
-                 min_lr=None, max_lr=None):
-        super().__init__()
-        self.desired_kl = float(desired_kl)
-        self.tol = float(tol) if tol else self.TOL
-        self.step = float(step) if step else self.STEP
-        self.min_lr = float(min_lr) if min_lr is not None else self.LR_MIN
-        self.max_lr = float(max_lr) if max_lr is not None else self.LR_MAX
-
-    def _on_rollout_start(self) -> None:
-        # train() runs at the end of each iteration and records approx_kl; the
-        # logger is dumped after the NEXT rollout, so the value is still here.
-        kl = self.model.logger.name_to_value.get("train/approx_kl")
-        if kl is None:
-            return
-        lr = self.model.policy.optimizer.param_groups[0]["lr"]
-        if kl > self.tol * self.desired_kl:
-            new_lr = max(self.min_lr, lr / self.step)
-        elif kl < self.desired_kl / self.tol:
-            new_lr = min(self.max_lr, lr * self.step)
-        else:
-            new_lr = lr
-        # PPO.train() re-reads lr_schedule every update, so setting the
-        # optimizer alone would be overwritten on the next iteration.
-        self.model.learning_rate = new_lr
-        self.model.lr_schedule = get_schedule_fn(new_lr)
-        for param_group in self.model.policy.optimizer.param_groups:
-            param_group["lr"] = new_lr
-        self.logger.record("train/adaptive_lr", new_lr)
-
-    def _on_step(self) -> bool:
-        return True
-
-
 def parse_args():
     parser = argparse.ArgumentParser(description="Train a quadrupedal controller using EnvPool and PPO.")
     parser.add_argument("--env-name", type=str,
@@ -344,13 +247,6 @@ def parse_args():
     parser.add_argument("--checkpoint-freq", type=int, default=2_000_000, help="Save a checkpoint every N timesteps as <model-save-path>_ckpt_<steps> (0 disables). Kept for the whole run: checkpoint history cannot be recovered afterwards.")
     parser.add_argument("--learning-rate", type=float, default=None,
                         help="Override the default learning rate (1e-5)")
-    parser.add_argument("--adaptive-lr", type=float,
-                        default=0.0, metavar="DESIRED_KL",
-                        help="KL-adaptive learning rate (RSL-RL style) at the given desired KL, "
-                             "bounded to [AdaptiveLRCallback.LR_MIN, LR_MAX]. Moves PPO's target_kl "
-                             "out to 4x desired so it backstops instead of competing; "
-                             "--learning-rate then sets the starting point rather than a fixed "
-                             "value. 0 disables it.")
     parser.add_argument("--std-max", type=float, default=0.30, metavar="STD",
                         help="Hard ceiling on the policy action std, re-applied every "
                              "iteration (default 0.30). This is the guard that makes a "
@@ -366,26 +262,10 @@ def parse_args():
                         help="Starting policy action std for a new model "
                              "(default 0.05). legged_gym starts high and lets the policy "
                              "learn it down.")
-    parser.add_argument("--kl-tol", type=float, default=None, metavar="TOL",
-                        help="Multiplicative deadband for --adaptive-lr: act only when "
-                             "measured KL leaves [desired_kl/TOL, desired_kl*TOL]. "
-                             "Default 2.0 (RSL-RL). This env produces approx_kl ~0.005 "
-                             "at LR 5e-05, so a desired_kl of 0.003-0.005 sits INSIDE "
-                             "the default band and the controller never fires -- use "
-                             "TOL ~1.25 to make desired_kl a setpoint that is actually "
-                             "tracked.")
-    parser.add_argument("--kl-step", type=float, default=None, metavar="STEP",
-                        help="Multiplicative LR step for --adaptive-lr (default 1.5). "
-                             "Use a smaller value (~1.1) with a tight --kl-tol, or the "
-                             "coarse jumps hunt around the equilibrium.")
     parser.add_argument("--target-kl", type=float, default=0.01,
-                        help="Set PPO's own target_kl for this run. Only meaningful with "
-                             "--adaptive-lr 0: when the adaptive controller is on it owns "
-                             "target_kl (4x desired_kl) and this is ignored. Needed because "
-                             "target_kl is SAVED INTO THE MODEL ZIP -- a run resumed from "
-                             "adaptive-LR weights inherits that 4x backstop (e.g. Gamma4's "
-                             "0.04) rather than create_ppo_model's 0.01, and no other flag "
-                             "restores it.")
+                        help="PPO's target_kl: an update stops early once a minibatch "
+                             "exceeds 1.5x this KL (default 0.01). Also applied to a "
+                             "resumed model, whose file stores its own value.")
     parser.add_argument("--eval-episodes", type=int, default=100, help="Post-training evaluation episodes; 0 skips (use directional validation).")
     parser.add_argument("--max-episode-steps", type=int, default=None,
                         help="Training horizon in control steps. Defaults: the "
@@ -424,10 +304,6 @@ def end_like_ctrl_c(signum, frame):
 def main():
     # Parse command-line arguments
     args = parse_args()
-    if args.parallel_mode and args.adaptive_lr and args.adaptive_lr > 0:
-        # The controller adjusts the collecting model's optimizer, not the learner's.
-        raise ValueError("parallel mode does not support --adaptive-lr; "
-                         "pass --adaptive-lr 0 or --no-parallel-mode")
     if ((args.obs_blocks or args.contact_flags != "schedule")
             and args.env_name not in ("QuadrupedWBC-v2", "QuadrupedWBC-v3")):
         raise ValueError(
@@ -569,35 +445,8 @@ def main():
         if args.checkpoint_freq > 0:
             callbacks.append(
                 PeriodicCheckpointCallback(args.checkpoint_freq, args.model_save_path))
-        if args.adaptive_lr and args.adaptive_lr > 0:
-            # 4x desired: the controller regulates inside [0.5x, 2x], so the
-            # early stop at 1.5 * 4x = 6x desired cannot mask the decrease
-            # branch and fires only on pathology.
-            model.target_kl = 4.0 * args.adaptive_lr
-            _tol = args.kl_tol or AdaptiveLRCallback.TOL
-            _step = args.kl_step or AdaptiveLRCallback.STEP
-            adaptive_min_lr = AdaptiveLRCallback.LR_MIN
-            adaptive_max_lr = AdaptiveLRCallback.LR_MAX
-            logging.info(
-                "KL-adaptive learning rate: desired_kl=%g, deadband [%g, %g] "
-                "(tol=%g), step=%g, bounds [%g, %g], target_kl backstop %g",
-                args.adaptive_lr, args.adaptive_lr / _tol,
-                args.adaptive_lr * _tol, _tol, _step,
-                adaptive_min_lr, adaptive_max_lr,
-                model.target_kl)
-            callbacks.append(AdaptiveLRCallback(args.adaptive_lr,
-                                               tol=args.kl_tol,
-                                               step=args.kl_step,
-                                               min_lr=adaptive_min_lr,
-                                               max_lr=adaptive_max_lr))
-            if args.target_kl is not None:
-                logging.warning(
-                    "--target-kl %g ignored: --adaptive-lr owns target_kl.",
-                    args.target_kl)
-        elif args.target_kl is not None:
-            logging.info("Setting target_kl: %g (was %s)",
-                         args.target_kl, model.target_kl)
-            model.target_kl = args.target_kl
+        logging.info("Setting target_kl: %g (was %s)", args.target_kl, model.target_kl)
+        model.target_kl = args.target_kl
         clamp_callbacks = [c for c in callbacks if isinstance(c, LogStdClampCallback)]
         learner_callbacks = [
             c for c in callbacks

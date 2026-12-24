@@ -15,9 +15,8 @@ thread while rollout k+1 is collected. Code: `src/training/common/parallel_ppo.p
   behind; the number of updates equals the number of rollouts.
 - Runs repeat exactly (the collector uses torch's RNG, the learner numpy's),
   but are not seed-identical to `--no-parallel-mode` runs.
-- The action-std clamp hooks the learner's optimizer. `--adaptive-lr` is
-  refused (pass `--adaptive-lr 0` or `--no-parallel-mode`): it would steer the
-  collecting copy, and its KL thresholds assume no lag. Torch stays at one thread.
+- The action-std clamp hooks the learner's optimizer. Torch stays at
+  one thread.
 - Checkpoints hold the collecting policy (one update behind a `--no-parallel-mode`
   checkpoint at the same step). Ctrl-C waits for the running update first.
 - Before each update the learner recomputes the buffer's old log-probs and
