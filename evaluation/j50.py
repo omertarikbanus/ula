@@ -40,14 +40,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repository root
 
 from evaluation.core import pubstyle as S  # noqa: E402
 from evaluation.core import results as R  # noqa: E402
+from evaluation.core.forces import DIR_LABEL  # noqa: E402
 
 RESULTS_DIR = R.RESULTS_DIR
 ANALYSIS_DIR = R.ANALYSIS_DIR
 
 DIRS = ["fwd", "back", "left", "right", "up", "down"]
-DIR_LABEL = {"fwd": "Forward (+X)", "back": "Backward (-X)",
-             "left": "Left (+Y)", "right": "Right (-Y)",
-             "up": "Up (+Z)", "down": "Down (-Z)"}
 
 # Colors/markers/dashes come from core/pubstyle.py (single source of truth,
 # shared with plot.py) and are all-pairs CVD-validated; the

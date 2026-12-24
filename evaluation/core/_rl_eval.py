@@ -413,7 +413,6 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
         times = np.zeros(n)
         last_times = np.full(n, np.nan)
         delivered = np.zeros(n)
-        common_fall_free = np.ones(n, dtype=bool)
         completed = np.zeros(n, dtype=bool)
         # Lightweight tracking diagnostics from existing telemetry. These are
         # over the observed portion of the scoring window (falls have shorter
@@ -455,7 +454,6 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
                         and onsets[i] <= t <= onsets[i] + M.T_EVAL):
                     fell[i] = True
                     fall_times[i] = t
-                    common_fall_free[i] = False
                 completed[i] = onsets[i] >= 0 and t >= onsets[i] + M.T_EVAL
                 finished[i] = bool(done_arr[i]) or completed[i]
         for i in range(n):
@@ -465,7 +463,7 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
             m["ep_steps"] = int(steps[i])
             m["ep_reward"] = float(rewards[i])
             m["onset_time"] = float(onsets[i]) if onsets[i] >= 0 else float("nan")
-            m["survived"] = int(completed[i] and common_fall_free[i])
+            m["survived"] = int(completed[i] and not fell[i])
             m["failure_criterion"] = M.COMMON_FALL_VERSION
             m["completed_horizon"] = int(completed[i])
             m["failure_reason"] = ("none" if m["survived"] else
@@ -485,14 +483,11 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
             "initialization": "nominal", "speed_mps": _ref_speed(args),
             "integration": (f"{1.0 / step_dt:.0f} Hz rectangular magnitude integral; "
                             "allow one sample tolerance"),
-            "episodes": [dict({"episode": int(i+1), "onset_time": float(onsets[i]),
-                               "end_time": float(times[i]),
-                               "delivered_impulse_Ns": float(delivered[i]),
-                               "survived": bool(completed[i] and common_fall_free[i]),
-                               "failure_criterion": M.COMMON_FALL_VERSION},
-                              **({"recipe_fall_in_window": bool(fell[i]),
-                                  "survived_recipe_rule": bool(completed[i] and not fell[i])}
-                                 if rsl else {}))
+            "episodes": [{"episode": int(i+1), "onset_time": float(onsets[i]),
+                          "end_time": float(times[i]),
+                          "delivered_impulse_Ns": float(delivered[i]),
+                          "survived": bool(completed[i] and not fell[i]),
+                          "failure_criterion": M.COMMON_FALL_VERSION}
                          for i in range(n)]
         }, indent=2) + "\n")
         sf.flush(); os.fsync(sf.fileno())
@@ -500,12 +495,9 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
         sf.flush(); os.fsync(sf.fileno()); sf.close()
         _release(model, env)
         gc.collect(); time.sleep(2.0)
-    n_surv = int(np.sum(completed & common_fall_free))
+    n_surv = int(np.sum(completed & ~fell))
     print(f"\nSummary -> {out_dir / 'summary.csv'}")
     print(f"  Survival: {100.0 * n_surv / n:.1f}%  ({n_surv}/{n})")
-    if rsl:
-        n_rec = int(np.sum(completed & ~fell))
-        print(f"  Survival (legged_gym fall rule): {100.0 * n_rec / n:.1f}%  ({n_rec}/{n})")
 
 
 def main():

@@ -33,6 +33,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repository root
 
 from evaluation.core import results as R  # noqa: E402
+from evaluation.core.forces import DIR_LABEL  # noqa: E402
 from evaluation.core import forces as FZ  # noqa: E402
 from evaluation.core import pubstyle as S  # noqa: E402
 from evaluation.core.controllers import LABELS, LABELS_THESIS  # noqa: E402
@@ -40,9 +41,6 @@ from evaluation.core.controllers import LABELS, LABELS_THESIS  # noqa: E402
 ANALYSIS_DIR = R.ANALYSIS_DIR
 
 DIR_ORDER = ["fwd", "back", "left", "right", "up", "down"]
-DIR_LABEL = {"fwd": "Forward (+X)", "back": "Backward (-X)",
-             "left": "Left (+Y)", "right": "Right (-Y)",
-             "up": "Up (+Z)", "down": "Down (-Z)"}
 
 # Single source of truth for color/marker/dash: core/pubstyle.py.
 COLORS = {k: v[1] for k, v in S.CONTROLLER_STYLE.items()}

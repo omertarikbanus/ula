@@ -63,6 +63,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repository root
 
 from evaluation.core import results as R  # noqa: E402
+from evaluation.core import forces as FZ  # noqa: E402
 from evaluation.core import pubstyle as S  # noqa: E402
 from evaluation.core import metrics as M  # noqa: E402
 
@@ -350,11 +351,6 @@ def fig_random_disturbance(long_rows: List[dict], tags: Sequence[str],
 
 # --- Figure: representative recovery traces (real per-episode timeseries) --
 
-def _cell_name(direction: str, impulse_ns: float) -> str:
-    return f"{direction}_{int(impulse_ns):02d}Ns" if float(impulse_ns).is_integer() \
-        else f"{direction}_{impulse_ns:g}Ns".replace(".", "p")
-
-
 def _load_trace(test: str, tag: str, cell: str) -> Optional[List[dict]]:
     base = R.cell_dir(test, tag, cell)
     candidates = sorted(base.glob("trace_run*.csv"))
@@ -395,7 +391,7 @@ def fig_recovery_traces(test: str, tags: Sequence[str], direction: str,
     [(panel_label, impulse_Ns), ...]."""
     panels = []
     for tier_label, impulse_ns in tiers:
-        cell = "noforce" if impulse_ns == 0 else _cell_name(direction, impulse_ns)
+        cell = "noforce" if impulse_ns == 0 else FZ.cell_name_for(direction, impulse_ns)
         traces = {}
         for tag in tags:
             rows = _load_trace(test, tag, cell)

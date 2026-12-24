@@ -38,6 +38,9 @@ DIRS: Dict[str, Tuple[float, float, float]] = {
     "down":  (0.0, 0.0, -1.0),
 }
 DIR_ORDER: List[str] = ["fwd", "back", "left", "right", "up", "down"]
+DIR_LABEL = {"fwd": "Forward (+X)", "back": "Backward (-X)",
+             "left": "Left (+Y)", "right": "Right (-Y)",
+             "up": "Up (+Z)", "down": "Down (-Z)"}
 
 # Onset is a gait PHASE, latched by the simulator when its scheduler's
 # normalised phase crosses the drawn target. Nothing here is in seconds and no

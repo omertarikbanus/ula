@@ -31,6 +31,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repository root
 
 from evaluation.core import results as R  # noqa: E402
+from evaluation.core.forces import DIR_LABEL  # noqa: E402
 
 ANALYSIS_DIR = R.ANALYSIS_DIR
 MASTER_CSV = ANALYSIS_DIR / "master_j50.csv"
@@ -40,9 +41,6 @@ FIELDS = ["model", "direction", "J50_Ns", "ci_lo_Ns", "ci_hi_Ns", "slope",
           "n_runs", "source_run", "tag", "date_added", "notes"]
 
 DIRS = ["fwd", "back", "left", "right", "up", "down"]
-DIR_LABEL = {"fwd": "Forward (+X)", "back": "Backward (-X)",
-             "left": "Left (+Y)", "right": "Right (-Y)",
-             "up": "Up (+Z)", "down": "Down (-Z)"}
 
 
 def _load() -> list[dict]:

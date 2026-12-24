@@ -3,8 +3,8 @@
 expA_v50.py — survival thresholds for a channel-ablation campaign.
 
 Computes, per (direction, arm), the 50%-survival velocity v50 by linear
-interpolation between the two rungs that bracket 0.5, with a Wilson interval on
-every cell and a bootstrap interval on v50 itself.
+interpolation between the two rungs that bracket 0.5, with a bootstrap interval
+on v50 itself.
 
 RIGHT-CENSORING IS EXPLICIT. A curve that never falls to 50% inside the ladder
 has no v50; it is reported as censored at the top rung ("> 5.0"), never as the
@@ -23,7 +23,6 @@ from __future__ import annotations
 import argparse
 import csv
 import glob
-import math
 import os
 import random
 import re
@@ -66,16 +65,6 @@ def load_run(run_glob: str, arm_from_dir: bool):
                 if v not in (None, ""):
                     out[(arm, direction, mag)].append(int(float(v)))
     return out
-
-
-def wilson(k: int, n: int, z: float = 1.96):
-    if n == 0:
-        return float("nan"), float("nan")
-    p = k / n
-    d = 1 + z * z / n
-    c = (p + z * z / (2 * n)) / d
-    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
-    return max(0.0, c - h), min(1.0, c + h)
 
 
 def interp_v50(points):
