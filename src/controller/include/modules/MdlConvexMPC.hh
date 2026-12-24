@@ -34,15 +34,12 @@ class MdlConvexMPC : public rtcore::Module {
   void deactivate() override;
   void update() override;
 
-  LocomotionCtrlData<float>* mpcOutput() { return &_mpcOutput; }
-  const LocomotionCtrlData<float>& mpcOutput() const { return _mpcOutput; }
   const LocomotionCtrlData<float>& output() const { return _mpcOutput; }
   bool hasOutput() const { return _has_output; }
   // Full-cycle phase of the running gait; zero when no gait is active.
   float gaitPhase() const {
     return _convexMPC ? _convexMPC->gait_phase : 0.f;
   }
-  const HealthStatus& mpcHealth() const { return _health; }
 
  private:
   void _ensureConvexMPC(const RobotControlParameters& control_params,
@@ -56,7 +53,6 @@ class MdlConvexMPC : public rtcore::Module {
   std::unique_ptr<ConvexMPCLocomotion> _convexMPC;
   LocomotionCtrlData<float> _mpcOutput{};
   bool _has_output = false;
-  HealthStatus _health{};
   RobotControlParameters _control_params_cache{};
   MIT_UserParameters _user_params_cache{};
 

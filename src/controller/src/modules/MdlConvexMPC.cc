@@ -60,8 +60,6 @@ void MdlConvexMPC::activate() {
 void MdlConvexMPC::deactivate() {}
 
 void MdlConvexMPC::update() {
-  _health = HealthStatus{};
-  _health.timestamp = _mgr ? _mgr->readTime() : 0.0;
   _has_output = false;
 
   if (_mgr) {
@@ -122,15 +120,12 @@ void MdlConvexMPC::update() {
     return;
   }
 
-  // NOTE: initialize() is now called in activate(), not here!
-  // Calling it every update() was resetting firstRun=true every cycle,
-  // which broke trajectory tracking.
+  // initialize() belongs in activate(): it restarts the trajectory.
   _convexMPC->run(state, leg, quad, &_control_params_cache, &_user_params_cache,
                   &desired);
   _copyOutput();
   _has_output = true;
   _updateLogBuffers(mode, true);
-  _health.ok = true;
 }
 
 void MdlConvexMPC::_ensureConvexMPC(
@@ -144,12 +139,6 @@ void MdlConvexMPC::_ensureConvexMPC(
   }
 
   int iterations = static_cast<int>(27.0f / (1000.0f * dt));
-  if (_leg_controller_module) {
-    auto* quad = _leg_controller_module->quadruped();
-    if (quad && quad->_robotType == RobotType::CHEETAH_3) {
-      iterations = static_cast<int>(33.0f / (1000.0f * dt));
-    }
-  }
   iterations = std::max(1, iterations);
 
   _convexMPC = std::make_unique<ConvexMPCLocomotion>(
@@ -157,19 +146,7 @@ void MdlConvexMPC::_ensureConvexMPC(
 }
 
 void MdlConvexMPC::_clearOutput() {
-  _mpcOutput.pBody_des.setZero();
-  _mpcOutput.vBody_des.setZero();
-  _mpcOutput.aBody_des.setZero();
-  _mpcOutput.pBody_RPY_des.setZero();
-  _mpcOutput.vBody_Ori_des.setZero();
-  for (int i = 0; i < 4; ++i) {
-    _mpcOutput.pFoot_des[i].setZero();
-    _mpcOutput.vFoot_des[i].setZero();
-    _mpcOutput.aFoot_des[i].setZero();
-    _mpcOutput.Fr_des[i].setZero();
-    _mpcOutput.Fr_se[i].setZero();
-    _mpcOutput.contact_state[i] = 0.0f;
-  }
+  _mpcOutput.setZero();
 }
 
 void MdlConvexMPC::_copyOutput() {
@@ -184,7 +161,6 @@ void MdlConvexMPC::_copyOutput() {
     _mpcOutput.vFoot_des[i] = _convexMPC->vFoot_des[i];
     _mpcOutput.aFoot_des[i] = _convexMPC->aFoot_des[i];
     _mpcOutput.Fr_des[i] = _convexMPC->Fr_des[i];
-    _mpcOutput.Fr_se[i].setZero();
     _mpcOutput.contact_state[i] = _convexMPC->contact_state[i] ;
   }
 }

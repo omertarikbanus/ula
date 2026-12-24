@@ -36,38 +36,6 @@ MixedFrequncyGait::~MixedFrequncyGait() {
   delete[] _mpc_table;
 }
 
-Vec4<float> OffsetDurationGait::getContactState() {
-  Array4f progress = _phase - _offsetsFloat;
-
-  for(int i = 0; i < 4; i++)
-  {
-    if(progress[i] < 0) progress[i] += 1.;
-    if(progress[i] > _durationsFloat[i])
-    {
-      progress[i] = 0.;
-    }
-    else
-    {
-      progress[i] = progress[i] / _durationsFloat[i];
-    }
-  }
-  return progress.matrix();
-}
-
-Vec4<float> MixedFrequncyGait::getContactState() {
-  Array4f progress = _phase;
-
-  for(int i = 0; i < 4; i++) {
-    if(progress[i] < 0) progress[i] += 1.;
-    if(progress[i] > _duty_cycle) {
-      progress[i] = 0.;
-    } else {
-      progress[i] = progress[i] / _duty_cycle;
-    }
-  }
-  return progress.matrix();
-}
-
 Vec4<float> OffsetDurationGait::getSwingState()
 {
   Array4f swing_offset = _offsetsFloat + _durationsFloat;
@@ -178,12 +146,4 @@ float OffsetDurationGait::getCurrentStanceTime(float dtMPC, int leg) {
 
 float MixedFrequncyGait::getCurrentStanceTime(float dtMPC, int leg) {
   return dtMPC * _duty_cycle * _periods[leg];
-}
-
-void OffsetDurationGait::debugPrint() {
-
-}
-
-void MixedFrequncyGait::debugPrint() {
-
 }

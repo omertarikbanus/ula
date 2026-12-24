@@ -20,7 +20,6 @@ class LocomotionCtrlData {
   Vec3<T> vFoot_des[4];
   Vec3<T> aFoot_des[4];
   Vec3<T> Fr_des[4];
-  Vec3<T> Fr_se[4];
 
   Vec4<T> contact_state;
 
@@ -36,7 +35,6 @@ class LocomotionCtrlData {
       vFoot_des[leg].setZero();
       aFoot_des[leg].setZero();
       Fr_des[leg].setZero();
-      Fr_se[leg].setZero();
     }
   }
 };

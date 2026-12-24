@@ -301,7 +301,6 @@ void MdlWBIC::_clearWbcData() {
     _wbcData.vFoot_des[i].setZero();
     _wbcData.aFoot_des[i].setZero();
     _wbcData.Fr_des[i].setZero();
-    _wbcData.Fr_se[i].setZero();
     _wbcData.contact_state[i] = 0.0f;
   }
 }

@@ -195,7 +195,6 @@ void BalanceStandState::run() {
     cmd.vFoot_des[i].setZero();
     cmd.aFoot_des[i].setZero();
     cmd.Fr_des[i].setZero();
-    cmd.Fr_se[i].setZero();
   }
   cmd.pBody_des = _ini_body_pos;
   cmd.vBody_des.setZero();

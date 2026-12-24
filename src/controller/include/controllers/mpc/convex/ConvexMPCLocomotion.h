@@ -22,12 +22,6 @@ using Eigen::Array4f;
 using Eigen::Array4i;
 
 
-template<typename T>
-struct CMPC_Result {
-  LegControllerCommand<T> commands[4];
-  Vec4<T> contactPhase;
-};
-
 struct CMPC_Jump {
   static constexpr int START_SEG = 6;
   static constexpr int END_SEG = 0;
@@ -37,31 +31,21 @@ struct CMPC_Jump {
   bool pressed = false;
   int seen_end_count = 0;
   int last_seg_seen = 0;
-  int jump_wait_counter = 0;
-
-  void debug(int seg) {
-    (void)seg;
-    //printf("[%d] pending %d running %d\n", seg, jump_pending, jump_in_progress);
-  }
 
   void trigger_pressed(int seg, bool trigger) {
     (void)seg;
     if(!pressed && trigger) {
       if(!jump_pending && !jump_in_progress) {
         jump_pending = true;
-        //printf("jump pending @ %d\n", seg);
       }
     }
     pressed = trigger;
   }
 
   bool should_jump(int seg) {
-    debug(seg);
-
     if(jump_pending && seg == START_SEG) {
       jump_pending = false;
       jump_in_progress = true;
-      //printf("jump begin @ %d\n", seg);
       seen_end_count = 0;
       last_seg_seen = seg;
       return true;
@@ -73,7 +57,6 @@ struct CMPC_Jump {
         if(seen_end_count == END_COUNT) {
           seen_end_count = 0;
           jump_in_progress = false;
-          //printf("jump end @ %d\n", seg);
           last_seg_seen = seg;
           return false;
         }
@@ -97,14 +80,12 @@ public:
   ~ConvexMPCLocomotion();
   void initialize();
 
-  template<typename T>
-  void run(const quadruped::StateEstimate<T>& state_est,
-           ::LegController<T>* leg_controller,
-           ::Quadruped<T>* quadruped,
+  void run(const quadruped::StateEstimate<float>& state_est,
+           ::LegController<float>* leg_controller,
+           ::Quadruped<float>* quadruped,
            const quadruped::RobotControlParameters* control_params,
            quadruped::MIT_UserParameters* user_params,
            const quadruped::DesiredCommand* desired);
-  bool currently_jumping = false;
 
   Vec3<float> pBody_des;
   Vec3<float> vBody_des;
@@ -155,8 +136,6 @@ private:
   // Overwritten from _parameters->body_height on every run(); this default is
   // only used before the first update.
   float _body_height = 0.32;
-
-  float _body_height_running = 0.32;
   float _body_height_jumping = 0.36;
 
   void recompute_timing(int iterations_per_mpc);
@@ -164,15 +143,14 @@ private:
                          bool omniMode);
 
   // ---- dense ConvexMPC solve: staged input, shared solver, async worker ----
-  // The condensed QP used to run synchronously inside the 500 Hz control
-  // tick and, at 8-35 ms per solve, stalled the loop long enough to topple
-  // the robot in loopback (docs/GO2_HARDWARE_READINESS_AUDIT.md, stage-4
+  // A solve takes longer than the 500 Hz control tick
+  // (docs/controller/docs/GO2_HARDWARE_READINESS_AUDIT.md, stage-4
   // diagnosis). With cmpc_async_solve the control thread only stages the
   // problem (plain-data copies -- never the reused mpcTable/trajAll buffers)
   // and kicks this worker; every tick it applies the freshest published
   // solution, which arrives at most one control tick later than the
   // synchronous result would -- negligible against the dtMPC-long hold
-  // between solves. cmpc_async_solve = 0 keeps the legacy synchronous path
+  // between solves. cmpc_async_solve = 0 solves on the control thread
   // (same shared solver function, same outputs). The solver globals in
   // SolverMPC.cpp / convexMPC_interface.cpp may only ever be touched by one
   // thread at a time, so the mode is latched for the object's lifetime:
@@ -203,7 +181,7 @@ private:
   void _solveDenseInto(const DenseSolveInput& in, Vec3<float> f_out[4],
                        Vec3<float> fr_out[4]);
   // Snapshots everything a solve needs (also advances the x-drag integral
-  // accumulator exactly where the old inline solve did).
+  // accumulator).
   void _buildDenseInput(DenseSolveInput& in, int* mpcTable,
                         const quadruped::StateEstimate<float>& state_est);
   void _postDenseAsync(const DenseSolveInput& in);  // stage + kick worker
@@ -251,7 +229,7 @@ private:
   Vec3<float> f_ff[4];
   Vec4<float> swingTimes;
   FootSwingTrajectory<float> footSwingTrajectories[4];
-  OffsetDurationGait trotting, bounding, pronking, jumping, galloping, standing, trotRunning, walking, walking2, pacing;
+  OffsetDurationGait trotting, bounding, pronking, jumping, standing, trotRunning, pacing;
   MixedFrequncyGait random, random2;
   Mat3<float> Kp, Kd, Kp_stance, Kd_stance;
   bool firstRun = true;
@@ -266,14 +244,10 @@ private:
   Vec3<float> rpy_comp;
   float x_comp_integral = 0;
   Vec3<float> pFoot[4];
-  CMPC_Result<float> result;
   float trajAll[12*36];
 
   quadruped::MIT_UserParameters* _parameters = nullptr;
   CMPC_Jump jump_state;
-
-
-
 };
 
 

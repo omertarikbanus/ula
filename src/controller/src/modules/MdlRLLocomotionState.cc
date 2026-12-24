@@ -171,7 +171,6 @@ void MdlRLLocomotionState::update() {
     } else {
       cmd.Fr_des[leg].setZero();
     }
-    cmd.Fr_se[leg].setZero();
   }
 
   // Nominal stance height is the same knob the convex-MPC baseline reads, so
