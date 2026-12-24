@@ -24,24 +24,23 @@ from pathlib import Path
 
 import numpy as np
 
-# Reuse EnvPool source helpers; do NOT add the source root (shadows the wheel).
+# The training helpers (`common`).
 EXAMPLES_DIR = Path("/app/src/training")
 if str(EXAMPLES_DIR) not in sys.path:
     sys.path.insert(0, str(EXAMPLES_DIR))
-# The evaluation core lives alongside this file; import metrics for shared logic.
-# Put the evaluation/ dir on the path so `core.*` imports resolve (matches how
-# runner.py references its siblings), consistent host- and container-side.
-EVAL_DIR = Path(__file__).resolve().parent.parent   # .../evaluation
-if str(EVAL_DIR) not in sys.path:
-    sys.path.insert(0, str(EVAL_DIR))
+# This file runs as a script, so put the repository root on the path for
+# `evaluation.core`.
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from common import setup_environment, load_model_and_normalization  # noqa: E402
-from core import metrics as M  # noqa: E402
-from core import results as R  # noqa: E402
-from core import trace as T  # noqa: E402
-from core import initstate as I  # noqa: E402
-from core.forces import RL_BASE_CONFIG  # noqa: E402
-from core._obs_adapter import ObsWidthAdapter, checkpoint_obs_dim  # noqa: E402
+from evaluation.core import metrics as M  # noqa: E402
+from evaluation.core import results as R  # noqa: E402
+from evaluation.core import trace as T  # noqa: E402
+from evaluation.core import initstate as I  # noqa: E402
+from evaluation.core.forces import RL_BASE_CONFIG  # noqa: E402
+from evaluation.core._obs_adapter import ObsWidthAdapter, checkpoint_obs_dim  # noqa: E402
 
 RL_LOG_SRC = Path("/app/data/current/logs.csv")
 # One env step is frame_skip(5) x 2 ms = 10 ms of sim time, so the horizon must

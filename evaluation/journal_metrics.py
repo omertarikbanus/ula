@@ -21,16 +21,15 @@ import json
 import math
 import random
 import re
+import sys
 import statistics
 from collections import Counter, defaultdict
 from pathlib import Path
 
-if __package__:
-    from .core import metrics as M
-    from .core import results as R
-else:
-    from core import metrics as M
-    from core import results as R
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repository root
+
+from evaluation.core import metrics as M  # noqa: E402
+from evaluation.core import results as R  # noqa: E402
 
 
 ANALYSIS_DIR = R.ANALYSIS_DIR

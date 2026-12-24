@@ -19,16 +19,9 @@ import datetime as _dt
 import re
 from dataclasses import replace
 
-if __package__ and __package__.startswith("evaluation."):
-    from ..core import runner
-    from ..core.controllers import resolve_controllers
-    from ..core.forces import (DIR_ORDER, FORCE_FRAMES, impulse, noforce,
-                               velocity_kick)
-else:
-    from core import runner
-    from core.controllers import resolve_controllers
-    from core.forces import (DIR_ORDER, FORCE_FRAMES, impulse, noforce,
-                             velocity_kick)
+from evaluation.core import runner
+from evaluation.core.controllers import resolve_controllers
+from evaluation.core.forces import FORCE_FRAMES, impulse, noforce, velocity_kick
 
 # Learned command groups -> the action_ablation mode that neutralises each.
 # Every mode is verified against MdlRLCommandSource::applyCommand_():

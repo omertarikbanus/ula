@@ -30,17 +30,16 @@ import math
 import os
 import random
 import re
+import sys
 from collections import defaultdict
 from pathlib import Path
 
 os.environ.setdefault("MPLCONFIGDIR", "/tmp/mplconfig")
 
-if __package__:
-    from .core import pubstyle as S
-    from .core import results as R
-else:
-    from core import pubstyle as S
-    from core import results as R
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repository root
+
+from evaluation.core import pubstyle as S  # noqa: E402
+from evaluation.core import results as R  # noqa: E402
 
 RESULTS_DIR = R.RESULTS_DIR
 ANALYSIS_DIR = R.ANALYSIS_DIR

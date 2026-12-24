@@ -13,18 +13,11 @@ from __future__ import annotations
 import datetime as _dt
 import re
 
-if __package__ and __package__.startswith("evaluation."):
-    from ..core import results as R
-    from ..core import runner
-    from ..core.controllers import Controller, resolve_controllers
-    from ..core.forces import (DEFAULT_FRAME, DIR_ORDER, FORCE_FRAMES,
-                               impulse, noforce)
-else:
-    from core import results as R
-    from core import runner
-    from core.controllers import Controller, resolve_controllers
-    from core.forces import (DEFAULT_FRAME, DIR_ORDER, FORCE_FRAMES,
-                             impulse, noforce, velocity_kick)
+from evaluation.core import results as R
+from evaluation.core import runner
+from evaluation.core.controllers import Controller, resolve_controllers
+from evaluation.core.forces import (DEFAULT_FRAME, DIR_ORDER, FORCE_FRAMES,
+                                   impulse, noforce, velocity_kick)
 
 
 # Force ladder, unchanged.

@@ -22,22 +22,20 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
+from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-if __package__:
-    from .core import results as R
-    from .core import forces as FZ
-    from .core import pubstyle as S
-    from .core.controllers import LABELS, LABELS_THESIS
-else:
-    from core import results as R
-    from core import forces as FZ
-    from core import pubstyle as S
-    from core.controllers import LABELS, LABELS_THESIS
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repository root
+
+from evaluation.core import results as R  # noqa: E402
+from evaluation.core import forces as FZ  # noqa: E402
+from evaluation.core import pubstyle as S  # noqa: E402
+from evaluation.core.controllers import LABELS, LABELS_THESIS  # noqa: E402
 
 ANALYSIS_DIR = R.ANALYSIS_DIR
 

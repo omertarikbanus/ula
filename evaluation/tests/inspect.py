@@ -16,14 +16,9 @@ from __future__ import annotations
 
 import numpy as np
 
-if __package__ and __package__.startswith("evaluation."):
-    from ..core import runner
-    from ..core.controllers import resolve_controllers
-    from ..core.forces import FORCE_FRAMES, impulse
-else:
-    from core import runner
-    from core.controllers import resolve_controllers
-    from core.forces import FORCE_FRAMES, impulse
+from evaluation.core import runner
+from evaluation.core.controllers import resolve_controllers
+from evaluation.core.forces import FORCE_FRAMES, impulse
 
 # Fields that are safe to scan (they map to real ForceSpec attributes).
 SCANNABLE = {"on_duration", "off_duration", "onset_phase", "onset_cycle", "seed", "impulse"}

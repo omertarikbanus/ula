@@ -12,15 +12,10 @@ from __future__ import annotations
 
 import datetime as _dt
 
-if __package__ and __package__.startswith("evaluation."):
-    from ..core import runner
-    from ..core.controllers import resolve_controllers
-    from ..core.forces import DEFAULT_FRAME, FORCE_FRAMES, impulse
-else:
-    from core import runner
-    from core.controllers import resolve_controllers
-    from core.forces import (DEFAULT_FRAME, FORCE_FRAMES, impulse,
-                             velocity_kick)
+from evaluation.core import runner
+from evaluation.core.controllers import resolve_controllers
+from evaluation.core.forces import (DEFAULT_FRAME, FORCE_FRAMES, impulse,
+                                   velocity_kick)
 
 
 # Values are intentional test conditions, not training randomisation.  The

@@ -28,12 +28,9 @@ import datetime as _dt
 import sys
 from pathlib import Path
 
-EVAL_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(EVAL_DIR))
-if __package__:
-    from .core import results as R
-else:
-    from core import results as R
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repository root
+
+from evaluation.core import results as R  # noqa: E402
 
 ANALYSIS_DIR = R.ANALYSIS_DIR
 MASTER_CSV = ANALYSIS_DIR / "master_j50.csv"
@@ -74,8 +71,7 @@ def _model_order(rows: list[dict]) -> list[str]:
 
 def add(args) -> int:
     """Fit `--run`/`--tag` with j50.py and append it as a new model column."""
-    sys.path.insert(0, str(EVAL_DIR))
-    import j50  # noqa: E402  — same fitting code every column is built from
+    from evaluation import j50   # same fitting code every column is built from
 
     scratch = ANALYSIS_DIR / "j50_table.csv"
     # j50.py writes this scratch path; snapshot whatever is there so a failed

@@ -49,6 +49,7 @@ import argparse
 import csv
 import math
 import os
+import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -59,14 +60,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-if __package__:
-    from .core import results as R
-    from .core import pubstyle as S
-    from .core import metrics as M
-else:
-    from core import results as R
-    from core import pubstyle as S
-    from core import metrics as M
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repository root
+
+from evaluation.core import results as R  # noqa: E402
+from evaluation.core import pubstyle as S  # noqa: E402
+from evaluation.core import metrics as M  # noqa: E402
 
 ANALYSIS_DIR = R.ANALYSIS_DIR
 
