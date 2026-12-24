@@ -357,7 +357,7 @@ def impulse(J: float, direction: str, seed: int = 42,
 
 def velocity_kick(v: float, direction: str, seed: int = 42,
                   onset_phase: "float | None" = None,
-                  semantics: str = "set",
+                  semantics: str = "add",
                   frame: str = DEFAULT_FRAME) -> ForceSpec:
     """A single instantaneous base-velocity kick of `v` m/s in `direction`.
 
