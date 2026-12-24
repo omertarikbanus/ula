@@ -8,7 +8,7 @@ a survival curve. Each scanned value gets its own results subdir so cell names
 stay clean.
 
 Example:
-  run.py inspect --controller X --param on_duration --range 0.05,0.4,8 \
+  run.py inspect --controller ours --param on_duration --range 0.05,0.4,8 \
                  --dir fwd --impulse 6
 """
 
@@ -25,7 +25,7 @@ SCANNABLE = {"on_duration", "off_duration", "onset_phase", "onset_cycle", "seed"
 
 
 def add_args(p):
-    p.add_argument("--controller", default="X", help="single controller B/X/Y")
+    p.add_argument("--controller", default="ours", help="single controller key: kim, rudin or ours")
     p.add_argument("--param", required=True, choices=sorted(SCANNABLE),
                    help="ForceSpec field to scan")
     p.add_argument("--range", required=True, help="start,stop,n (inclusive linspace)")
