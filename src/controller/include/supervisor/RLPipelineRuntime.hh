@@ -109,7 +109,6 @@ class RLPipelineRuntime {
   quadruped::RlDesiredVelocity baseVelocity() const;
   void setPolicyAction(const mjtNum* action, std::size_t action_count);
   void setEnvDebugFrame(const EnvDebugFrame& frame);
-  const quadruped::RlDesiredVelocity& desiredVelocity() const;
 
   double computeControlCost(double weight) const;
 

@@ -263,18 +263,6 @@ void RLPipelineRuntime::setEnvDebugFrame(const EnvDebugFrame& frame) {
   env_dbg_base_vel_world_ = frame.base_vel_world;
 }
 
-const quadruped::RlDesiredVelocity& RLPipelineRuntime::desiredVelocity() const {
-  if (rl_command_source_) {
-    return rl_command_source_->desiredVelocity();
-  }
-  static const quadruped::RlDesiredVelocity kZeroDesired = [] {
-    quadruped::RlDesiredVelocity d;
-    d.body_velocity.setZero();
-    return d;
-  }();
-  return kZeroDesired;
-}
-
 double RLPipelineRuntime::computeControlCost(double weight) const {
   if (!motor_hw_) {
     return 0.0;
