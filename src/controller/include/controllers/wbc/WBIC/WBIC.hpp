@@ -1,7 +1,6 @@
 #ifndef WHOLE_BODY_IMPULSE_CONTROL_H
 #define WHOLE_BODY_IMPULSE_CONTROL_H
 
-#include <utilities/Utilities_print.h>
 #include <Goldfarb_Optimizer/QuadProg++.hh>
 #include <controllers/wbc/ContactSpec.hpp>
 #include <controllers/wbc/Task.hpp>
@@ -12,7 +11,6 @@ template <typename T>
 class WBIC_ExtraData {
  public:
   // Output
-  DVec<T> _opt_result;
   DVec<T> _qddot;
   DVec<T> _Fr;
 
@@ -103,19 +101,13 @@ class WBIC : public WBC<T> {
   DVec<T> _dyn_ci0;
 
   DMat<T> _eye;
-  DMat<T> _eye_floating;
 
-  DMat<T> _S_delta;
   DMat<T> _Uf;
   DVec<T> _Uf_ieq_vec;
 
   DMat<T> _Jc;
   DVec<T> _JcDotQdot;
   DVec<T> _Fr_des;
-
-  DMat<T> _B;
-  DVec<T> _c;
-  DVec<T> task_cmd_;
 
   // Disturbance estimation state (_GetDisturbance)
   DVec<T> tau_del;

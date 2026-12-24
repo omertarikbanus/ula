@@ -15,7 +15,6 @@ WBIC<T>::WBIC(size_t num_qdot, const std::vector<ContactSpec<T>*>* contact_list,
     _task_list = task_list;
 
     _eye = DMat<T>::Identity(WB::num_qdot_, WB::num_qdot_);
-    _eye_floating = DMat<T>::Identity(_dim_floating, _dim_floating);
 
     P_old = DVec<T>::Zero(18);
     tau_del_old = DVec<T>::Zero(18);
@@ -81,11 +80,6 @@ void WBIC<T>::MakeTorque(DVec<T>& cmd, void* extra_input) {
 
   for (size_t i(0); i < _dim_floating; ++i) qddot_pre[i] += z[i];
   _GetSolution(qddot_pre, cmd);
-
-  _data->_opt_result = DVec<T>(_dim_opt);
-  for (size_t i(0); i < _dim_opt; ++i) {
-    _data->_opt_result[i] = z[i];
-  }
 }
 
 template <typename T>

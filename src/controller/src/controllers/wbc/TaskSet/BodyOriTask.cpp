@@ -1,12 +1,9 @@
 #include "controllers/wbc/WBC_Ctrl/TaskSet/BodyOriTask.hpp"
 // (Rx, Ry, Rz)
 
-#include <Configuration.h>
 #include <dynamics/FloatingBaseModel.h>
 #include <dynamics/Quadruped.h>
 #include <math/orientation_tools.h>
-#include <utilities/Utilities_print.h>
-
 
 template <typename T>
 BodyOriTask<T>::BodyOriTask(const FloatingBaseModel<T>* robot)
@@ -34,7 +31,6 @@ bool BodyOriTask<T>::_UpdateCommand(const void* pos_des, const DVec<T>& vel_des,
   link_ori_inv[1] = -link_ori[1];
   link_ori_inv[2] = -link_ori[2];
   link_ori_inv[3] = -link_ori[3];
-  // link_ori_inv /= link_ori.norm();
 
   // Explicit because operational space is in global frame
   Quat<T> ori_err = ori::quatProduct(*ori_cmd, link_ori_inv);
@@ -59,17 +55,6 @@ bool BodyOriTask<T>::_UpdateCommand(const void* pos_des, const DVec<T>& vel_des,
     TK::op_cmd_[i] = _Kp[i] * ori_err_so3[i] +
                      _Kd[i] * vel_err[i] + TK::acc_des_[i];
   }
-   //printf("[Body Ori Task]\n");
-   //pretty_print(TK::pos_err_, std::cout, "pos_err_");
-   //pretty_print(*ori_cmd, std::cout, "des_ori");
-   //pretty_print(link_ori, std::cout, "curr_ori");
-   //pretty_print(ori_err, std::cout, "quat_err");
-
-  // pretty_print(link_ori_inv, std::cout, "ori_inv");
-  // pretty_print(ori_err, std::cout, "ori_err");
-  // pretty_print(*ori_cmd, std::cout, "cmd");
-  // pretty_print(acc_des, std::cout, "acc_des");
-  // pretty_print(TK::Jt_, std::cout, "Jt");
 
   return true;
 }
@@ -79,7 +64,6 @@ bool BodyOriTask<T>::_UpdateTaskJacobian() {
   Quat<T> quat = _robot_sys->_state.bodyOrientation;
   Mat3<T> Rot = ori::quaternionToRotationMatrix(quat);
   TK::Jt_.block(0, 0, 3, 3) = Rot.transpose();
-  //pretty_print(Rot, std::cout, "Rot mat");
   return true;
 }
 
@@ -88,5 +72,4 @@ bool BodyOriTask<T>::_UpdateTaskJDotQdot() {
   return true;
 }
 
-template class BodyOriTask<double>;
 template class BodyOriTask<float>;

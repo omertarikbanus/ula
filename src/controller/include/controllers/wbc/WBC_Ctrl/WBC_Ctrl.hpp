@@ -48,12 +48,6 @@ class WBC_Ctrl{
   protected:
     virtual void _ContactTaskUpdate(void * input,
                                     const MIT_UserParameters* user_params) = 0;
-    virtual void _ContactTaskUpdateTEST(void * input,
-                                        const MIT_UserParameters* user_params){
-      (void)input;
-      (void)user_params;
-    }
-    virtual void _LCM_PublishData(){}
     void _UpdateModel(const quadruped::StateEstimate<T> & state_est,
                       const LegControllerData<T> * leg_data);
     void _UpdateLegCMD(::LegController<T>* leg_controller);
@@ -80,7 +74,5 @@ class WBC_Ctrl{
     DVec<T> _des_jvel;
 
     std::vector<T> _Kp_joint, _Kd_joint;
-
-    unsigned long long _iter;
 };
 #endif

@@ -25,8 +25,6 @@ class BodyOriTask : public Task<T> {
   virtual bool _UpdateTaskJDotQdot();
   virtual bool _AdditionalUpdate() { return true; }
 
-  int link_idx_;
-  bool virtual_depend_;
   const FloatingBaseModel<T>* _robot_sys;
 };
 

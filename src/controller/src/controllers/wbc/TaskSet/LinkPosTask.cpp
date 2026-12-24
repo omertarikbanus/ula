@@ -1,9 +1,7 @@
 #include "controllers/wbc/WBC_Ctrl/TaskSet/LinkPosTask.hpp"
 // (X, Y, Z)
-#include <Configuration.h>
 #include <dynamics/FloatingBaseModel.h>
 #include <dynamics/Quadruped.h>
-#include <utilities/Utilities_print.h>
 
 template <typename T>
 LinkPosTask<T>::LinkPosTask(const FloatingBaseModel<T>* robot, int link_idx,
@@ -46,15 +44,6 @@ bool LinkPosTask<T>::_UpdateCommand(const void* pos_des, const DVec<T>& vel_des,
         TK::acc_des_[i];
   }
 
-  // printf("[Link Pos Task]\n");
-  // pretty_print(acc_des, std::cout, "acc_des");
-  // pretty_print(TK::pos_err_, std::cout, "pos_err_");
-  // pretty_print(*pos_cmd, std::cout, "pos cmd");
-  // pretty_print(robot_sys_->_vGC[link_idx_], std::cout, "velocity");
-  // pretty_print(TK::op_cmd_, std::cout, "op cmd");
-  // TK::op_cmd_.setZero();
-  // pretty_print(TK::Jt_, std::cout, "Jt");
-
   return true;
 }
 
@@ -73,5 +62,4 @@ bool LinkPosTask<T>::_UpdateTaskJDotQdot() {
   return true;
 }
 
-template class LinkPosTask<double>;
 template class LinkPosTask<float>;

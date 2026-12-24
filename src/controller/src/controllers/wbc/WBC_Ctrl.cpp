@@ -1,6 +1,5 @@
 #include <algorithm>
 #include "controllers/wbc/WBC_Ctrl/WBC_Ctrl.hpp"
-#include <utilities/Utilities_print.h>
 
 template<typename T>
 WBC_Ctrl<T>::WBC_Ctrl(FloatingBaseModel<T> model):
@@ -9,7 +8,6 @@ WBC_Ctrl<T>::WBC_Ctrl(FloatingBaseModel<T> model):
   _des_jpos(cheetah::num_act_joint),
   _des_jvel(cheetah::num_act_joint)
 {
-  _iter = 0;
   _full_config.setZero();
   _tau_ff.setZero();
   _des_jpos.setZero();
@@ -57,8 +55,6 @@ void WBC_Ctrl<T>::run(void* input,
                       const quadruped::StateEstimate<T>& state_est,
                       ::LegController<T>* leg_controller,
                       const MIT_UserParameters* user_params){
-  ++_iter;
-
   // Update Model
   _UpdateModel(state_est, leg_controller->datas);
 
@@ -144,4 +140,3 @@ void WBC_Ctrl<T>::_UpdateModel(const quadruped::StateEstimate<T> & state_est,
 
 
 template class WBC_Ctrl<float>;
-template class WBC_Ctrl<double>;

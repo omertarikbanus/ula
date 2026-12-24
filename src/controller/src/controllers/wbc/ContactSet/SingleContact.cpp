@@ -1,12 +1,10 @@
 #include "controllers/wbc/WBC_Ctrl/ContactSet/SingleContact.hpp"
 #include "control/ControlParams.hh"
-#include <utilities/Utilities_print.h>
 
 // [ Fx, Fy, Fz ]
 template <typename T>
 SingleContact<T>::SingleContact(const FloatingBaseModel<T>* robot, int pt)
     : ContactSpec<T>(3), _max_Fz(650.), _contact_pt(pt), _dim_U(6) {
-  Contact::idx_Fz_ = 2;
   robot_sys_ = robot;
   Contact::Jc_ = DMat<T>(Contact::dim_contact_, cheetah::dim_config);
   Contact::JcDotQdot_ = DVec<T>::Zero(Contact::dim_contact_);
@@ -43,21 +41,12 @@ SingleContact<T>::~SingleContact() {}
 template <typename T>
 bool SingleContact<T>::_UpdateJc() {
   Contact::Jc_ = robot_sys_->_Jc[_contact_pt];
-
-  // Quat<T> quat = robot_sys_->_state.bodyOrientation;
-  // Mat3<T> Rot = ori::quaternionToRotationMatrix(quat);
-  // Contact::Jc_.block(0,3, 3,3) = Rot*Contact::Jc_.block(0,3,3,3);
-
-  // Contact::Jc_.block(0,0, 3,3) = Rot.transpose()*Contact::Jc_.block(0,0,3,3);
-  // pretty_print(Rot, std::cout, "body ori");
-  // pretty_print(Contact::Jc_, std::cout, "Jc");
   return true;
 }
 
 template <typename T>
 bool SingleContact<T>::_UpdateJcDotQdot() {
   Contact::JcDotQdot_ = robot_sys_->_Jcdqd[_contact_pt];
-  // pretty_print(Contact::JcDotQdot_, std::cout, "JcDotQdot");
   return true;
 }
 
