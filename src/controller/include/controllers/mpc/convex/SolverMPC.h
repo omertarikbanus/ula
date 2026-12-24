@@ -5,38 +5,10 @@
 #include <Eigen/Dense>
 #include "controllers/mpc/convex/common_types.h"
 #include "controllers/mpc/convex/convexMPC_interface.h"
-#include <iostream>
-#include <stdio.h>
 
 using Eigen::Matrix;
 using Eigen::Quaternionf;
 using Eigen::Quaterniond;
-
-template <class T>
-void print_array(T* array, u16 rows, u16 cols)
-{
-    for(u16 r = 0; r < rows; r++)
-    {
-        for(u16 c = 0; c < cols; c++)
-            std::cout<<(fpt)array[c+r*cols]<<" ";
-        printf("\n");
-    }
-}
-
-template <class T>
-void print_named_array(const char* name, T* array, u16 rows, u16 cols)
-{
-    printf("%s:\n",name);
-    print_array(array,rows,cols);
-}
-
-//print named variable
-template <class T>
-void pnv(const char* name, T v)
-{
-    printf("%s: ",name);
-    std::cout<<v<<std::endl;
-}
 
 template <class T>
 T t_min(T a, T b)

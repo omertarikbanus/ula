@@ -69,7 +69,6 @@ void LocomotionCtrl<T>::_ContactTaskUpdate(
           &(_input_data->pFoot_des[leg]), 
           _input_data->vFoot_des[leg], 
           _input_data->aFoot_des[leg]);
-          //zero_vec3);
       WBCtrl::_task_list.push_back(_foot_task[leg]);
     }
   }
@@ -137,14 +136,10 @@ void LocomotionCtrl<T>::_ParameterSetup(const MIT_UserParameters* param){
     for(size_t j(0); j<4; ++j){
       ((LinkPosTask<T>*)_foot_task[j])->_Kp[i] = param->Kp_foot[i];
       ((LinkPosTask<T>*)_foot_task[j])->_Kd[i] = param->Kd_foot[i];
-      //((LinkPosTask<T>*)_foot_task[j])->_Kp_kin[i] = 1.5;
     }
 
     WBCtrl::_Kp_joint[i] = param->Kp_joint[i];
     WBCtrl::_Kd_joint[i] = param->Kd_joint[i];
-
-    //WBCtrl::_Kp_joint_swing[i] = param->Kp_joint_swing[i];
-    //WBCtrl::_Kd_joint_swing[i] = param->Kd_joint_swing[i];
    }
 
   for (size_t leg(0); leg < 4; ++leg) {

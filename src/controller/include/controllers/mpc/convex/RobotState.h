@@ -23,8 +23,6 @@ class RobotState
         // Uses the last setRobotParameters() values; synchronous callers
         // only (control thread).
         void set(flt* p, flt* v, flt* q, flt* w, flt* r, flt yaw);
-        //void compute_rotations();
-        void print();
         Matrix<fpt,3,1> p,v,w;
         Matrix<fpt,3,4> r_feet;
         Matrix<fpt,3,3> R;
@@ -33,8 +31,6 @@ class RobotState
         Quaternionf q;
         fpt yaw;
         fpt m = 14.236; //DH
-        //fpt m = 50.236; //DH
-    //private:
     private:
         static fpt _mass;
         static Matrix<fpt,3,1> _inertia_diag;

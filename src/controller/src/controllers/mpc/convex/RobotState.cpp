@@ -1,10 +1,6 @@
 #include "controllers/mpc/convex/RobotState.h"
 #include <Eigen/Dense>
-#include <iostream>
 #include <math.h>
-
-using std::cout;
-using std::endl;
 
 fpt RobotState::_mass = 14.236f; //DH
 Matrix<fpt,3,1> RobotState::_inertia_diag =
@@ -58,14 +54,4 @@ void RobotState::set(flt* p_, flt* v_, flt* q_, flt* w_, flt* r_,flt yaw_)
 
     //TODO: Consider normalizing quaternion??
 }
-
-void RobotState::print()
-{
-   cout<<"Robot State:"<<endl<<"Position\n"<<p.transpose()
-       <<"\nVelocity\n"<<v.transpose()<<"\nAngular Veloctiy\n"
-       <<w.transpose()<<"\nRotation\n"<<R<<"\nYaw Rotation\n"
-       <<R_yaw<<"\nFoot Locations\n"<<r_feet<<"\nInertia\n"<<I_body<<endl;
-}
-
-
 

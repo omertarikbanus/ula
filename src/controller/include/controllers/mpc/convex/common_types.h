@@ -3,10 +3,6 @@
 #include <stdint.h>
 #include <Eigen/Dense>
 
-//adding this line adds print statements and sanity checks 
-//that are too slow for realtime use.
-//#define K_DEBUG
-
 typedef double dbl;
 typedef float flt;
 

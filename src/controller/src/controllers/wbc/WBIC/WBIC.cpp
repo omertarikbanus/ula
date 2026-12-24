@@ -49,9 +49,6 @@ void WBIC<T>::MakeTorque(DVec<T>& cmd, void* extra_input) {
     WB::_WeightedInverse(_Jc, WB::Ainv_, JcBar);
     qddot_pre = JcBar * (-_JcDotQdot);
     Npre = _eye - JcBar * _Jc;
-    // pretty_print(JcBar, std::cout, "JcBar");
-    // pretty_print(_JcDotQdot, std::cout, "JcDotQdot");
-    // pretty_print(qddot_pre, std::cout, "qddot 1");
   } else {
     qddot_pre = DVec<T>::Zero(WB::num_qdot_);
     Npre = _eye;
@@ -74,122 +71,21 @@ void WBIC<T>::MakeTorque(DVec<T>& cmd, void* extra_input) {
 
     qddot_pre += JtBar * (xddot - JtDotQdot - Jt * qddot_pre);
     Npre = Npre * (_eye - JtBar * JtPre);
-
-    // pretty_print(xddot, std::cout, "xddot");
-    // pretty_print(JtDotQdot, std::cout, "JtDotQdot");
-    // pretty_print(qddot_pre, std::cout, "qddot 2");
-    // pretty_print(Jt, std::cout, "Jt");
-    // pretty_print(JtPre, std::cout, "JtPre");
-    // pretty_print(JtBar, std::cout, "JtBar");
   }
 
   // Set equality constraints
   _SetEqualityConstraint(qddot_pre);
 
-  // printf("G:\n");
-  // std::cout<<G<<std::endl;
-  // printf("g0:\n");
-  // std::cout<<g0<<std::endl;
-
   // Optimization
-  // Timer timer;
-  T f = solve_quadprog(G, g0, CE, ce0, CI, ci0, z);
-  // std::cout<<"\n wbic old time: "<<timer.getMs()<<std::endl;
-  // bool z_finite = true;
-  // for (size_t i = 0; i < _dim_opt; ++i) {
-  //   if (!std::isfinite(z[i])) {
-  //     z_finite = false;
-  //     break;
-  //   }
-  // }
-  // if (!std::isfinite(static_cast<double>(f)) || !z_finite) {
-  //   static int warn_count = 0;
-  //   if (warn_count++ < 5) {
-  //     printf("[WBIC][WARN] QP failed (f=%g, z_finite=%d). Zeroing torques.\n",
-  //            static_cast<double>(f), z_finite ? 1 : 0);
-  //   }
-  //   cmd.setZero();
-  //   if (_data) {
-  //     _data->_Fr = DVec<T>::Zero(12);
-  //     _data->_qddot = DVec<T>::Zero(WB::num_qdot_);
-  //     _data->_opt_result = DVec<T>::Zero(_dim_opt);
-  //   }
-  //   return;
-  // }
+  solve_quadprog(G, g0, CE, ce0, CI, ci0, z);
 
-  // pretty_print(qddot_pre, std::cout, "qddot_cmd");
   for (size_t i(0); i < _dim_floating; ++i) qddot_pre[i] += z[i];
   _GetSolution(qddot_pre, cmd);
-
-  // Sanity: prevent huge/invalid torques from propagating downstream.
-  // {
-  //   static constexpr double kTauAbsMax = 125.0;
-  //   bool bad = false;
-  //   bool clamped = false;
-  //   for (int i = 0; i < cmd.size(); ++i) {
-  //     const double v = static_cast<double>(cmd[i]);
-  //     if (!std::isfinite(v)) {
-  //       bad = true;
-  //       break;
-  //     }
-  //     if (v > kTauAbsMax) {
-  //       cmd[i] = static_cast<T>(kTauAbsMax);
-  //       clamped = true;
-  //     } else if (v < -kTauAbsMax) {
-  //       cmd[i] = static_cast<T>(-kTauAbsMax);
-  //       clamped = true;
-  //     }
-  //   }
-
-  //   static int torque_warn_count = 0;
-  //   if (bad) {
-  //     if (torque_warn_count++ < 5) {
-  //       printf("[WBIC][WARN] Non-finite torque command. Zeroing torques.\n");
-  //     }
-  //     cmd.setZero();
-  //     if (_data) {
-  //       _data->_Fr = DVec<T>::Zero(12);
-  //       _data->_qddot = DVec<T>::Zero(WB::num_qdot_);
-  //       _data->_opt_result = DVec<T>::Zero(_dim_opt);
-  //     }
-  //     return;
-  //   }
-  //   if (clamped && torque_warn_count++ < 5) {
-  //     printf("[WBIC][WARN] Clamped torque command to +/-%.1f.\n", kTauAbsMax);
-  //   }
-  // }
 
   _data->_opt_result = DVec<T>(_dim_opt);
   for (size_t i(0); i < _dim_opt; ++i) {
     _data->_opt_result[i] = z[i];
   }
-
-  // std::cout << "f: " << f << std::endl;
-  //std::cout << "x: " << z << std::endl;
-
-  // DVec<T> check_eq = _dyn_CE * _data->_opt_result + _dyn_ce0;
-  // pretty_print(check_eq, std::cout, "equality constr");
-  // std::cout << "cmd: "<<cmd<<std::endl;
-  // pretty_print(qddot_pre, std::cout, "qddot_pre");
-  // pretty_print(JcN, std::cout, "JcN");
-  // pretty_print(Nci_, std::cout, "Nci");
-  // DVec<T> eq_check = dyn_CE * data_->opt_result_;
-  // pretty_print(dyn_ce0, std::cout, "dyn ce0");
-  // pretty_print(eq_check, std::cout, "eq_check");
-
-  // pretty_print(Jt, std::cout, "Jt");
-  // pretty_print(JtDotQdot, std::cout, "Jtdotqdot");
-  // pretty_print(xddot, std::cout, "xddot");
-
-  // printf("CE:\n");
-  // std::cout<<CE<<std::endl;
-  // printf("ce0:\n");
-  // std::cout<<ce0<<std::endl;
-
-  // printf("CI:\n");
-  // std::cout<<CI<<std::endl;
-  // printf("ci0:\n");
-  // std::cout<<ci0<<std::endl;
 }
 
 template <typename T>
@@ -213,8 +109,6 @@ void WBIC<T>::_SetEqualityConstraint(const DVec<T>& qddot) {
     }
     ce0[i] = -_dyn_ce0[i];
   }
-  // pretty_print(_dyn_CE, std::cout, "WBIC: CE");
-  // pretty_print(_dyn_ce0, std::cout, "WBIC: ce0");
 }
 
 template <typename T>
@@ -228,8 +122,6 @@ void WBIC<T>::_SetInEqualityConstraint() {
     }
     ci0[i] = -_dyn_ci0[i];
   }
-  // pretty_print(_dyn_CI, std::cout, "WBIC: CI");
-  // pretty_print(_dyn_ci0, std::cout, "WBIC: ci0");
 }
 
 template <typename T>
@@ -283,10 +175,6 @@ void WBIC<T>::_ContactBuilding() {
     dim_accumul_rf += dim_new_rf;
     dim_accumul_uf += dim_new_uf;
   }
-  //pretty_print(_Fr_des, std::cout, "[WBIC] Fr des");
-  // pretty_print(_Jc, std::cout, "[WBIC] Jc");
-  // pretty_print(_JcDotQdot, std::cout, "[WBIC] JcDot Qdot");
-  // pretty_print(_Uf, std::cout, "[WBIC] Uf");
 }
 
 template <typename T>
@@ -305,16 +193,6 @@ void WBIC<T>::_GetSolution(const DVec<T>& qddot, DVec<T>& cmd) {
   }
   _data->_qddot = qddot;
   cmd = tot_tau.tail(WB::num_act_joint_);
-
-  // Torque check
-  // DVec<T> delta_tau = DVec<T>::Zero(WB::num_qdot_);
-  // for(size_t i(0); i<_dim_floating; ++i) delta_tau[i] = z[i];
-  // pretty_print(tot_tau, std::cout, "tot tau original");
-  // tot_tau += delta_tau;
-  // pretty_print(tot_tau, std::cout, "tot tau result");
-  // pretty_print(qddot, std::cout, "qddot");
-  // pretty_print(_data->_Fr, std::cout, "Fr");
-  // pretty_print(_Fr_des, std::cout, "Fr des");
 }
 
 template <typename T>
@@ -328,8 +206,6 @@ void WBIC<T>::_SetCost() {
   for (size_t i(0); i < _dim_rf; ++i) {
     G[i + idx_offset][i + idx_offset] = _data->_W_rf[i];
   }
-  // pretty_print(_data->_W_floating, std::cout, "W floating");
-  // pretty_print(_data->_W_rf, std::cout, "W rf");
 }
 
 template <typename T>
