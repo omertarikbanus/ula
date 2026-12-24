@@ -239,8 +239,8 @@ def test_controller_paths_do_not_read_unperturbed_truth():
     invariant is unchanged, so "truth" is what must not appear. "estimator"
     and "noisy_truth" both give the controller a degraded state.
     """
+    # envpool.toml resolves simulation.toml too, so an override there shows up.
     for rel in ("config/default/control_params.toml",
-                "config/robots/sim/simulation.toml",
                 "config/robots/sim/envpool.toml"):
         config = configscan.read_config(REPO / rel, search_dirs=[DEFAULT_DIR])
         estimator = config["state_estimator"]

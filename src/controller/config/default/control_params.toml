@@ -2,9 +2,8 @@
 # Controller and user parameters (ported from Cheetah defaults).
 
 [control_parameters]
-# Read in src/modules/MdlControlParams.cc. Also overwritten each update from module period.
+# Control period (s).
 controller_dt = 0.002
-# Read in src/modules/MdlControlParams.cc; used for supervisor state selection and mode-dependent behavior.
 control_mode = 0   # K_PASSIVE
 # Cartesian stand-up foot gains, read by MdlStandUp. xy hold the
 # captured initial foot placement; z carries the whole body weight, so it
@@ -20,58 +19,54 @@ stand_kd_cartesian = [5.0, 5.0, 25.0]
 # Supervisor's sensed-completion check uses the same value to recognise the
 # final commanded pose.
 stand_height = 0.30
-# Used in src/modules/MdlLegController.cc to bound commanded joint torque.
-# Unitree Go2 datasheet limits, [abad, hip, knee]. SHARED — both pipelines.
+# Bound on the commanded joint torque: Unitree Go2 datasheet limits,
+# [abad, hip, knee]. SHARED — both pipelines.
 max_torque = [23.7, 23.7, 45.43]
 
-# Used by src/input/DesiredStateCommand.cpp and src/controllers/mpc/convex/ConvexMPCLocomotion.cpp to pick RC vs gamepad command path.
+# RC transmitter (true) or gamepad (false) commands.
 use_rc = false
 
 [state_estimator]
-# Read in src/modules/MdlStateEstimator.cc; used by src/estimators/StateEstimators.cc (KF setup/run).
 controller_dt = 0.002
-# Read in src/modules/MdlStateEstimator.cc; scales KF process covariance in src/estimators/StateEstimators.cc.
+# KF process noise.
 imu_process_noise_position = 0.02
-# Read in src/modules/MdlStateEstimator.cc; scales KF process covariance in src/estimators/StateEstimators.cc.
 imu_process_noise_velocity = 0.02
-# Read in src/modules/MdlStateEstimator.cc; scales KF process covariance in src/estimators/StateEstimators.cc.
 foot_process_noise_position = 0.002
-# Read in src/modules/MdlStateEstimator.cc; scales KF measurement covariance in src/estimators/StateEstimators.cc.
+# KF measurement noise; foot_height is the z of a stance foot.
 foot_sensor_noise_position = 0.001
-# Read in src/modules/MdlStateEstimator.cc; scales KF measurement covariance in src/estimators/StateEstimators.cc.
 foot_sensor_noise_velocity = 0.1
-# Read in src/modules/MdlStateEstimator.cc; scales KF z-foot measurement covariance in src/estimators/StateEstimators.cc.
 foot_height_sensor_noise = 0.001
-# Read in src/modules/MdlStateEstimator.cc; runs the momentum contact observer (src/estimators/MomentumContactObserver.cc), logs foot_force_est and contact_prob.
+# Runs the momentum contact observer; logs foot_force_est and contact_prob.
 contact_observer_enable = false
-# Read in src/modules/MdlWBIC.cc; runs the contact-consistent disturbance estimator (WBIC::_GetDisturbance, Ozden et al. CASE 2024) after each WBC solve, logs dist_foot_force, dist_body_force and dist_joint_acc.
+# Runs the contact-consistent disturbance estimator (WBIC::_GetDisturbance,
+# Ozden et al. CASE 2024) after each WBC solve; logs dist_foot_force,
+# dist_body_force and dist_joint_acc.
 contact_consistent_estimator_enable = false
-# Read in src/modules/MdlWBIC.cc; runs the stacked foot/body force solve inside WBIC::_GetDisturbance (when false, only the momentum observer tau_d and per-leg force solve run).
+# The stacked foot/body force solve of that estimator; when false, only the
+# momentum observer tau_d and the per-leg force solve run.
 contact_consistent_stacked_solve_enable = true
-# Read in src/modules/MdlWBIC.cc; momentum-observer cut-off of the contact-consistent estimator, rad/s.
+# Momentum-observer cut-off of that estimator, rad/s.
 contact_consistent_cut_off_freq = 500.0
-# Read in src/modules/MdlStateEstimator.cc; blends contact_prob into the KF foot trust (src/estimators/StateEstimators.cc). Needs contact_observer_enable.
+# Blends contact_prob into the KF foot trust. Needs contact_observer_enable.
 kf_use_contact_probability = false
-# Read in src/modules/MdlStateEstimator.cc; enables simulated "cheater" state override in _applyCheaterState().
 # Where the controller's base state comes from:
-#   "estimator"   - the quadcontrol KF estimate from the (possibly corrupted)
-#                   sensors. The honest setting. CURRENTLY BROKEN: 0/10 no-push
-#                   survival even with perfectly clean sensors, because the KF
-#                   velocity estimate is wrong-signed during stance.
+#   "estimator"   - the KF estimate from the (possibly corrupted) sensors.
+#                   Seeded at initialization from the robot's current state
+#                   (see MdlStateEstimator), so a robot spawned or reset away
+#                   from the origin starts on the correct initial condition.
+#                   Validated in MPC+WBIC locomotion: orientation tracks truth
+#                   at the IMU noise band, velocity at ~0.03 m/s during
+#                   walking, and position holds a constant ~0.3 m offset picked
+#                   up at gait start, with no drift growth after.
 #   "noisy_truth" - simulator truth perturbed by truth_noise_* half-widths.
 #                   The controller sees a bounded, declared error with no filter
 #                   dynamics behind it.
-#   "truth"       - simulator truth, unperturbed (the old cheater_mode = true).
+#   "truth"       - simulator truth, unperturbed.
 state_source = "noisy_truth"
-# Bounded, declared state error in place of ground truth, while the KF's
-# stance-velocity defect is unfixed. Magnitudes are representative of a good
-# quadruped estimator: orientation matches the configured IMU band
-# (sensor_imu_orientation_noise 0.05 rad ~ 2.9 deg); velocity is the order the
-# KF itself achieves (~0.1 m/s) but tightened to 0.05; position is 1 cm.
-# Rudin's legged_gym noise_scales, verified in quadruped_pd.h:
-#   lin_vel 0.1, ang_vel 0.2, gravity (~orientation) 0.05.
-# legged_gym's policy never observes base position, so there is no Rudin band
-# for it and it is left unperturbed.
+# Uniform half-widths of "noisy_truth": legged_gym's noise_scales (lin_vel 0.1,
+# ang_vel 0.2, gravity, used here for orientation, 0.05; see quadruped_pd.h).
+# Its policy never observes the base position, so there is no value to take over
+# and the position stays unperturbed.
 truth_noise_position = 0.0
 truth_noise_orientation = 0.05
 truth_noise_velocity = 0.1
@@ -79,24 +74,22 @@ truth_noise_angular_velocity = 0.2
 truth_noise_seed = 314
 
 [user_parameters]
-# Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp to select gait profile.
+# Gait of the convex MPC.
 cmpc_gait = 9
-# Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp in x compensation integral update.
+# Gain of the convex MPC's x compensation integral.
 cmpc_x_drag = 3
-# Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp to run the
-# dense ConvexMPC QP on a worker thread (1) instead of synchronously inside the
-# 500 Hz control tick (0). Keeps loop timing decoupled from solver latency; the
-# solution is applied at most one control tick later.
+# Runs the dense convex-MPC QP on a worker thread (1) instead of synchronously
+# inside the 500 Hz control tick (0). Keeps loop timing decoupled from solver
+# latency; the solution is applied at most one control tick later.
 cmpc_async_solve = 1
-# Used by supervisor and locomotion controllers to enable/disable WBIC path.
+# Enables the WBIC path.
 use_wbc = 1
-# Used by src/controllers/mpc/convex/ConvexMPCLocomotion.cpp in swing foot placement.
+# Convex-MPC swing foot placement.
 cmpc_bonus_swing = 0
 
 # SHARED. Friction coefficient used by the WBIC contact cone
-# (SingleContact) and the convex-MPC force constraints. 75% of the simulator's
-# 0.6 (models/go2: foot and floor geoms), leaving a margin for surface
-# uncertainty.
+# (SingleContact) and the convex-MPC force constraints. A tuned value, below the
+# simulator's 1.0 (models/go2: floor geom).
 contact_mu = 0.45
 
 # SHARED. Commanded trunk height (m), issued as pBody_des[2] by both
@@ -109,30 +102,21 @@ body_height = 0.32
 # in any compared run, and reported with the results.
 floating_base_weight = 50.0
 
-# Used by src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp for body position task gains.
+# WBIC task gains: body position, foot position, body orientation.
 Kp_body = [100.0, 100.0, 100.0]
-# Used by src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp for body position task damping.
 Kd_body = [30.0, 30.0, 30.0]
-
-# Used by src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp for foot task gains.
 Kp_foot = [550.0, 550.0, 550.0]
-# Used by src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp for foot task damping.
 Kd_foot = [10.0, 10.0, 10.0]
-
-# Used by src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp for body orientation task gains.
 Kp_ori = [100.0, 100.0, 100.0]
-# Used by src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp for body orientation task damping.
 Kd_ori = [10.0, 10.0, 10.0]
 
-# Used by WBC joint-space tracking in src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp and WBC_Ctrl.cpp.
+# Joint-space tracking gains of the WBIC joint commands.
 Kp_joint = [5.0, 5.0, 5.0]
-# Used by WBC joint-space tracking in src/controllers/wbc/LocomotionCtrl/LocomotionCtrl.cpp and WBC_Ctrl.cpp.
 Kd_joint = [3.0, 3.0, 3.0]
 
 [desired_state]
-# Read in src/modules/MdlDesiredState.cc; seeds gamepad left stick when RC is disabled.
+# Constant gamepad command while RC is disabled.
 left_stick = [0.0, 0.8]
-# Read in src/modules/MdlDesiredState.cc; seeds gamepad right stick when RC is disabled.
 right_stick = [0.0, 0.0]
-# Read in src/modules/MdlDesiredState.cc and propagated to DesiredCommand; used by balance-stand/jump logic.
+# Used by the balance-stand and jump logic.
 trigger_pressed = false

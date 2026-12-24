@@ -82,32 +82,6 @@ controller_dt = 0.002
 use_wbc = 1.0
 cmpc_bonus_swing = 0.0
 
-[state_estimator]
-# Where the controller's base state comes from:
-#   "estimator"   - the quadcontrol KF estimate from the (possibly corrupted)
-#                   sensors. The honest setting. CURRENTLY BROKEN: 0/10 no-push
-#                   survival even with perfectly clean sensors, because the KF
-#                   velocity estimate is wrong-signed during stance.
-#   "noisy_truth" - simulator truth perturbed by truth_noise_* half-widths.
-#                   The controller sees a bounded, declared error with no filter
-#                   dynamics behind it.
-#   "truth"       - simulator truth, unperturbed (the old cheater_mode = true).
-state_source = "noisy_truth"
-# Bounded, declared state error in place of ground truth, while the KF's
-# stance-velocity defect is unfixed. Magnitudes are representative of a good
-# quadruped estimator: orientation matches the configured IMU band
-# (sensor_imu_orientation_noise 0.05 rad ~ 2.9 deg); velocity is the order the
-# KF itself achieves (~0.1 m/s) but tightened to 0.05; position is 1 cm.
-# Rudin's legged_gym noise_scales, verified in quadruped_pd.h:
-#   lin_vel 0.1, ang_vel 0.2, gravity (~orientation) 0.05.
-# legged_gym's policy never observes base position, so there is no Rudin band
-# for it and it is left unperturbed.
-truth_noise_position = 0.0
-truth_noise_orientation = 0.05
-truth_noise_velocity = 0.1
-truth_noise_angular_velocity = 0.2
-truth_noise_seed = 314
-
 [rl_command_source]
 # mode: "policy" (commands from policy action) or "toml_fixed".
 mode = "policy"
