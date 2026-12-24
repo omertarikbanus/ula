@@ -101,5 +101,8 @@ lists every part and its license.
 
 ## License
 
-Copyright (C) 2026 Ömer Tarık Banuş, except for the [third-party code](THIRD_PARTY_NOTICES.md).
-A license has not been chosen yet; until then, all rights are reserved.
+The code is public to read, but it has no open-source license: all rights are
+reserved. Please ask before you use, copy or share it.
+
+Copyright (C) 2026 Ömer Tarık Banuş, except for the
+[third-party code](THIRD_PARTY_NOTICES.md), which keeps its own licenses.
