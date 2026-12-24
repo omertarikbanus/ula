@@ -364,11 +364,9 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
 
     Per-episode variation comes from the simulator's own per-env force seed
     (`external_force_seed + env_id`), which gives every env a different push
-    onset and spawn height. What this path does NOT do is vary the commanded
-    speed per episode the way initstate.py does for the serial path -- one
-    config serves the whole pool -- so treat the run count as a sample over
-    push phase, not over (phase, speed). initstate.py's own docstring calls
-    gait phase the dominant free variable at push time.
+    onset, and, with --randomize-init, from the env's per-episode jitter of the
+    initial state and commanded speed (see _make_env). The Rudin env always
+    jitters the commanded speed.
     """
     n = args.runs
     # Logging is gated to env_id == 0 in RLPipelineRuntime, so a pooled run
@@ -377,10 +375,8 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
     # The commanded speed MUST be pinned here exactly as the serial path pins
     # it via initstate.lines_for(): envpool.toml leaves
     # policy_random_velocity_enabled on, which redraws the command in [0, 1.0]
-    # every reset. Left at the default this cell measures a different task
-    # (survival came out 6-7/20 against the serial path's 2/20 before this was
-    # added). One config serves the whole pool, so the speed is the nominal
-    # value for every env rather than initstate's per-episode +-0.05 jitter.
+    # every reset, a different task. One config serves the whole pool, so it
+    # holds the nominal speed; the env adds the per-episode jitter.
     rsl = is_rsl_checkpoint(model_path)
     if rsl:
         # Command, noise and resets are env options for this task; the stub

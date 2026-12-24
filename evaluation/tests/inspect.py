@@ -3,7 +3,7 @@
 inspect.py — Scan ONE force parameter over a range for one controller.
 
 Generic single-parameter study: hold direction + impulse fixed, vary one
-external_force_* field (e.g. onset window, on_duration) across a range, and log
+external_force_* field (e.g. onset_phase, on_duration) across a range, and log
 a survival curve. Each scanned value gets its own results subdir so cell names
 stay clean.
 
@@ -53,10 +53,7 @@ def run(args):
     print(f"  inspect {args.param} over {values.tolist()} — {c.label}")
     print("=" * 72)
     for v in values:
-        # The onset window and the left/right mirror offset are both derived
-        # from the gait period, which differs per controller.
-        spec = impulse(args.impulse, args.dir, frame=args.force_frame,
-                       )
+        spec = impulse(args.impulse, args.dir, frame=args.force_frame)
         cur = getattr(spec, args.param)
         setattr(spec, args.param, type(cur)(v) if cur is not None else float(v))
         # Distinct results subdir per scanned value keeps the standard cell name.

@@ -5,7 +5,7 @@ runner.py — Execute one evaluation cell for a controller and write summary.csv
 Two backends, one interface (`run_cell`):
   * WBIC (controller "kim") runs on the HOST native binary via `sim.sh -c <toml>`.
     Config is injected as a -c override string (no per-cell file).
-  * RL (controllers "X"/"Y") runs INSIDE the container via `docker exec`, calling
+  * RL (controllers "rudin"/"ours") runs INSIDE the container via `docker exec`, calling
     the in-container evaluator `_rl_eval.py`. Force config is injected through a
     temporary %include stub beside the sim configs (EnvPool has no -c mechanism).
 
@@ -71,11 +71,7 @@ def _host_path_for_container(path: str) -> Optional[Path]:
     return R.REPO_ROOT / relative
 
 
-# The WBIC arm's canonical key. This used to be compared against the bare
-# literal "B", which resolve_controllers never produces -- it always returns
-# "kim" -- so the baseline was silently routed down the RL branch and failed
-# with "RL controller requires model_path". Dispatch through the shared
-# spelling test instead, so this file and run.py cannot drift apart.
+# The shared spelling test, so this file and run.py cannot drift apart.
 def _is_wbic(controller: str) -> bool:
     return C.is_wbic_spec(controller)
 
@@ -499,16 +495,10 @@ def run_cell(controller: str, spec: ForceSpec, runs: int, test: str,
         # must never be pooled by --skip-existing.
         "nominal_speed_mps": (None if nominal_speed is None
                               else float(nominal_speed)),
-        # What randomize_init actually perturbs, now that state and command
-        # are separate knobs in the env.
-        #
-        # Recorded ONLY for the pooled RL path, because that is the only path
-        # whose meaning changed: it used to apply commanded-speed jitter alone
-        # and now also perturbs base pose and joint angles. WBIC does not use
-        # this env at all, and the RL serial path still rebuilds per episode
-        # from initstate.lines_for()'s TOML -- both already perturbed pose and
-        # speed together, so tagging them here would invalidate existing cells
-        # over a change that did not touch them.
+        # What randomize_init perturbs on the pooled RL path, where state and
+        # command are separate env knobs. Not an identity key: older pooled
+        # cells jittered the speed only, and the pose jitter does not survive
+        # to push time (see initstate.py).
         "init_perturbation": ("pose+joints+speed"
                               if (randomize_init and survival_only
                                   and not _is_wbic(controller))

@@ -34,8 +34,8 @@ It cannot be copied into a current velocity-change comparison. Final paper
 runs must collect Kim on the same fixed velocity ladder, plant, protocol, and
 evaluation-seed schedule as the two learned methods.
 
-`core/controllers.py` retains legacy single-checkpoint defaults for interactive
-and historical scripts. Those defaults do not define the paper artifacts.
+`core/controllers.py` has a single-checkpoint default for `ours`, for
+interactive use. It does not define the paper artifact.
 Always pass the exact learned checkpoint in a paper run.
 
 RL controllers run in the `ula-dev` container.
@@ -151,9 +151,8 @@ python3 run.py sweep --controllers kim,ours --disturbance velocity \
 ```
 
 The final grid is fixed at 0.5--5.0 m/s in 0.5 m/s increments for every
-controller and direction. Evaluation seed identifiers are 100--115 inclusive;
-their allocation within the required n=100 episodes per cell is still open and
-must be frozen before collection.
+controller and direction. The paper sweep runs n=100 episodes per cell with
+`--seed 100` (`../experiments/README.md`).
 
 **`force` (legacy).** A **single 0.2 s pulse**. The sweep axis is **impulse J
 (N·s)**; the applied peak force is `F = J / 0.2 = 5·J` N. Cells are `<dir>_<J>Ns`.
@@ -174,14 +173,14 @@ both types.
 The final paper definition is base height within `[0.20, 0.75]` m for the full
 5.5 s post-disturbance window. The implementation is not yet aligned: current
 truth-enabled logs and the vectorized RL path label a base-contact/attitude rule
-as `common_fall_v1`, while only legacy logs use the height band. This is a
-blocking item in `docs/controller/docs/OPEN_ITEMS.md` (git tag `pass1`). Do not collect final cells or treat
-existing `common_fall_v1` metadata as proof of the height-band rule until the
+as `common_fall_v1`, while only legacy logs use the height band. The failure
+criterion is described in `../docs/controller/docs/ICRA_PAPER_REFERENCE.md`. Do
+not collect final cells or treat existing `common_fall_v1` metadata as proof of the height-band rule until the
 native, serial-RL, and vectorized-RL paths have been made identical and tested.
 
 ## Onset is a gait phase, not a time
 
-**Changed 2026-09-07.** For Kim and the proposed controller, onset is a **gait
+For Kim and the proposed controller, onset is a **gait
 phase** in [0, 1), latched when the active scheduler's normalized phase crosses
 the target—not a time drawn from a window. The Rudin controller has no gait
 scheduler; `_rl_eval.py` supplies a 0.4 s phase-like clock solely to distribute
@@ -196,17 +195,8 @@ Config keys on `MdlSimDriver`:
 
 **Why this is the right unit.** Under RL the gait period is a *policy output*
 (`MdlRLCommandSource::setPolicyPhaseDelta`, bounded to 2× default), not a robot
-constant. That is the real reason the old per-controller periods had to be
-re-measured for every checkpoint; a fixed time window could never map to a fixed
-phase distribution for a learned gait. The re-measure-per-policy gotcha is now
-structurally gone.
-
-**Deleted along with the time window:** `external_force_onset_min` / `_max`
-(also removed from `envpool.toml`, `simulation.toml` and
-`envpool_train_Z_verify.toml`; `MdlSimDriver` never reads them),
-`forces.ONSET_START` / `ONSET_SPAN` / `onset_window()` / `MIRROR_SHIFT_CYCLES`,
-every `controllers.GAIT_PERIOD_*`, and `--rl-gait-period-X`. If you find a
-reference to any of them, it is stale.
+constant, so a fixed time window cannot map to a fixed phase distribution for a
+learned gait.
 
 **Both pipelines measure the same quantity**, off the full-cycle phase:
 `MdlCtGaitScheduler::gaitSchedule().gait_phase` under RL,
@@ -247,8 +237,6 @@ The sweep writes `mirror_pair_left_right_<mag><unit>.json` (e.g.
 equality** of the left and right pre-push state for every pair (same onset,
 row count, fingerprint hash and pre-push scalars). The report includes paired
 outcome counts, Wilson intervals, and an exact McNemar test.
-The earlier negated-state check with tolerances (`mirror_pair_report`) was
-removed: nothing called it.
 
 
 ## Per-run randomization
@@ -314,7 +302,7 @@ For RL this costs one process per episode (12.2 s/episode against 6.8 s on the
 shared-env path): rebuilding the env leaks LogServer sockets and the runtime
 aborts after ~13 rebuilds in a single process.
 
-**RL tracking now has controller-specific command sources.** Kim uses
+**The command source of the tracking metrics depends on the controller.** Kim uses
 `MdlConvexMPC_mpc_body_*_cmd`; the proposed controller uses the equivalent
 `MdlRLLocomotionState_rl_body_*_cmd` values sent to WBIC; Rudin uses
 `MdlRLJointPD_cmd_vel` with its nominal pose/orientation reference. Older
@@ -349,13 +337,12 @@ python3 journal_plots.py --run <run> \    # fig_tracking, fig_effort,
 - `fig_tracking` / `fig_effort` read `journal_metrics_long.csv` (the
   `run.py analyse` output above). If a figure's metrics are all-NaN in that
   file — true of every run collected before the metrics upgrade, see "Journal
-  metrics" above and the RL gap note — the figure is **skipped with a printed
+  metrics" above — the figure is **skipped with a printed
   reason and no file is written**, never drawn empty or with placeholder
   numbers.
 - `fig_recovery_traces` reads the always-archived per-episode `trace_run*.csv`
   files directly, so it works on any run, old or new. It plots actual
-  height/roll/pitch (all controllers) with a commanded overlay for WBIC only
-  — RL has no commanded channel to overlay (see the gap note above). Pick
+  height/roll/pitch, with a commanded overlay for `kim` and `ours`. Pick
   impulse tiers with `--impulses 8:Low 16:"Near J50" 36:Beyond` (magnitude:label).
 - The survival heatmap in `plot.py` uses a single-hue sequential blue ramp,
   not a red-yellow-green colormap — a red/green diverging cmap on a plain
@@ -374,16 +361,14 @@ prefix them with `evaluation/` when running from the repository root.
 # controller comparisons.
 python3 run.py probe --controllers kim,ours --disturbance velocity
 
-# Final-style shape for ONE controller artifact. The grid is frozen, but do not
-# launch final collection until the documented mapping of seed identifiers
-# 100--115 into 100 episodes has been decided.
+# Paper sweep for ONE controller artifact.
 python3 run.py sweep --controllers ours --disturbance velocity \
     --push-semantics add --force-frame body_latched_at_onset \
     --dirs fwd,back,left,right,up,down \
     --impulses 0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,4.5,5.0 \
-    --runs 100 --seed <SEED_MAPPING_PENDING> --survival-only \
+    --runs 100 --seed 100 --survival-only \
     --rl-model-ours <path-to-checkpoint>/<RUN>/<CHECKPOINT>.zip \
-    --run-dir <RUN_AND_EVALUATION_SEED>
+    --run-dir <YYMMDD>_full_<RUN>
 
 # Ablation (impulse vs sustained force):
 python3 run.py ablation --controller ours --feature pulse
@@ -447,6 +432,9 @@ tests/
   robustness.py        held-out friction / sensor-noise / impulse-duration matrix
 plot.py                survival figures -> $ULA_EVAL_ANALYSIS/<run>/
 j50.py                 dose-response (J50) figures + tables -> $ULA_EVAL_ANALYSIS/
+master_j50.py          running J50 table across models
+expA_v50.py            50%-survival velocity per direction from velocity sweeps
+parity_check.py        compares the parameters the two runtimes load
 journal_metrics.py     episode + aggregate journal CSV tables (no plots)
 journal_plots.py       tracking/CoT, torque/power, recovery-trace figures
 ```

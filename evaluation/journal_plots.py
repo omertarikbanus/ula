@@ -31,11 +31,9 @@ that figure is SKIPPED with a clear message -- never drawn empty or filled
 with placeholder numbers.
 
 fig_recovery_traces works on any run, old or new, since traces are archived
-unconditionally. Caveat: the RL runtime never populates the MPC command
-channels (MdlConvexMPC_mpc_body_{pos,rpy}_cmd) -- it doesn't run MdlConvexMPC
--- so only WBIC panels can show an actual-vs-commanded overlay; RL panels show
-actual state only. The same gap means core/metrics.py's tracking_* fields are
-NaN for every RL episode today, not just for old runs -- see README.
+unconditionally. The commanded overlay comes from MdlConvexMPC for `kim` and
+from MdlRLLocomotionState for `ours`; a trace without either channel shows the
+actual state only.
 
 Usage:
   python3 journal_plots.py --run <results-folder>
@@ -367,10 +365,8 @@ def _series(rows: List[dict], col: str, scale: float = 1.0) -> np.ndarray:
 
 def _cmd_cols(rows: Optional[List[dict]]) -> Optional[Tuple[str, str]]:
     """(pos_cmd_col_fmt, rpy_cmd_col_fmt) for whichever controller logged this
-    trace -- WBIC's MdlConvexMPC or RL's MdlRLLocomotionState. Mirrors the
-    same source-detection core/metrics.py::_tracking() uses, so this figure
-    stops silently dropping RL's own commanded reference the moment
-    core/trace.py started archiving it (see MdlRLLocomotionState.cc)."""
+    trace -- WBIC's MdlConvexMPC or RL's MdlRLLocomotionState. Same
+    source detection as core/metrics.py::_tracking()."""
     if not rows:
         return None
     row0 = rows[0]
