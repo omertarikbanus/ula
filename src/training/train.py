@@ -413,6 +413,10 @@ def parse_args():
     parser.add_argument("--std-min", type=float, default=0.05, metavar="STD",
                         help="Floor on the policy action std (default 0.05, the "
                              "log_std_init value). Stops entropy collapse.")
+    parser.add_argument("--std-init", type=float, default=None, metavar="STD",
+                        help="Starting policy action std for a new model (default: the "
+                             "recipe's, 0.05 for gamma). legged_gym starts high and lets "
+                             "the policy learn it down.")
     parser.add_argument("--kl-tol", type=float, default=None, metavar="TOL",
                         help="Multiplicative deadband for --adaptive-lr: act only when "
                              "measured KL leaves [desired_kl/TOL, desired_kl*TOL]. "
@@ -684,6 +688,10 @@ def main():
         observation_dim = int(env.observation_space.shape[0])
         actor_obs_dim = 54 if args.env_name == "QuadrupedWBC-v1" else observation_dim
         policy_kwargs = create_policy_kwargs(actor_obs_dim, recipe=args.recipe)
+        if args.std_init is not None:
+            if args.std_init <= 0:
+                raise SystemExit("--std-init must be positive")
+            policy_kwargs["log_std_init"] = float(np.log(args.std_init))
 
         model, env = create_or_load_model(
             model_save_path=args.model_save_path,
