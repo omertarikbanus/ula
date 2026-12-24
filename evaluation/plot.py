@@ -171,7 +171,8 @@ def _heatmap_extension(test: str, tag_map: dict, dirs: list, core_mags: list):
     wasn't actually tested at an extra magnitude gets assumed 0% survival
     ONLY if its last two commonly-tested rungs were both already exactly 0%
     -- a settled trend, not a single-episode fluke. Returns (full_mags,
-    assumed) where assumed[(label, direction, mag)] marks a cell filled by this assumption rather than measured."""
+    assumed) where assumed[(label, direction, mag)] marks a cell filled by
+    this assumption rather than measured."""
     if not core_mags:
         return core_mags, {}
     all_mags = set(core_mags)

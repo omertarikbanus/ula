@@ -81,11 +81,6 @@ steps/s (the paper's workstation: 7.4k).
   OSMesa and GL come from the system, not from Bazel.
 - `evaluation/plot.py`: `KNOWN_TAG_KEYS` maps archived result tags to retired
   controller keys, so plotting historical runs needs a mapping rule.
-- `src/training/common/evaluation.py`: SB3's `mean_reward` disagrees with the
-  per-episode loop printed next to it (pre-existing).
-- `train.py --recipe unitree` now uses the registered horizon of
-  QuadrupedPD-v1 (1001) instead of 2000.
-- The image still installs `gym`/`shimmy`; nothing in the repo imports `gym`.
 - pybind11 is 3.0.3 in our build and 3.1.0 in the EnvPool wheel (no shared
   types, so no conflict today).
 - The dev container runs as root (by choice), so build outputs on the host are

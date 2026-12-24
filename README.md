@@ -16,7 +16,7 @@ used in our experiments, all built with one Bazel graph.
 ```
 src/controller/   C++ controller: WBC/WBIC, convex MPC, state estimation,
                   supervisor, MuJoCo simulation driver, configs, Go2 model
-src/rl_env/       QuadrupedWBC-v0/v1 and QuadrupedPD-v1 environments
+src/rl_env/       QuadrupedWBC-v0/v2/v3 and QuadrupedPD-v1 environments
                   (C++ EnvPool environments with pybind11) and the
                   ula_envs Python package that registers them
 src/training/     PPO training (Stable-Baselines3) and an rsl_rl baseline
@@ -61,7 +61,7 @@ Use the environments from Python (inside the container):
 
 ```python
 import envpool
-import ula_envs  # registers QuadrupedWBC-v0/v1 and QuadrupedPD-v1
+import ula_envs  # registers QuadrupedWBC-v0/v2/v3 and QuadrupedPD-v1
 env = envpool.make("QuadrupedWBC-v3", env_type="gymnasium", num_envs=4,
                    sim_config_path="/app/src/controller/config/robots/sim/envpool.toml")
 ```

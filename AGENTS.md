@@ -10,8 +10,8 @@ planning, WBIC), plus the environments and evaluation harness for the research.
 ```
 src/controller/   controller (formerly quadcontrol): WBC/WBIC, MPC, estimators,
                   supervisor, hardware drivers, configs, Go2 models
-src/rl_env/       QuadrupedWBC-v0/v1 and QuadrupedPD-v1 envs (C++/pybind11) and
-                  the `ula_envs` package
+src/rl_env/       QuadrupedWBC-v0/v2/v3 and QuadrupedPD-v1 envs (C++/pybind11)
+                  and the `ula_envs` package
 src/training/     PPO training and evaluation scripts (SB3, rsl_rl baseline)
 evaluation/       disturbance-recovery harness, analysis and figure scripts
 experiments/      train.sh, the one generic training launcher
@@ -35,7 +35,7 @@ make build          # bazel build //src/rl_env:wheel
 make install        # pip-install the wheel into /opt/venv
 make smoke          # run src/training/env_step.py
 make run            # build + install + smoke
-make controller     # bazel build simulation/robot + install into src/controller/bin
+make controller     # bazel build the simulator + install into src/controller/bin
 make test           # bazel test //...
 make train NAME=<run> ARGS="[train.py args]"
 ```
