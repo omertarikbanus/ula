@@ -593,28 +593,24 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
                         static_cast<std::uint32_t>(env_id_), 0x7E44A1U};
       terrain_gen_.seed(seq);
     }
-    if (runtime_) {
-      friction_ = runtime_->groundFriction();
-      if (randomize_friction_) {
-        friction_ = FrictionRandomisation::Sample(
-            friction_, static_cast<unsigned>(spec.config["seed"_]), &gen_);
-        runtime_->setFriction(friction_);
-      }
-      if (terrain_max_height_ > 0.0) {
-        // Fails here, at make(), when the scene cannot hold the top level.
-        runtime_->setTerrainHeight(terrain_max_height_);
-        runtime_->setTerrainHeight(0.0);
-      }
+    friction_ = runtime_->groundFriction();
+    if (randomize_friction_) {
+      friction_ = FrictionRandomisation::Sample(
+          friction_, static_cast<unsigned>(spec.config["seed"_]), &gen_);
+      runtime_->setFriction(friction_);
+    }
+    if (terrain_max_height_ > 0.0) {
+      // Fails here, at make(), when the scene cannot hold the top level.
+      runtime_->setTerrainHeight(terrain_max_height_);
+      runtime_->setTerrainHeight(0.0);
     }
 
     done_ = false;
     elapsed_step_ = 0;
     UpdateRewardReferences();
-    if (runtime_) {
-      runtime_->stepFrame();
-      last_state_est_ = runtime_->stateEstimate();
-      last_gait_schedule_ = runtime_->gaitSchedule();
-    }
+    runtime_->stepFrame();
+    last_state_est_ = runtime_->stateEstimate();
+    last_gait_schedule_ = runtime_->gaitSchedule();
     prev_action_vector_.clear();
   }
 
@@ -714,7 +710,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   }
 
   void Reset() override {
-    if (runtime_ && terrain_max_height_ > 0.0) {
+    if (terrain_max_height_ > 0.0) {
       UpdateTerrainLevel_();  // before done_ and elapsed_step_ are cleared
       runtime_->setTerrainHeight(TerrainHeight_());
     }
@@ -727,40 +723,38 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       std::cout << "Resetting the environment..." << std::endl;
     done_ = false;
     elapsed_step_ = 0;
-    if (runtime_) {
-      constexpr int kMaxResetAttempts = 3;
-      int reset_attempt = 0;
-      for (; reset_attempt < kMaxResetAttempts; ++reset_attempt) {
-        runtime_->resetEpisode();
-        runtime_->setPolicyAction(nullptr, 0);
-        // Inside the retry loop on purpose: the health check below then
-        // validates the PERTURBED pose, and a retry draws a fresh one.
-        if (randomize_init_) {
-          PerturbInitialState_();
-        }
-        last_state_est_ = runtime_->stateEstimate();
-        last_gait_schedule_ = runtime_->gaitSchedule();
-        const mjtNum z = static_cast<mjtNum>(last_state_est_.position[2]);
-        if ((healthy_z_min_ < z) && (z < healthy_z_max_)) {
-          break;
-        }
-        if (env_id_ == 0) {
-          std::cerr << "[QuadrupedWBCEnv] Reset health retry " << (reset_attempt + 1)
-                    << "/" << kMaxResetAttempts
-                    << " (z=" << z << ", bounds=[" << healthy_z_min_ << ", "
-                    << healthy_z_max_ << "])\n";
-        }
+    constexpr int kMaxResetAttempts = 3;
+    int reset_attempt = 0;
+    for (; reset_attempt < kMaxResetAttempts; ++reset_attempt) {
+      runtime_->resetEpisode();
+      runtime_->setPolicyAction(nullptr, 0);
+      // Inside the retry loop on purpose: the health check below then
+      // validates the PERTURBED pose, and a retry draws a fresh one.
+      if (randomize_init_) {
+        PerturbInitialState_();
+      }
+      last_state_est_ = runtime_->stateEstimate();
+      last_gait_schedule_ = runtime_->gaitSchedule();
+      const mjtNum z = static_cast<mjtNum>(last_state_est_.position[2]);
+      if ((healthy_z_min_ < z) && (z < healthy_z_max_)) {
+        break;
       }
       if (env_id_ == 0) {
-        const mjtNum z = static_cast<mjtNum>(last_state_est_.position[2]);
-        std::cout << "[QuadrupedWBCEnv] Reset state env_id=" << env_id_
-                  << " z=" << z
-                  << " rpy=[" << static_cast<mjtNum>(last_state_est_.rpy[0]) << ", "
-                  << static_cast<mjtNum>(last_state_est_.rpy[1]) << ", "
-                  << static_cast<mjtNum>(last_state_est_.rpy[2]) << "]\n";
+        std::cerr << "[QuadrupedWBCEnv] Reset health retry " << (reset_attempt + 1)
+                  << "/" << kMaxResetAttempts
+                  << " (z=" << z << ", bounds=[" << healthy_z_min_ << ", "
+                  << healthy_z_max_ << "])\n";
       }
     }
-    if (runtime_ && init_speed_jitter_ > 0.0) {
+    if (env_id_ == 0) {
+      const mjtNum z = static_cast<mjtNum>(last_state_est_.position[2]);
+      std::cout << "[QuadrupedWBCEnv] Reset state env_id=" << env_id_
+                << " z=" << z
+                << " rpy=[" << static_cast<mjtNum>(last_state_est_.rpy[0]) << ", "
+                << static_cast<mjtNum>(last_state_est_.rpy[1]) << ", "
+                << static_cast<mjtNum>(last_state_est_.rpy[2]) << "]\n";
+    }
+    if (init_speed_jitter_ > 0.0) {
       // Gated on its own knob alone -- NOT on randomize_init_. Perturbing the
       // state and perturbing the command are different things, and tying them
       // together is what made this jitter freeze each env at its first draw
@@ -786,7 +780,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
           static_cast<double>(base.body_velocity[0]) + jitter(init_gen_));
       runtime_->setPolicyBaseVelocity(base);
     }
-    if (runtime_ && terrain_max_height_ > 0.0) {
+    if (terrain_max_height_ > 0.0) {
       const SimRobotState start = runtime_->robotState();
       episode_start_xy_ = {start.base_pos[0], start.base_pos[1]};
     }
@@ -811,19 +805,15 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       std::cerr << "[QuadrupedWBCEnv] Non-finite action detected; replaced with zeros." << std::endl;
     }
     last_action_vector_.assign(act, act + action_count);
-    if (runtime_) {
-      runtime_->setPolicyAction(act, action_count);
-    }
+    runtime_->setPolicyAction(act, action_count);
 
     mjtNum ctrl_cost = 0.0;
 
     for (int i = 0; i < frame_skip_; ++i) {
-      if (runtime_) {
-        runtime_->stepFrame();
-        ctrl_cost += runtime_->computeControlCost(ctrl_cost_weight_);
-        last_state_est_ = runtime_->stateEstimate();
-        last_gait_schedule_ = runtime_->gaitSchedule();
-      }
+      runtime_->stepFrame();
+      ctrl_cost += runtime_->computeControlCost(ctrl_cost_weight_);
+      last_state_est_ = runtime_->stateEstimate();
+      last_gait_schedule_ = runtime_->gaitSchedule();
     }
 
     // Reference-height randomisation is deliberately absent: it is only sound
@@ -919,11 +909,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     };
 
     // The user's command, the same one the reward tracks.
-    const mjtNum cmd_vx = runtime_
-                              ? static_cast<mjtNum>(
-                                    runtime_->baseVelocity().body_velocity[0])
-                              : static_cast<mjtNum>(0.0);
-    write_value(cmd_vx);
+    write_value(static_cast<mjtNum>(runtime_->baseVelocity().body_velocity[0]));
 
     for (int i = 0; i < 3; ++i) {
       write_value(static_cast<mjtNum>(last_state_est_.vBody[i]));
@@ -936,7 +922,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       write_value(static_cast<mjtNum>(last_state_est_.rpy[i]));
     }
 
-    auto* leg_controller = runtime_ ? runtime_->legController() : nullptr;
+    auto* leg_controller = runtime_->legController();
     if (leg_controller) {
       for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
         const auto& data = leg_controller->datas[leg];
@@ -1015,7 +1001,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     if (extended_observations_) {
       // v2: the blocks of obs_blocks. A block that is not selected is written
       // as zeros without being read.
-      const quadruped::MdlWBIC* wbic = runtime_ ? runtime_->wbic() : nullptr;
+      const quadruped::MdlWBIC* wbic = runtime_->wbic();
       const Eigen::Matrix3f& to_body = last_state_est_.rBody;  // world -> body
       // World-frame vectors, rotated into the body frame and bounded per
       // component. A non-finite value passes through to WriteState, which
@@ -1043,7 +1029,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       const auto torque =
           on_torque ? wbic->measuredTorque() : std::array<float, 12>{};
       for (float tau : torque) write_value(static_cast<mjtNum>(tau));
-      const bool on_true_foot = runtime_ && (obs_blocks_ & kTrueFoot);
+      const bool on_true_foot = (obs_blocks_ & kTrueFoot) != 0;
       write_forces(on_true_foot, foot_forces);
       if (leg_observations_) {
         // v3: the per-leg estimate, framed and bounded like true_foot.
@@ -1059,7 +1045,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   // 90 % of the URDF knee range. Zero for a policy that stays clear of it.
   mjtNum KneeLimitPenalty() const {
     constexpr mjtNum kKneeLimitWeight = static_cast<mjtNum>(1.0);
-    auto* leg_controller = runtime_ ? runtime_->legController() : nullptr;
+    auto* leg_controller = runtime_->legController();
     if (!leg_controller) {
       return static_cast<mjtNum>(0.0);
     }
@@ -1093,7 +1079,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
         std::isfinite(static_cast<double>(roll)) &&
         std::isfinite(static_cast<double>(pitch));
     const bool base_contact =
-        runtime_ && runtime_->baseContactForceNorm() > kFallContactForceN;
+        runtime_->baseContactForceNorm() > kFallContactForceN;
     const bool attitude =
         std::abs(roll) > kFallRollRad || std::abs(pitch) > kFallPitchRad;
 
@@ -1110,11 +1096,8 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   void UpdateRewardReferences() {
     // The user's command, deliberately without the policy's velocity residual,
     // or the policy could lower its own target instead of tracking.
-    locomotion_reward_config_.refs.xdot_ref = runtime_
-                                                  ? static_cast<mjtNum>(
-                                                        runtime_->baseVelocity()
-                                                            .body_velocity[0])
-                                                  : static_cast<mjtNum>(0.0);
+    locomotion_reward_config_.refs.xdot_ref =
+        static_cast<mjtNum>(runtime_->baseVelocity().body_velocity[0]);
     locomotion_reward_config_.refs.zdot_ref = static_cast<mjtNum>(0.0);
     // The controller's user_parameters.body_height is the single stance-height
     // reference in the system -- the same 0.32 m the convex-MPC baseline
@@ -1122,9 +1105,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     // that nothing overrode, so the reward asked for a height the controller
     // never commanded. NOMINAL, deliberately: the policy's height residual is
     // not added here, or it would be free and the sag would return.
-    if (runtime_) {
-      desired_h = static_cast<mjtNum>(runtime_->nominalBodyHeight());
-    }
+    desired_h = static_cast<mjtNum>(runtime_->nominalBodyHeight());
     locomotion_reward_config_.refs.z_ref =
         static_cast<mjtNum>(desired_h);
     locomotion_reward_.SetReferences(locomotion_reward_config_.refs);
@@ -1140,7 +1121,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
 
   void PublishDebugFrame(const mjtNum* obs, std::size_t obs_count, mjtNum reward,
                          mjtNum ctrl_cost, mjtNum healthy_reward) {
-    if (!runtime_ || env_id_ != 0) {
+    if (env_id_ != 0) {
       return;
     }
 
@@ -1184,22 +1165,21 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   void WriteState(float reward, mjtNum ctrl_cost, mjtNum healthy_reward) {
     State state = Allocate();
     state["reward"_] = reward;
-    const SimForceState force = runtime_ ? runtime_->forceState() : SimForceState{};
+    const SimForceState force = runtime_->forceState();
     state["info:sim_time"_] = force.time;
     state["info:force_onset"_] = force.onset;
     state["info:force_direction"_] = force.direction;
     state["info:force_requested_impulse"_] = force.requested_impulse;
     state["info:force_ramp_level"_] = force.ramp_level;
     state["info:force_ramp_time"_] = force.ramp_time;
-    const SimRobotState truth = runtime_ ? runtime_->robotState() : SimRobotState{};
+    const SimRobotState truth = runtime_->robotState();
     state["info:body_height"_] = truth.base_pos[2];
-    const std::array<float, 12> foot_forces =
-        runtime_ ? runtime_->footContactForces() : std::array<float, 12>{};
+    const std::array<float, 12> foot_forces = runtime_->footContactForces();
     std::array<bool, RLConstants::kNumLegs> contact_true{};
     for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
       contact_true[leg] = foot_forces[3 * leg + 2] > kContactForceN;
     }
-    const quadruped::MdlWBIC* wbic = runtime_ ? runtime_->wbic() : nullptr;
+    const quadruped::MdlWBIC* wbic = runtime_->wbic();
     const std::array<float, 12> leg_force =
         wbic ? wbic->distLegForce() : std::array<float, 12>{};
     // Estimated contact: hysteresis on the world-z force of each leg.
@@ -1233,8 +1213,8 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
                      std::isfinite(truth.lin_vel_world[i]);
     }
     const bool common_fall = !finite_truth ||
-        (runtime_ && runtime_->baseContactForceNorm() > 1.0) ||
-        std::abs(roll) > 0.8 || std::abs(pitch) > 1.0;
+        runtime_->baseContactForceNorm() > kFallContactForceN ||
+        std::abs(roll) > kFallRollRad || std::abs(pitch) > kFallPitchRad;
     state["info:fall"_] = common_fall ? 1 : 0;
     auto reward_terms = state["info:reward_terms"_];
     auto* reward_term_data = static_cast<mjtNum*>(reward_terms.Data());
