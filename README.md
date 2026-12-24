@@ -1,95 +1,95 @@
 # ULA — Unified Learning Architecture
 
-ULA is a quadruped locomotion stack that combines a learned policy with a
-model-based whole-body controller. A PPO policy chooses body velocity commands,
-stance forces, footstep adjustments, body height and gait cadence; a
-model-based layer (gait scheduler, footstep planner, whole-body impulse control
-(WBIC) and convex MPC) turns those choices into joint torques. The policy stays
-small and the controller keeps the robot physically consistent.
+ULA is software for teaching a four-legged robot to walk and testing how it responds to disturbances.
 
-The repository contains the controller, the reinforcement-learning
-environments, the training scripts and the disturbance-recovery evaluation
-used in our experiments, all built with one Bazel graph.
+## What ULA does
 
-## Repository layout
+A walking robot has to adjust when it is pushed or the ground is uneven.
+ULA studies how a learned policy can make those adjustments while a
+model-based controller handles the mechanics of walking.
 
+The policy can change the requested body motion, where the feet land,
+how hard they push, the body height, and how fast the gait advances.
+The controller turns those requests into joint torques using an explicit
+model of the robot, contact constraints and actuator limits. This split
+lets you inspect and change the policy and control layers separately,
+and compare the learned controller against a model-based baseline.
+
+```text
+Motion request → learned policy → model-based controller → joint torques
+                      ↑                                   ↓
+                State estimate ← sensors ← robot or MuJoCo simulation
 ```
-src/controller/   C++ controller: WBC/WBIC, convex MPC, state estimation,
-                  supervisor, MuJoCo simulation driver, configs, Go2 model
-src/rl_env/       QuadrupedWBC-v0/v2/v3 and QuadrupedPD-v1 environments
-                  (C++ EnvPool environments with pybind11) and the
-                  ula_envs Python package that registers them
-src/training/     PPO training (Stable-Baselines3) and an rsl_rl baseline
-evaluation/       disturbance-recovery harness, analysis and figure scripts
-experiments/      train.sh, the training launcher
-bazel/            BUILD files for external source checkouts
-third-party/      envpool, rsl_rl (submodules), Goldfarb_Optimizer, qpOASES
-docker/           the development image
-docs/             controller architecture and the paper-facing method notes
-```
+
+## What's included
+
+| Component | What it does |
+|---|---|
+| C++ controller (`src/controller/`) | State estimation, gait scheduling, footstep planning, model predictive control and whole-body control. |
+| RL environments (`src/rl_env/`) | MuJoCo tasks for hierarchical control, joint-position control, push recovery and uneven terrain through EnvPool. |
+| Training (`src/training/`, `experiments/`) | CPU training with proximal policy optimization (PPO), plus launchers and run records. |
+| Evaluation (`evaluation/`) | Repeatable disturbance sweeps, tracking and effort metrics, and plots. |
+| Unitree Go2 support | A low-level interface and a simulator loopback harness; loopback results do not establish physical readiness. |
 
 ## Requirements
 
-- Linux on x86-64 with AVX, and Docker.
-- The real-time runtime library `rtrobot` (`third-party/rtrobot`). It is a
-  separate, third-party project and is **not** distributed with this
-  repository; the controller does not build without it.
+- **Access to `rtrobot` is required.** The real-time runtime
+  (`third-party/rtrobot`) is a separate project and is not distributed with
+  ULA. The controller does not build without it. Arrange access to the
+  pinned submodule before expecting a fresh clone to build.
+- Linux on x86-64 with AVX, Docker, and an X display if you want the viewer.
+- The dev container provides Bazel, Python and the runtime dependencies.
+  Builds run inside the container with this repository mounted at `/app`.
 
-## Build and run
+## Quick start
 
-Everything builds with Bazel 9 inside the dev container `ula-dev`
-(Ubuntu 24.04, Python 3.12). The repository is mounted at `/app`.
-
-```bash
-git submodule update --init      # once, after cloning
-make docker-build                # build the ula:dev image (once)
-make docker-up                   # start the container
-make run                         # build and install the ula_envs wheel, run a smoke test
-make controller                  # build the simulator, install it into src/controller/bin
-make test                        # bazel test //...
-make train NAME=<run> ARGS="..." # train; output goes to data/<run>/
-make help                        # all targets
-```
-
-Run the stand-alone simulator from `src/controller/bin`:
+With access to the required submodules, clone the repo and build the standalone
+simulator. The commands below assume an accessible X display:
 
 ```bash
-cd src/controller/bin && ./sim.sh
+git clone https://github.com/omertarikbanus/ula.git
+cd ula
+git submodule update --init
+make docker-build
+make docker-up
+make controller
+make docker-exec
+cd /app/src/controller/bin
+./sim.sh -c $'[simulation]\nheadless = false\nexternal_force_enable = false\nrealtime = true'
 ```
 
-Use the environments from Python (inside the container):
-
-```python
-import envpool
-import ula_envs  # registers QuadrupedWBC-v0/v2/v3 and QuadrupedPD-v1
-env = envpool.make("QuadrupedWBC-v3", env_type="gymnasium", num_envs=4,
-                   sim_config_path="/app/src/controller/config/robots/sim/envpool.toml")
-```
-
-Set a fixed `policy_random_seed` in the config for reproducible rollouts; the
-default (`-1`) draws a random seed.
-
-## How the build fits together
-
-- **EnvPool 1.2.8** is used unmodified. Its C++ core is compiled from the
-  submodule (`bazel/envpool.BUILD` replaces only its root BUILD file) and the
-  official `envpool` wheel provides the Python side. The ULA environments are
-  a separate extension module built against that core.
-- **MuJoCo 3.11.0** is built from source once and shared by the environments
-  and the simulator.
-- Native dependencies are pinned in `MODULE.bazel`.
+The simulated Go2 stands, balances and walks under the model-based controller.
+For a headless run, playing a trained policy, installing the RL environments,
+or running tests, see [Getting started](docs/getting-started.md).
 
 ## Documentation
 
-- Controller architecture: `docs/controller/docs/ARCHITECTURE.md`
-- Method and evaluation protocol: `docs/controller/docs/ICRA_PAPER_REFERENCE.md`
-- Evaluation harness: `evaluation/README.md`
-- Training: `experiments/README.md`
+| I want to … | Read |
+|---|---|
+| Find the right guide | [Documentation index](docs/README.md) |
+| Build from a clone and run the simulator | [Getting started](docs/getting-started.md) |
+| Understand or change the control loop | [Controller](docs/controller.md) |
+| Work with observations, actions, rewards or pushes | [Environments](docs/environments.md) |
+| Train or resume a local policy | [Training](docs/training.md) |
+| Run a cluster job | [TRUBA](docs/truba.md) |
+| Test a policy or reproduce a sweep | [Evaluation](docs/evaluation.md) |
+| Test the Go2 interface and assess hardware readiness | [Go2 robot](docs/go2.md) |
+| Find the experiment definitions | [Paper protocol](docs/paper.md) |
+| Choose a policy and find its settings | [Policies](docs/policies.md) |
+| See known limitations and open work | [Open issues](docs/open-issues.md) |
 
-## Data
+## Hardware safety
 
-Training output, checkpoints and evaluation results are not kept in git. They
-go to the gitignored `data/` directory.
+This code can command a real Go2. Start in simulation and read the
+[Go2 bring-up gates](docs/go2.md#physical-bring-up-gates) before connecting a robot.
+Passing simulator tests does not authorize physical motion.
+
+## Status and help
+
+ULA is research software. Report build failures, unexpected simulator behavior
+and documentation problems in [GitHub Issues](https://github.com/omertarikbanus/ula/issues).
+Include the command, repository revision and relevant logs. Training checkpoints
+and generated results belong in local `data/`, outside version control.
 
 ## Credits
 
