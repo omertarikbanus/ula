@@ -77,14 +77,12 @@ SUMMARY_COLS = (["episode"] + M.METRIC_KEYS + M.RL_ACTION_KEYS
                 + ["ep_reward", "ep_steps"] + PREPUSH_COLS)
 
 
-# Observation width -> task id. The WBIC env serves both natively, so a
-# checkpoint is evaluated on the env whose width it was trained on and the
-# adapter never engages. Anything else (a pre-Gamma1 46-dim checkpoint, say)
-# falls back to the default env plus the adapter, as before.
+# Observation width -> task id: a checkpoint is evaluated on the env whose width
+# it was trained on. Any other width falls back to the default env plus
+# ObsWidthAdapter.
 OBS_DIM_TO_ENV = {
     48: "QuadrupedPD-v1",
     54: "QuadrupedWBC-v0",
-    61: "QuadrupedWBC-v1",
     93: "QuadrupedWBC-v2",
     105: "QuadrupedWBC-v3",
 }
@@ -208,10 +206,8 @@ def _make_env(config_path, overlay, seed, model_path, vecnorm_path, num_envs=1,
                        if env_name in ("QuadrupedWBC-v2", "QuadrupedWBC-v3")
                        else {})},
     )
-    # Reconcile observation width before VecNormalize is applied. With the env
-    # chosen by width above this is normally a no-op; it remains as the fallback
-    # for a checkpoint whose width no task id serves. The actor provably ignores
-    # 54-60, so padding reproduces its true input exactly.
+    # Reconcile observation width before VecNormalize is applied. A no-op unless
+    # no task id serves the checkpoint's width (see _obs_adapter).
     have = int(env.observation_space.shape[0])
     if want is not None and want != have:
         print(f"[obs] checkpoint expects {want}, env emits {have}; "

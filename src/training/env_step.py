@@ -1,65 +1,37 @@
-# Copyright 2021 Garena Online Private Limited
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#      http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
+#!/usr/bin/env python3
+"""Smoke test of the installed ula_envs wheel (`make smoke`): step
+QuadrupedWBC-v3 with a constant action and check that its output is finite."""
 
-import numpy as np
 import time
+
 import envpool
+import numpy as np
 import ula_envs  # noqa: F401  (registers the Quadruped* task ids)
 
+ENV_NAME = "QuadrupedWBC-v3"
+NUM_ENVS = 4
+STEPS = 1000
+SIM_CONFIG = "/app/src/controller/config/robots/sim/envpool.toml"
 
-def gym_sync_step() -> None:
-  num_envs = 1
-  env = envpool.make_gymnasium(
-      "QuadrupedWBC-v1",
-      num_envs=num_envs,
-      sim_config_path="/app/src/controller/config/robots/sim/envpool.toml",
-  )
-  
-  print("\n\n\nCreated envpool env QuadrupedWBC-v1 with : ", num_envs, " environments\n\n\n")
-  print(f"Observation space: {env.observation_space}")
-  print(f"Observation shape: {env.observation_space.shape}")
 
-  action= np.zeros((num_envs, env.action_space.shape[0]), dtype=np.float32)
-  for env_id in range(num_envs):
-    action[env_id][0]= 0.0
-    # Contiguous force block layout in QuadrupedWBC-v1:
-    # [3..14] -> per-leg [fx, fy, fz], so z-force indices are 5, 8, 11, 14.
-    action[env_id][5]= 0.5
-    action[env_id][8]= 0.5
-    action[env_id][11]= 0.5
-    action[env_id][14]= 0.5
-    action[env_id][23]= 0.0   # body-height residual (0 -> commanded stance height)
-    action[env_id][24]= 0.0   # gait phase delta
-
-  # Ensure a clean initial episode state before stepping.
-  try:
-    env.reset()
-    for _ in range(5000):
-      obs, rew, term, trunc, info = env.step(action)
-  except KeyboardInterrupt:
-    print("Interrupted. Closing env to flush logs/video cleanly.")
-    raise
-  finally:
-    env.close()
-   
-
+def main():
+    env = envpool.make(ENV_NAME, env_type="gymnasium", num_envs=NUM_ENVS,
+                       sim_config_path=SIM_CONFIG)
+    print(f"{ENV_NAME}: observation {env.observation_space.shape}, "
+          f"action {env.action_space.shape}")
+    action = np.zeros((NUM_ENVS, *env.action_space.shape), dtype=np.float32)
+    action[:, 5:15:3] = 0.5     # the four legs' vertical stance forces
+    try:
+        env.reset()
+        start = time.time()
+        for _ in range(STEPS):
+            obs, reward, *_ = env.step(action)
+            if not (np.isfinite(obs).all() and np.isfinite(reward).all()):
+                raise SystemExit(f"{ENV_NAME}: non-finite observation or reward")
+        print(f"{STEPS} steps x {NUM_ENVS} envs in {time.time() - start:.1f} s: OK")
+    finally:
+        env.close()
 
 
 if __name__ == "__main__":
-  t_begin = time.time()
-  gym_sync_step()
-  t_end = time.time()
-  duration = t_end - t_begin
-  print(f"Function {gym_sync_step.__name__} took {duration:.2f} seconds to run.")
-  
+    main()

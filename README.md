@@ -62,7 +62,7 @@ Use the environments from Python (inside the container):
 ```python
 import envpool
 import ula_envs  # registers QuadrupedWBC-v0/v1 and QuadrupedPD-v1
-env = envpool.make("QuadrupedWBC-v1", env_type="gymnasium", num_envs=4,
+env = envpool.make("QuadrupedWBC-v3", env_type="gymnasium", num_envs=4,
                    sim_config_path="/app/src/controller/config/robots/sim/envpool.toml")
 ```
 
