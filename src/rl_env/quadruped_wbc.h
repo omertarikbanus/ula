@@ -22,16 +22,13 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <cmath>  // For std::sqrt, std::abs
 #include <random>
 #include <stdexcept>
-#include <cstdio>
 #include <iostream>
 #include <limits>
 #include <memory>
 #include <mutex>
-#include <numeric>
 #include <string>
 #include <vector>
 
@@ -42,11 +39,9 @@
 #include <Eigen/Dense>
 
 #include "control/ControlMessages.hh"
-#include "control/LocomotionCtrlData.hh"
 #include "controllers/LegController.h"
 #include "estimators/StateEstimatorTypes.hh"
 #include "supervisor/RLPipelineRuntime.hh"
-#include "types/cppTypes.h"
 
 namespace mujoco_gym {
 
@@ -161,13 +156,10 @@ class LocomotionReward {
   struct Result {
     mjtNum total{0};
     std::array<mjtNum, kNumTerms> penalties{};
-    std::array<mjtNum, kNumTerms> smoothed_penalties{};
     std::array<mjtNum, kNumTerms> rewards{};
   };
 
   explicit LocomotionReward(const RewardConfig& config) : config_(config) {}
-
-  void Reset() {}
 
   void SetReferences(const ReferenceTargets& refs) { config_.refs = refs; }
 
@@ -218,7 +210,6 @@ class LocomotionReward {
     result.penalties[kPhaseDelta] = ComputePhaseDeltaPenalty(action);
     result.penalties[kActionMagnitude] = ComputeActionMagnitudePenalty(action);
 
-    result.smoothed_penalties = result.penalties;  // Legacy field, now identical to raw penalties.
     for (int idx = 0; idx < kNumTerms; ++idx) {
       result.rewards[idx] = std::exp(-result.penalties[idx]);
     }
@@ -307,8 +298,7 @@ class QuadrupedWBCEnvFns {
  public:
   static decltype(auto) DefaultConfig() {
     return MakeDict(
-        "frame_skip"_.Bind(5), "post_constraint"_.Bind(true),
-        "use_contact_force"_.Bind(false), "forward_reward_weight"_.Bind(1),
+        "frame_skip"_.Bind(5),
         "terminate_when_unhealthy"_.Bind(true),
         // Ground-friction randomisation, matching the Rudin arm. Default
         // false: evaluation must run on the MJCF plant, and only training
@@ -335,8 +325,6 @@ class QuadrupedWBCEnvFns {
         // speed is what survives to push time, while initial-pose jitter has
         // decayed to 4e-4 m/s by t = 7 s. Default 0.0 (off).
         "wbc_init_speed_jitter"_.Bind(0.0),
-        // Legacy base-height termination, superseded by common_fall_v1.
-        "terminate_on_height_band"_.Bind(false),
         "sim_config_path"_.Bind(
             std::string("/app/src/controller/config/robots/sim/envpool.toml")),
         // TOML text layered over sim_config_path. Lets a caller override force
@@ -344,7 +332,6 @@ class QuadrupedWBCEnvFns {
         // concurrent evaluation processes clobber each other.
         "sim_config_overlay"_.Bind(std::string("")),
         "verbose"_.Bind(false),
-        "exclude_current_positions_from_observation"_.Bind(true),
         // true -> 93-dim (QuadrupedWBC-v2): the 54 inputs plus the four blocks
         // selected by obs_blocks. Turns the disturbance estimator on; it never
         // feeds control.
@@ -369,14 +356,8 @@ class QuadrupedWBCEnvFns {
         // store them).
         "contact_est_on_n"_.Bind(35.0), "contact_est_off_n"_.Bind(20.0),
         "ctrl_cost_weight"_.Bind(2e-4), "healthy_reward"_.Bind(1.0),
-        "healthy_z_min"_.Bind(0.20), "healthy_z_max"_.Bind(0.75),
-        "contact_cost_weight"_.Bind(5e-7), "contact_cost_max"_.Bind(10.0),
-        "velocity_tracking_weight"_.Bind(0.5),
-        "yaw_tracking_weight"_.Bind(0.2),
-        "orientation_penalty_weight"_.Bind(0.1),
-        "height_penalty_weight"_.Bind(.9),
-        "foot_slip_penalty_weight"_.Bind(0.1),
-        "action_penalty_weight"_.Bind(5e-2));
+        // Base heights (m) a reset must land between, or it is retried.
+        "healthy_z_min"_.Bind(0.20), "healthy_z_max"_.Bind(0.75));
   }
   template <typename Config>
   static decltype(auto) StateSpec(const Config& conf) {
@@ -387,16 +368,8 @@ class QuadrupedWBCEnvFns {
                                  : RLConstants::kExtendedObservationDim)
                           : RLConstants::kActorObservationDim;
     return MakeDict("obs"_.Bind(Spec<mjtNum>({obs_n}, {-inf, inf})),
-#ifdef ENVPOOL_TEST
-                    "info:qpos0"_.Bind(Spec<mjtNum>({24})),
-                    "info:qvel0"_.Bind(Spec<mjtNum>({23})),
-#endif
-                    "info:reward_linvel"_.Bind(Spec<mjtNum>({-1})),
-                    "info:reward_quadctrl"_.Bind(Spec<mjtNum>({-1})),
-                    "info:reward_alive"_.Bind(Spec<mjtNum>({-1})),
                     "info:sim_time"_.Bind(Spec<mjtNum>({-1})),
                     "info:force_onset"_.Bind(Spec<mjtNum>({-1})),
-                    "info:force_phase"_.Bind(Spec<mjtNum>({-1})),
                     "info:force_applied"_.Bind(Spec<mjtNum>({3})),
                     "info:force_direction"_.Bind(Spec<int>({-1})),
                     "info:force_requested_impulse"_.Bind(Spec<mjtNum>({-1})),
@@ -421,10 +394,8 @@ class QuadrupedWBCEnvFns {
                     "info:fall"_.Bind(Spec<int>({-1})),
                     "info:reward_terms"_.Bind(
                         Spec<mjtNum>({LocomotionReward::kNumTerms})),
-                    "info:reward_impact"_.Bind(Spec<mjtNum>({-1})),
                     "info:x_position"_.Bind(Spec<mjtNum>({-1})),
                     "info:y_position"_.Bind(Spec<mjtNum>({-1})),
-                    "info:distance_from_origin"_.Bind(Spec<mjtNum>({-1})),
                     "info:x_velocity"_.Bind(Spec<mjtNum>({-1})),
                     "info:y_velocity"_.Bind(Spec<mjtNum>({-1})));
   }
@@ -450,8 +421,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   static constexpr double kFallContactForceN = 1.0;
   static constexpr double kFallRollRad = 0.8;
   static constexpr double kFallPitchRad = 1.0;
-  bool terminate_when_unhealthy_, no_pos_, use_contact_force_, verbose_;
-  bool terminate_on_height_band_{false};
+  bool terminate_when_unhealthy_, verbose_;
   bool randomize_friction_{false};
   bool randomize_init_;
   double init_speed_jitter_;
@@ -473,9 +443,8 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   // remain reproducible.
   std::mt19937 pose_gen_;
   mjtNum friction_{0.0};  // effective contact coefficient in use
-  mjtNum ctrl_cost_weight_, forward_reward_weight_, healthy_reward_;
+  mjtNum ctrl_cost_weight_, healthy_reward_;
   mjtNum healthy_z_min_, healthy_z_max_;
-  mjtNum contact_cost_weight_, contact_cost_max_;
 
   std::unique_ptr<quadruped::RLPipelineRuntime> runtime_;
 
@@ -487,29 +456,15 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   quadruped::GaitSchedule last_gait_schedule_{};
   quadruped::StateEstimate<float> last_state_est_{};
 
-  float lastReward = 0;
   // Stance-height reference, refreshed from the controller every step.
   mjtNum desired_h{static_cast<mjtNum>(0.32)};
-  mjtNum velocity_tracking_weight_;
-  mjtNum yaw_tracking_weight_;
-  mjtNum orientation_penalty_weight_;
-  mjtNum height_penalty_weight_;
-  mjtNum foot_slip_penalty_weight_;
-  mjtNum action_penalty_weight_;
   RewardConfig locomotion_reward_config_;
   LocomotionReward locomotion_reward_;
   std::array<mjtNum, LocomotionReward::kNumTerms> last_penalties_{};
-  std::array<mjtNum, LocomotionReward::kNumTerms> last_smoothed_penalties_{};
   std::array<mjtNum, LocomotionReward::kNumTerms> last_term_rewards_{};
   std::vector<mjtNum> last_action_vector_;
   std::vector<mjtNum> prev_action_vector_;
-  mjtNum last_ctrl_cost_{0.0};
-  mjtNum last_contact_cost_{0.0};
   mjtNum last_healthy_reward_{0.0};
-  mjtNum last_x_velocity_{0.0};
-  mjtNum last_y_velocity_{0.0};
-  mjtNum last_x_position_{0.0};
-  mjtNum last_y_position_{0.0};
   bool last_is_healthy_{true};
   std::string last_done_reason_{"init"};
   std::string sim_config_path_{
@@ -534,24 +489,13 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   QuadrupedWBCEnv(const Spec& spec, int env_id)
       : Env<QuadrupedWBCEnvSpec>(spec, env_id),
         terminate_when_unhealthy_(spec.config["terminate_when_unhealthy"_]),
-        no_pos_(spec.config["exclude_current_positions_from_observation"_]),
-        use_contact_force_(spec.config["use_contact_force"_]),
         verbose_(spec.config["verbose"_]),
         ctrl_cost_weight_(spec.config["ctrl_cost_weight"_]),
-        forward_reward_weight_(spec.config["forward_reward_weight"_]),
         healthy_reward_(spec.config["healthy_reward"_]),
         healthy_z_min_(spec.config["healthy_z_min"_]),
         healthy_z_max_(spec.config["healthy_z_max"_]),
-        contact_cost_weight_(spec.config["contact_cost_weight"_]),
-        contact_cost_max_(spec.config["contact_cost_max"_]),
         frame_skip_(spec.config["frame_skip"_]),
         max_episode_steps_(spec.config["max_episode_steps"_]),
-        velocity_tracking_weight_(spec.config["velocity_tracking_weight"_]),
-        yaw_tracking_weight_(spec.config["yaw_tracking_weight"_]),
-        orientation_penalty_weight_(spec.config["orientation_penalty_weight"_]),
-        height_penalty_weight_(spec.config["height_penalty_weight"_]),
-        foot_slip_penalty_weight_(spec.config["foot_slip_penalty_weight"_]),
-        action_penalty_weight_(spec.config["action_penalty_weight"_]),
         locomotion_reward_config_(),
         locomotion_reward_(locomotion_reward_config_) {
     extended_observations_ = spec.config["extended_observations"_];
@@ -622,7 +566,6 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     // pool-wide buckets, exactly as the Rudin arm does. With randomisation off
     // the MJCF's nominal friction stands untouched -- including the
     // `evaluation_friction` robustness cell, which the config applies earlier.
-    terminate_on_height_band_ = spec.config["terminate_on_height_band"_];
     randomize_friction_ = spec.config["wbc_randomize_friction"_];
     randomize_init_ = spec.config["wbc_randomize_init"_];
     init_speed_jitter_ = spec.config["wbc_init_speed_jitter"_];
@@ -666,7 +609,6 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
 
     done_ = false;
     elapsed_step_ = 0;
-    locomotion_reward_.Reset();
     UpdateRewardReferences();
     if (runtime_) {
       runtime_->stepFrame();
@@ -779,9 +721,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     last_action_vector_.clear();
     prev_action_vector_.clear();
     last_penalties_.fill(static_cast<mjtNum>(0.0));
-    last_smoothed_penalties_.fill(static_cast<mjtNum>(0.0));
     last_term_rewards_.fill(static_cast<mjtNum>(0.0));
-    locomotion_reward_.Reset();
     contact_est_.fill(false);
     if(verbose_)
       std::cout << "Resetting the environment..." << std::endl;
@@ -850,7 +790,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       const SimRobotState start = runtime_->robotState();
       episode_start_xy_ = {start.base_pos[0], start.base_pos[1]};
     }
-    WriteState(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    WriteState(0.0, 0.0, 0.0);
     UpdateRewardReferences();
   }
 
@@ -884,12 +824,6 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
         last_state_est_ = runtime_->stateEstimate();
         last_gait_schedule_ = runtime_->gaitSchedule();
       }
-    }
-
-    // Compute contact cost.
-    mjtNum contact_cost = 0.0;
-    if (use_contact_force_) {
-      contact_cost = 0.0;
     }
 
     // Reference-height randomisation is deliberately absent: it is only sound
@@ -930,23 +864,14 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       done_ = true;
       last_done_reason_ = "nonfinite_reward";
       last_is_healthy_ = false;
-      WriteState(-5.0, base_lin_vel[0], base_lin_vel[1], ctrl_cost,
-                 contact_cost, base_pos[0], base_pos[1], 0.0);
+      WriteState(-5.0, ctrl_cost, 0.0);
       return;
     }
 
     last_penalties_ = reward_result.penalties;
-    last_smoothed_penalties_ = reward_result.smoothed_penalties;
     last_term_rewards_ = reward_result.rewards;
-    last_ctrl_cost_ = ctrl_cost;
-    last_contact_cost_ = contact_cost;
     last_healthy_reward_ = is_healthy ? healthy_reward_ : 0.0;
-    last_x_velocity_ = base_lin_vel[0];
-    last_y_velocity_ = base_lin_vel[1];
-    last_x_position_ = base_pos[0];
-    last_y_position_ = base_pos[1];
     last_is_healthy_ = is_healthy;
-    lastReward = static_cast<float>(reward);
     prev_action_vector_ = last_action_vector_;
 
     ++elapsed_step_;
@@ -954,9 +879,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     const bool hit_timeout = (elapsed_step_ >= max_episode_steps_);
     done_ = done_ || hit_unhealthy || hit_timeout;
     if (done_) {
-      if (!std::isfinite(static_cast<double>(reward))) {
-        last_done_reason_ = "nonfinite_reward";
-      } else if (hit_unhealthy) {
+      if (hit_unhealthy) {
         last_done_reason_ = "unhealthy";
         if (env_id_ == 0) {
           std::cerr << "[QuadrupedWBCEnv] unhealthy terminate at step=" << elapsed_step_
@@ -974,8 +897,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
         last_done_reason_ = "done";
       }
     }
-    WriteState(reward, base_lin_vel[0], base_lin_vel[1], ctrl_cost,
-               contact_cost, base_pos[0], base_pos[1], last_healthy_reward_);
+    WriteState(reward, ctrl_cost, last_healthy_reward_);
   }
 
  private:
@@ -1159,9 +1081,6 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   // which meant the policy was optimised to stay between 0.20 m and 0.75 m
   // while being judged on attitude and contact -- a robot could pitch to
   // 1.1 rad and count as a training success but an evaluation failure.
-  //
-  // The height band is retained only as a backstop, gated on
-  // `terminate_on_height_band`, off by default.
   bool IsHealthy() {
     const auto& p = last_state_est_.position;
     const mjtNum roll = static_cast<mjtNum>(last_state_est_.rpy[0]);
@@ -1178,11 +1097,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     const bool attitude =
         std::abs(roll) > kFallRollRad || std::abs(pitch) > kFallPitchRad;
 
-    bool healthy = finite_state && !base_contact && !attitude;
-    if (healthy && terminate_on_height_band_) {
-      const mjtNum z = static_cast<mjtNum>(p[2]);
-      healthy = (healthy_z_min_ < z) && (z < healthy_z_max_);
-    }
+    const bool healthy = finite_state && !base_contact && !attitude;
     if (!healthy && verbose_) {
       std::cout << "[IsHealthy] fall: contact=" << base_contact
                 << " attitude=" << attitude << " finite=" << finite_state
@@ -1190,43 +1105,6 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
                 << ", z=" << p[2] << ")" << std::endl;
     }
     return healthy;
-  }
-
-  mjtNum ComputeOrientationPenalty() const {
-    Eigen::Quaternion<mjtNum> q(
-        static_cast<mjtNum>(last_state_est_.orientation[0]),
-        static_cast<mjtNum>(last_state_est_.orientation[1]),
-        static_cast<mjtNum>(last_state_est_.orientation[2]),
-        static_cast<mjtNum>(last_state_est_.orientation[3]));
-    Eigen::Vector3<mjtNum> eul = q.toRotationMatrix().eulerAngles(0, 1, 2);
-    mjtNum roll = eul[0];
-    mjtNum pitch = eul[1];
-    return orientation_penalty_weight_ * (roll * roll + pitch * pitch);
-  }
-
-  mjtNum ComputeHeightPenalty() const {
-    const mjtNum height = static_cast<mjtNum>(last_state_est_.position[2]);
-    const mjtNum desired = static_cast<mjtNum>(desired_h);
-    const mjtNum err = height - desired;
-    return height_penalty_weight_ * err * err;
-  }
-
-  mjtNum ComputeFootSlipPenalty() {
-    mjtNum slip_cost = 0.0;
-    auto* leg_ctrl = runtime_ ? runtime_->legController() : nullptr;
-    if (!leg_ctrl) {
-      return 0.0;
-    }
-    for (int leg = 0; leg < 4; ++leg) {
-      if (last_gait_schedule_.contact_state[leg] > 0.5f) {
-        const auto& leg_data = leg_ctrl->datas[leg];
-        const mjtNum vx = static_cast<mjtNum>(leg_data.v[0]);
-        const mjtNum vy = static_cast<mjtNum>(leg_data.v[1]);
-        const mjtNum vz = static_cast<mjtNum>(leg_data.v[2]);
-        slip_cost += vx * vx + vy * vy + vz * vz;
-      }
-    }
-    return foot_slip_penalty_weight_ * slip_cost;
   }
 
   void UpdateRewardReferences() {
@@ -1261,8 +1139,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   }
 
   void PublishDebugFrame(const mjtNum* obs, std::size_t obs_count, mjtNum reward,
-                         mjtNum ctrl_cost, mjtNum contact_cost,
-                         mjtNum healthy_reward) {
+                         mjtNum ctrl_cost, mjtNum healthy_reward) {
     if (!runtime_ || env_id_ != 0) {
       return;
     }
@@ -1275,7 +1152,6 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     frame.is_healthy = last_is_healthy_ ? 1 : 0;
     frame.reward_total = static_cast<float>(reward);
     frame.ctrl_cost = static_cast<float>(ctrl_cost);
-    frame.contact_cost = static_cast<float>(contact_cost);
     frame.healthy_reward = static_cast<float>(healthy_reward);
 
     const std::size_t action_n =
@@ -1305,15 +1181,12 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
 
   // ------------------------------------------------------------------------
 
-  void WriteState(float reward, mjtNum xv, mjtNum yv, mjtNum ctrl_cost,
-                  mjtNum contact_cost, mjtNum x_after, mjtNum y_after,
-                  mjtNum healthy_reward) {
+  void WriteState(float reward, mjtNum ctrl_cost, mjtNum healthy_reward) {
     State state = Allocate();
     state["reward"_] = reward;
     const SimForceState force = runtime_ ? runtime_->forceState() : SimForceState{};
     state["info:sim_time"_] = force.time;
     state["info:force_onset"_] = force.onset;
-    state["info:force_phase"_] = force.phase;
     state["info:force_direction"_] = force.direction;
     state["info:force_requested_impulse"_] = force.requested_impulse;
     state["info:force_ramp_level"_] = force.ramp_level;
@@ -1371,9 +1244,6 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     auto applied = state["info:force_applied"_];
     auto* force_data = static_cast<mjtNum*>(applied.Data());
     for (int i = 0; i < 3; ++i) force_data[i] = force.applied[i];
-    // Debug the state allocation - check if it's properly created
-    // std::cout << "State obs buffer size: "
-    // << state["obs"_].Shape()[0]  << state["obs"_].Shape()[1] << std::endl;
     auto obs_array = state["obs"_];
     auto* obs = static_cast<mjtNum*>(obs_array.Data());
 
@@ -1390,36 +1260,12 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     }
     obs_array.Assign(obs, obs_array.size);
 
-    // Print confirmation
-    // std::cout << "Filled " << 42 << " elements in observation array" << std::endl;
-    // std::cout << "First few values: "
-    //           << obs[0] << " "
-    //           << obs[1] << " "
-    //           << obs[2] << " "
-    //           << std::endl;
-    //   // Print the first 30 observation values using the saved starting pointer
-    //   std::cout << "obs values: "; for(int i=0; i<30; i++) {
-    //   std::cout << obs_start[i] << " ";
-    //   }
-    //   std::cout << std::endl;
-
-    // Add this to WriteState() after filling all observations
-    // std::cout << "Filled " << static_cast<int>(obs_end - obs_start) << " elements in observation
-    // array" << std::endl;
-    state["info:reward_linvel"_] = xv * forward_reward_weight_;
-    state["info:reward_quadctrl"_] = -ctrl_cost;
-    state["info:reward_alive"_] = healthy_reward;
-    state["info:reward_impact"_] = -contact_cost;
     state["info:x_position"_] = truth.base_pos[0];
     state["info:y_position"_] = truth.base_pos[1];
-    state["info:distance_from_origin"_] =
-        std::hypot(truth.base_pos[0], truth.base_pos[1]);
     state["info:x_velocity"_] = truth.lin_vel_world[0];
     state["info:y_velocity"_] = truth.lin_vel_world[1];
 
-    PublishDebugFrame(obs, obs_array.size, reward, ctrl_cost, contact_cost,
-                      healthy_reward);
-    lastReward = reward;
+    PublishDebugFrame(obs, obs_array.size, reward, ctrl_cost, healthy_reward);
   }
 };
 

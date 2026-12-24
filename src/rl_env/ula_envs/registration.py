@@ -19,7 +19,6 @@ for version in ("v0", "v2", "v3"):
         spec_cls="QuadrupedWBCEnvSpec",
         dm_cls="QuadrupedWBCDMEnvPool",
         gymnasium_cls="QuadrupedWBCGymnasiumEnvPool",
-        post_constraint=True,
         max_episode_steps=1000,
         extended_observations=version != "v0",
         leg_observations=version == "v3",
@@ -40,7 +39,6 @@ register(
     spec_cls="QuadrupedPDEnvSpec",
     dm_cls="QuadrupedPDDMEnvPool",
     gymnasium_cls="QuadrupedPDGymnasiumEnvPool",
-    post_constraint=True,
     frame_skip=10,
     max_episode_steps=1001,
 )

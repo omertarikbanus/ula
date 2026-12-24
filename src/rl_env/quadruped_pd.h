@@ -25,7 +25,6 @@
 #include <random>
 #include <stdexcept>
 #include <string>
-#include <vector>
 
 #include "envpool/core/async_envpool.h"
 #include "envpool/core/env.h"
@@ -35,7 +34,6 @@
 
 #include "estimators/StateEstimatorTypes.hh"
 #include "supervisor/RLPipelineRuntime.hh"
-#include "types/cppTypes.h"
 
 namespace mujoco_gym {
 
@@ -75,8 +73,7 @@ class QuadrupedPDEnvFns {
  public:
   static decltype(auto) DefaultConfig() {
     return MakeDict(
-        "frame_skip"_.Bind(10), "post_constraint"_.Bind(true),
-        "terminate_when_unhealthy"_.Bind(true),
+        "frame_skip"_.Bind(10), "terminate_when_unhealthy"_.Bind(true),
         // Accepted for interface symmetry with QuadrupedWBC-*: the training
         // code passes `verbose` to every task. This env prints no reset or
         // fall diagnostics, so the value is never read.
@@ -123,12 +120,8 @@ class QuadrupedPDEnvFns {
         "obs"_.Bind(Spec<mjtNum>({PDConstants::kObservationDim},
                                  {-PDConstants::kClipObservations,
                                   PDConstants::kClipObservations})),
-        "info:reward_linvel"_.Bind(Spec<mjtNum>({-1})),
-        "info:reward_quadctrl"_.Bind(Spec<mjtNum>({-1})),
-        "info:reward_alive"_.Bind(Spec<mjtNum>({-1})),
         "info:sim_time"_.Bind(Spec<mjtNum>({-1})),
         "info:force_onset"_.Bind(Spec<mjtNum>({-1})),
-        "info:force_phase"_.Bind(Spec<mjtNum>({-1})),
         "info:force_applied"_.Bind(Spec<mjtNum>({3})),
         "info:force_direction"_.Bind(Spec<int>({-1})),
         "info:force_requested_impulse"_.Bind(Spec<mjtNum>({-1})),
@@ -144,10 +137,8 @@ class QuadrupedPDEnvFns {
         "info:fall"_.Bind(Spec<int>({-1})),
         "info:reward_terms"_.Bind(
             Spec<mjtNum>({PDConstants::kRewardTermDim})),
-        "info:reward_impact"_.Bind(Spec<mjtNum>({-1})),
         "info:x_position"_.Bind(Spec<mjtNum>({-1})),
         "info:y_position"_.Bind(Spec<mjtNum>({-1})),
-        "info:distance_from_origin"_.Bind(Spec<mjtNum>({-1})),
         "info:x_velocity"_.Bind(Spec<mjtNum>({-1})),
         "info:y_velocity"_.Bind(Spec<mjtNum>({-1})));
   }
@@ -626,7 +617,6 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
     const SimForceState force = runtime_->forceState();
     state["info:sim_time"_] = force.time;
     state["info:force_onset"_] = force.onset;
-    state["info:force_phase"_] = force.phase;
     state["info:force_direction"_] = force.direction;
     state["info:force_requested_impulse"_] = force.requested_impulse;
     state["info:force_ramp_level"_] = force.ramp_level;
@@ -635,13 +625,8 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
     auto* force_data = static_cast<mjtNum*>(applied.Data());
     for (int i = 0; i < 3; ++i) force_data[i] = force.applied[i];
     state["info:body_height"_] = st.base_pos[2];
-    state["info:reward_linvel"_] = terms_[0];
-    state["info:reward_quadctrl"_] = terms_[4];
-    state["info:reward_alive"_] = 0.0;
-    state["info:reward_impact"_] = terms_[7];
     state["info:x_position"_] = st.base_pos[0];
     state["info:y_position"_] = st.base_pos[1];
-    state["info:distance_from_origin"_] = std::hypot(st.base_pos[0], st.base_pos[1]);
     state["info:x_velocity"_] = st.lin_vel_world[0];
     state["info:y_velocity"_] = st.lin_vel_world[1];
   }
