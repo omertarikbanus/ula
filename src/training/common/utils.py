@@ -21,20 +21,15 @@ from .vec_adapter import VecAdapter
 FIXED_LEARNING_RATE = 1e-5
 
 
-def setup_environment(env_name, num_envs, seed, verbose=False, env_config=None):
+def setup_environment(env_name, num_envs, seed, env_config=None):
     """Set up the environment with proper wrappers."""
     # Create EnvPool environment
-    env_config = dict(env_config or {})
-    if verbose:
-        # The env's own diagnostic key is `verbose`; EnvPool 1.2.8 reserves
-        # `render_mode` for its render API and rejects a non-render value.
-        env_config["verbose"] = True
     env = envpool.make(
         env_name,
         env_type="gymnasium",
         num_envs=num_envs,
         seed=seed,
-        **env_config
+        **(env_config or {})
     )
 
     # Apply VecAdapter

@@ -220,7 +220,6 @@ def _make_env(config_path, overlay, seed, model_path, vecnorm_path, num_envs=1,
 
     model, env = load_model_and_normalization(
         model_path=model_path, env=env, vecnormalize_path=vecnorm_path,
-        auto_detect_vecnorm=False,
     )
     return model, env
 
