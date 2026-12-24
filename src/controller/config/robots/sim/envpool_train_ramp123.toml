@@ -1,64 +1,38 @@
-# Monotone ceiling ramp 1.0 -> 2.0 -> 3.0 m/s, all six directions, in ONE run.
+# Training config with a push ramp: single-axis velocity kicks whose ceiling
+# rises from 1.0 to 2.0 to 3.0 m/s, the same in all six directions.
 #
-# WHY THIS EXISTS. v9 was produced by a five-stage chain whose ceilings ran
-# 2.0/2.5/1.25/1.5/1.6/2.75 -> 4.0/5.0/2.5/3.0/3.2/5.5 -> 2.0x6 -> 3.0x6, with
-# the learning rate and entropy coefficient also changing between stages. That
-# sequence is the history of a search, not a design: no principle generates it,
-# and docs/OURS_ARM_TRAINING.md calls the launchers that produced it "session
-# scaffolding". It also costs four extra env constructions (~20 min each) and
-# four checkpoint hand-offs per seed.
+# The short first stage lets a gait form before strong pushes arrive; a policy
+# that meets kicks of about 5 m/s from the start falls at once and does not
+# recover. Most of the training runs at the final ceiling.
 #
-# This config states the whole schedule in one line instead: the ceiling is
-# 1.0 m/s for the first 8.1M steps, 2.0 m/s until 24.3M, and 3.0 m/s for the
-# remaining 60.7M. Uniform across the six directions, monotone, and reportable in
-# a paper as a single sentence.
+# With external_force_type = "velocity" the magnitudes are kicks in m/s.
 #
-# WHY STAGE 1 IS SHORT. It exists only so a gait forms before real disturbance
-# arrives -- the failure recorded at data/v2_555_collapsed/ was a cold policy
-# meeting a ~5 m/s combined kick and never recovering (is_fall_mean pinned at
-# 1.000 for 1.7M steps). The initial design allotted 8.1M steps to gait
-# formation, consistent with what v4_card_a needed to stabilize. Extending the
-# overall horizon does not lengthen this stage.
-#
-# THE CLOCK IS SIMULATED SECONDS, PER ENVIRONMENT, summed over episodes.
-# external_force_ramp_total_time is total_timesteps / num_envs * 0.01 s (one
-# policy step), because the driver cannot know how many envs the trainer built.
-# Time and not episodes: early training terminates in a few steps, so an episode
-# counter would race through the low-ceiling stage exactly when the policy most
-# needs it.
-#
-# For external_force_type = "velocity" the drawn magnitude IS the kick in m/s
-# (the on_duration denominator is 1.0), so these are m/s, not N.s.
-#
-# DECLARED DEVIATION, unchanged from card_f: the final 3.0 m/s ceiling does not
-# match the Rudin arm's max_push_vel_xy = 1.0. A model trained here is a
-# wider-envelope arm and must not be presented as protocol-matched to Rudin.
-# The matched-envelope control is envpool_train_ramp111.toml.
+# The 3.0 m/s ceiling is wider than the PD baseline's push range of 1.0 m/s
+# (legged_gym's max_push_vel_xy), so a policy trained here is not matched to it
+# in push range. The matched control is envpool_train_ramp111.toml.
 %include envpool_train_v1.toml
 
 [simulation]
 external_force_mode = "random"
 external_force_cardinal = true
-# Floor for the ramp: the sampler reads the ramp's level, not these, but they
-# remain the values any non-ramp consumer of this file would see, so they are
-# set to the ramp's final level rather than left at a misleading default.
+# Per-direction ceilings (forward, back, left, right, up, down) without a ramp.
+# With the ramp on, the sampler reads the ramp level instead; these hold its
+# final level.
 external_force_impulses = [3.0, 3.0, 3.0, 3.0, 3.0, 3.0]
 
 external_force_ramp_enable = true
-# fwd, back, left, right, up, down all share each level.
 external_force_ramp_ceilings = [1.0, 2.0, 3.0]
-# Boundaries as fractions of training. The two low stages are held at the
-# ABSOLUTE lengths they had in the 54M plan -- 8.1M steps at 1.0 m/s and 16.2M
-# at 2.0 -- and every step of the extension to 85M goes into the final 3.0 m/s
-# stage (user decision, 2026-09-14). So the fractions are 8.1/85 and 24.3/85,
-# not 0.15/0.45: raising total steps must not stretch the ramp-in, whose only
-# job is to let a gait form before real disturbance arrives.
-#   stage 1  1.0 m/s   0      -> 8.1M    ( 9.53%)
-#   stage 2  2.0 m/s   8.1M   -> 24.3M   (19.06%)
-#   stage 3  3.0 m/s   24.3M  -> 85.0M   (71.41%)
+# Stage boundaries as fractions of the training, here for 85M steps:
+#   1.0 m/s   0     -> 8.1M
+#   2.0 m/s   8.1M  -> 24.3M
+#   3.0 m/s   24.3M -> 85.0M
+# For a longer run keep the first two stages at these lengths, i.e. lower the
+# fractions.
 external_force_ramp_fractions = [0.09529412, 0.28588235]
-# 85,000,000 / 256 * 0.01 s. Correct only for that pairing: change it together
-# with --total-timesteps or --num-envs.
+# The ramp's clock is the simulated time of one environment, summed over its
+# episodes: 85,000,000 steps / 256 environments * 0.01 s per policy step. Change
+# it together with the number of steps or environments. The clock counts time and
+# not episodes, because early episodes last only a few steps.
 external_force_ramp_total_time = 3320.31
 
 external_force_noforce_probability = 0.2

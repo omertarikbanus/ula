@@ -1,3 +1,0 @@
-# Delta2 retains Delta's privileged-critic interface and Gamma5 dynamics.
-# Training uses two stages: 10M steps at 1e-5, then 10M steps at 1e-6.
-%include envpool_train_Delta.toml

@@ -84,8 +84,8 @@ Current Supervisor states:
 - RL_LOCOMOTION (`ControlMode::kRlLocomotion`) -- runs `RLPipelineRuntime`'s
   8-module pipeline (gait scheduler, footstep planner, RL command source,
   locomotion state, WBIC) so a residual-RL policy commands the same WBIC the
-  MPC baseline uses. See `evaluation/README.md` (older records: the git tag `pass1`)
-  for the trained lines (Beta1-3, Gamma1-4) built on this state.
+  MPC baseline uses. The trained policies are listed in `experiments/POLICIES.md`
+  (older records: the git tag `pass1`).
 
 Other Cheetah states are excluded for now.
 

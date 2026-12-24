@@ -59,11 +59,9 @@ video_fps = 120.0
 # External force injection (optional; no keyboard controls)
 external_force_enable = true
 external_force_mode = "random"
-# Disturbance TYPE stays "force" in this BASE config on purpose. Seven training
-# configs %include this file and override external_force_max with values in
-# NEWTONS (up to 500). Flipping the base to "velocity" would silently reinterpret
-# those as m/s and inject absurd kicks. Velocity is opted into explicitly, per
-# config -- see envpool_train_v1.toml.
+# The type sets the unit of external_force and external_force_max: N for "force",
+# m/s for "velocity". The magnitudes below are in N, so a config that includes
+# this file and selects "velocity" must set its own (envpool_train_v1.toml).
 external_force_type = "force"
 external_force_body = "go2/base_link_inertia"
 external_force_frame = "world"
@@ -146,7 +144,7 @@ policy_yaw_limit = 0.3
 force_xy_limit = 50.0
 # floating_base_weight is inherited from control_params.toml (50.0). Override
 # it here only for a deliberate experiment, and record the value with the
-# results -- see docs/superpowers/specs/2026-08-18-controller-parity-design.md.
+# results.
 force_z_max = 250.0
 residual_xy_scale = 0.5
 phase_delta_min = 0.0
