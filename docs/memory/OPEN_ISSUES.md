@@ -32,12 +32,45 @@ pi_01_0800 switched at about 0.7 M and 2.2 M. Proof:
 `data/bughunt/sonnet/05_sim_driver.md` finding 1. The configured stage lengths
 now hold, so a new run gets weaker pushes for longer than those policies did.
 
+**`--seed` does not fix the commanded velocities.** The training configs leave
+`policy_random_seed = -1` (`envpool.toml`), so `MdlRLCommandSource` seeds them
+from `std::random_device`: two runs with the same `--seed` see different
+commands. Set it in the sim config for a repeatable run. Proof:
+`data/bughunt/sonnet/06_runtime_lifecycle.md` F6.
+
+**A process with the log server on dies after 370-630 episode resets.** SIGSEGV
+in rtrobot's `LogServer` listener thread (`_mail_error`); with
+`[logserver] enabled = false`, 600 resets run fine. Training configs turn it
+off; `envpool.toml` turns it on, so `rollout.py` and serial evaluation are
+exposed in long runs. Belongs in rtrobot. Proof: same report, F1.
+
+**The PD env's first observation after a reset shows the wrong pose.**
+`QuadrupedPDEnv::Reset` sets the randomised robot state and then reads the state
+estimate without a step in between, so the attitude and velocities are those of
+the nominal pose. Found by reading, effect not measured
+(`data/bughunt/functions/findings.md`, first entry).
+
 **SB3 collection overhead.** Rollout collection through `VecAdapter`/SB3 costs
 about 3 s of a 15.7 s round on TRUBA and 5 s of 42 s on the laptop, compared
 with stepping EnvPool with the policy and no SB3 (12.6 s and 37.2 s). Main
 suspect: the per-env Python loop in `src/training/common/vec_adapter.py`
 (`step_wait`). In parallel mode learning (~15 s) is as long as the simulation,
 so this pays off only together with a faster update.
+
+## Simulator and estimator
+
+**The force estimator's cut-off works backwards.** `WBIC::_GetDisturbance`
+weights the new sample with `exp(-freq * dt)` instead of `1 - exp(-freq * dt)`,
+so a higher `contact_consistent_cut_off_freq` filters more. At the default of
+500 rad/s the time constant is 4.4 ms instead of 2 ms. Only lag and noise
+change, not the steady state. A fix changes what every policy with `est_foot`,
+`est_body` or `est_leg` sees, so those need retraining. Proof:
+`data/bughunt/sonnet/04_disturbance_estimator.md` F1.
+
+**About 12 % of the physics steps are wasted.** `MdlSimDriver::_integrate` adds
+up time in 1 ms steps, which often ends one rounding error short of the 2 ms
+target; it then runs a full `mj_step` of about 4e-19 s (2.25 steps per control
+period instead of 2). Proof: `data/bughunt/sonnet/05_sim_driver.md` finding 2.
 
 ## Epsilon on the new stack
 
