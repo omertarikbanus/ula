@@ -168,15 +168,15 @@ both types.
 > magnitude above 20 m/s (`kMaxPlausiblePushMps = 20.0`) rather than training
 > against nonsense.
 
-## Survival rule: intended protocol versus current code
+## Survival rule
 
-The final paper definition is base height within `[0.20, 0.75]` m for the full
-5.5 s post-disturbance window. The implementation is not yet aligned: current
-truth-enabled logs and the vectorized RL path label a base-contact/attitude rule
-as `common_fall_v1`, while only legacy logs use the height band. The failure
-criterion is described in `../docs/controller/docs/ICRA_PAPER_REFERENCE.md`. Do
-not collect final cells or treat existing `common_fall_v1` metadata as proof of the height-band rule until the
-native, serial-RL, and vectorized-RL paths have been made identical and tested.
+A trial fails (`common_fall_v1`) if, within 5.5 s after the push, the trunk
+touches the ground with more than 1 N, roll exceeds 0.8 rad, pitch exceeds
+1.0 rad, or the simulator state is not finite. A log that ends before the 5.5 s
+also counts as a failure. Native, serial and vectorized runs apply the same rule
+to the simulator's true state. Logs without that state fall back to base height
+within `[0.20, 0.75]` m, which is not the paper's criterion
+(`../docs/controller/docs/ICRA_PAPER_REFERENCE.md`).
 
 ## Onset is a gait phase, not a time
 
@@ -412,7 +412,7 @@ run.py                 single entrypoint (dispatches test types)
 core/
   forces.py            ForceSpec + impulse math + WBIC/-c & RL/%include builders
   controllers.py       kim/rudin/ours registry (kind, tag, model path)
-  metrics.py           survival scoring (currently awaiting height-rule alignment)
+  metrics.py           survival scoring and per-trial metrics
   pubstyle.py          shared publication style: palette, rcParams, savefig()
   trace.py             downsampled per-episode trace_run*.csv archive + force audit
   runner.py            run_wbic (host), run_rl (docker exec), run_cell (+retry)
