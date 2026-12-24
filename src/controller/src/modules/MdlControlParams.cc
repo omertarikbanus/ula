@@ -103,19 +103,12 @@ void MdlControlParams::_loadConfig() {
       _controlParams.control_mode =
           config.getDouble("control_mode", _controlParams.control_mode);
     }
-    _controlParams.myValue = config.getDouble("myValue", _controlParams.myValue);
-    _controlParams.testValue =
-        config.getDouble("testValue", _controlParams.testValue);
     _controlParams.use_rc = config.getBool("use_rc", _controlParams.use_rc);
 
     readVec3(config, "stand_kp_cartesian", _controlParams.stand_kp_cartesian);
     readVec3(config, "stand_kd_cartesian", _controlParams.stand_kd_cartesian);
     _controlParams.stand_height =
         config.getDouble("stand_height", _controlParams.stand_height);
-    readVec3(config, "kpCOM", _controlParams.kpCOM);
-    readVec3(config, "kdCOM", _controlParams.kdCOM);
-    readVec3(config, "kpBase", _controlParams.kpBase);
-    readVec3(config, "kdBase", _controlParams.kdBase);
     readVec3(config, "max_torque", _controlParams.max_torque);
   }
 
@@ -144,79 +137,6 @@ void MdlControlParams::_loadConfig() {
     readVec3(user, "Kd_foot", _userParams.Kd_foot);
     readVec3(user, "Kp_joint", _userParams.Kp_joint);
     readVec3(user, "Kd_joint", _userParams.Kd_joint);
-
-    readVec3(user, "Q_pos", _userParams.Q_pos);
-    readVec3(user, "Q_vel", _userParams.Q_vel);
-    readVec3(user, "Q_ori", _userParams.Q_ori);
-    readVec3(user, "Q_ang", _userParams.Q_ang);
-
-    _userParams.R_control =
-        user.getDouble("R_control", _userParams.R_control);
-    _userParams.R_prev = user.getDouble("R_prev", _userParams.R_prev);
-
-    readVec3(user, "two_leg_orient", _userParams.two_leg_orient);
-    _userParams.stance_legs =
-        user.getDouble("stance_legs", _userParams.stance_legs);
-
-
-    readVec3(user, "Swing_Kp_cartesian", _userParams.Swing_Kp_cartesian);
-    readVec3(user, "Swing_Kd_cartesian", _userParams.Swing_Kd_cartesian);
-    readVec3(user, "Swing_Kp_joint", _userParams.Swing_Kp_joint);
-    readVec3(user, "Swing_Kd_joint", _userParams.Swing_Kd_joint);
-    readVec3(user, "Swing_step_offset", _userParams.Swing_step_offset);
-    _userParams.Swing_traj_height =
-        user.getDouble("Swing_traj_height", _userParams.Swing_traj_height);
-    _userParams.Swing_use_tau_ff =
-        user.getDouble("Swing_use_tau_ff", _userParams.Swing_use_tau_ff);
-
-    readVec3(user, "RPC_Q_p", _userParams.RPC_Q_p);
-    readVec3(user, "RPC_Q_theta", _userParams.RPC_Q_theta);
-    readVec3(user, "RPC_Q_dp", _userParams.RPC_Q_dp);
-    readVec3(user, "RPC_Q_dtheta", _userParams.RPC_Q_dtheta);
-    readVec3(user, "RPC_R_r", _userParams.RPC_R_r);
-    readVec3(user, "RPC_R_f", _userParams.RPC_R_f);
-    readVec3(user, "RPC_H_r_trans", _userParams.RPC_H_r_trans);
-    readVec3(user, "RPC_H_r_rot", _userParams.RPC_H_r_rot);
-    readVec3(user, "RPC_H_theta0", _userParams.RPC_H_theta0);
-    readVec3(user, "RPC_H_phi0", _userParams.RPC_H_phi0);
-    readVec3(user, "RPC_inertia", _userParams.RPC_inertia);
-    readVec3(user, "RPC_gravity", _userParams.RPC_gravity);
-    readVec3(user, "RPC_filter", _userParams.RPC_filter);
-
-    _userParams.RPC_mass =
-        user.getDouble("RPC_mass", _userParams.RPC_mass);
-    _userParams.RPC_mu = user.getDouble("RPC_mu", _userParams.RPC_mu);
-    _userParams.RPC_use_pred_comp = user.getDouble(
-        "RPC_use_pred_comp", _userParams.RPC_use_pred_comp);
-    _userParams.RPC_use_async_filt = user.getDouble(
-        "RPC_use_async_filt", _userParams.RPC_use_async_filt);
-    _userParams.RPC_visualize_pred = user.getDouble(
-        "RPC_visualize_pred", _userParams.RPC_visualize_pred);
-    _userParams.RPC_use_separate = user.getDouble(
-        "RPC_use_separate", _userParams.RPC_use_separate);
-
-    readVec3(user, "des_p", _userParams.des_p);
-    readVec3(user, "des_theta", _userParams.des_theta);
-    readVec3(user, "des_dp", _userParams.des_dp);
-    readVec3(user, "des_dtheta", _userParams.des_dtheta);
-    readVec3(user, "des_theta_max", _userParams.des_theta_max);
-    readVec3(user, "des_dp_max", _userParams.des_dp_max);
-    readVec3(user, "des_dtheta_max", _userParams.des_dtheta_max);
-
-    _userParams.gait_type =
-        user.getDouble("gait_type", _userParams.gait_type);
-    _userParams.gait_period_time =
-        user.getDouble("gait_period_time", _userParams.gait_period_time);
-    _userParams.gait_switching_phase = user.getDouble(
-        "gait_switching_phase", _userParams.gait_switching_phase);
-    _userParams.gait_override =
-        user.getDouble("gait_override", _userParams.gait_override);
-    _userParams.gait_max_leg_angle =
-        user.getDouble("gait_max_leg_angle", _userParams.gait_max_leg_angle);
-    _userParams.gait_max_stance_time = user.getDouble(
-        "gait_max_stance_time", _userParams.gait_max_stance_time);
-    _userParams.gait_min_stance_time = user.getDouble(
-        "gait_min_stance_time", _userParams.gait_min_stance_time);
   }
 }
 

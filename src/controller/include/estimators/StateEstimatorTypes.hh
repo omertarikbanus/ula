@@ -110,14 +110,8 @@ struct StateEstimate {
 struct RobotControlParameters {
   double controller_dt = 0.002;
   double control_mode = 0.0;
-  double myValue = 0.0;
-  double testValue = 0.0;
   Vec3<double> stand_kp_cartesian = Vec3<double>(50.0, 50.0, 50.0);
   Vec3<double> stand_kd_cartesian = Vec3<double>(2.5, 2.5, 2.5);
-  Vec3<double> kpCOM = Vec3<double>(50.0, 50.0, 50.0);
-  Vec3<double> kdCOM = Vec3<double>(10.0, 10.0, 10.0);
-  Vec3<double> kpBase = Vec3<double>(300.0, 200.0, 100.0);
-  Vec3<double> kdBase = Vec3<double>(20.0, 10.0, 10.0);
   Vec3<double> max_torque = Vec3<double>(23.7, 23.7, 45.43);
   // Stand-up foot target depth (m); MdlStandUp ramps the commanded foot z
   // from the captured initial pose to -stand_height.
