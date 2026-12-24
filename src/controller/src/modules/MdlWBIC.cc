@@ -20,9 +20,8 @@ namespace quadruped {
 MdlWBIC::MdlWBIC() : Module(WBICMODULE_NAME, 0, MULTI_USER) {}
 
 void MdlWBIC::init() {
-  _clearWbcData();
+  _wbcData.setZero();
   _has_command = false;
-  _last_command.reset();
   _has_valid_output = false;
   _prev_contact_state = Vec4<float>::Ones();
   _disturbance_enable = false;
@@ -145,7 +144,7 @@ void MdlWBIC::update() {
       _prev_contact_state = command.contact_state;
     }
   } else {
-    _clearWbcData();
+    _wbcData.setZero();
   }
 
   if (have_state) {
@@ -165,7 +164,6 @@ void MdlWBIC::update() {
 
     _wbcCtrl->run(&command, state, _last_leg_controller, &user_params);
     _restoreCartesianCommands(vdes_backup, kd_backup);
-    _updateResult();
     if (_disturbance_enable) _updateDisturbanceEstimate();
 
     _has_valid_output = true;
@@ -261,9 +259,7 @@ void MdlWBIC::setCommand(const LocomotionCtrlData<float>& command) {
 }
 
 void MdlWBIC::clearCommand() {
-  _clearWbcData();
-  _result = WBICResult{};
-  _last_command.reset();
+  _wbcData.setZero();
   _has_command = false;
   _has_valid_output = false;
   _prev_contact_state = Vec4<float>::Ones();
@@ -289,63 +285,11 @@ void MdlWBIC::_ensureWbc() {
   _wbcCtrl->setFloatingBaseWeight(_floating_base_weight);
 }
 
-void MdlWBIC::_clearWbcData() {
-  _wbcData.pBody_des.setZero();
-  _wbcData.vBody_des.setZero();
-  _wbcData.aBody_des.setZero();
-  _wbcData.pBody_RPY_des.setZero();
-  _wbcData.vBody_Ori_des.setZero();
-
-  for (int i = 0; i < 4; ++i) {
-    _wbcData.pFoot_des[i].setZero();
-    _wbcData.vFoot_des[i].setZero();
-    _wbcData.aFoot_des[i].setZero();
-    _wbcData.Fr_des[i].setZero();
-    _wbcData.contact_state[i] = 0.0f;
-  }
-}
-
 void MdlWBIC::_restoreCartesianCommands(Vec3<float> vdes[4], Mat3<float> kd[4]) {
   if (!_last_leg_controller) return;
   for (int leg = 0; leg < 4; ++leg) {
     _last_leg_controller->commands[leg].vDes = vdes[leg];
     _last_leg_controller->commands[leg].kdCartesian = kd[leg];
-  }
-}
-
-void MdlWBIC::_copyLegCommand(LegCommand& out) const {
-  if (!_last_leg_controller) {
-    out.reset();
-    return;
-  }
-  for (int leg = 0; leg < 4; ++leg) {
-    out.commands[leg] = _last_leg_controller->commands[leg];
-  }
-}
-
-void MdlWBIC::_updateResult() {
-  _result.tau_ff.setZero();
-  _result.q_des.setZero();
-  _result.qd_des.setZero();
-  _result.qdd_des.setZero();
-
-  if (_last_leg_controller) {
-    for (int leg = 0; leg < 4; ++leg) {
-      for (int i = 0; i < 3; ++i) {
-        const int idx = 3 * leg + i;
-        const auto& cmd = _last_leg_controller->commands[leg];
-        _result.tau_ff[idx] = cmd.tauFeedForward[i];
-        _result.q_des[idx] = cmd.qDes[i];
-        _result.qd_des[idx] = cmd.qdDes[i];
-      }
-    }
-  }
-
-  const auto* wbic_data = _wbcCtrl ? _wbcCtrl->getWBICData() : nullptr;
-  if (wbic_data && wbic_data->_qddot.size() >= 18) {
-    for (int i = 0; i < 12; ++i) {
-      _result.qdd_des[i] = static_cast<float>(wbic_data->_qddot[i + 6]);
-    }
   }
 }
 
@@ -382,36 +326,32 @@ void MdlWBIC::_registerLogs() {
                                         reinterpret_cast<unsigned char*>(_foot_vel_cmd));
   _logIds[13] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_foot_acc_cmd",
                                         reinterpret_cast<unsigned char*>(_foot_acc_cmd));
-  _logIds[14] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_foot_acc_numeric",
-                                        reinterpret_cast<unsigned char*>(_foot_acc_numeric));
-  _logIds[15] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_foot_pos",
+  _logIds[14] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_foot_pos",
                                         reinterpret_cast<unsigned char*>(_foot_pos));
-  _logIds[16] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_foot_vel",
+  _logIds[15] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_foot_vel",
                                         reinterpret_cast<unsigned char*>(_foot_vel));
-  _logIds[17] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_foot_local_pos",
+  _logIds[16] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_foot_local_pos",
                                         reinterpret_cast<unsigned char*>(_foot_local_pos));
-  _logIds[18] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_foot_local_vel",
+  _logIds[17] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_foot_local_vel",
                                         reinterpret_cast<unsigned char*>(_foot_local_vel));
-  _logIds[19] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_jpos_cmd",
+  _logIds[18] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_jpos_cmd",
                                         reinterpret_cast<unsigned char*>(_jpos_cmd));
-  _logIds[20] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_jvel_cmd",
+  _logIds[19] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_jvel_cmd",
                                         reinterpret_cast<unsigned char*>(_jvel_cmd));
-  _logIds[21] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_jacc_cmd",
+  _logIds[20] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_jacc_cmd",
                                         reinterpret_cast<unsigned char*>(_jacc_cmd));
-  _logIds[22] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_jpos",
+  _logIds[21] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_jpos",
                                         reinterpret_cast<unsigned char*>(_jpos));
-  _logIds[23] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_jvel",
+  _logIds[22] = _logserver->registerVar(rtcore::LOG_FLOAT, 12, module, "wbc_jvel",
                                         reinterpret_cast<unsigned char*>(_jvel));
-  _logIds[24] = _logserver->registerVar(rtcore::LOG_FLOAT, 3, module, "wbc_vision_loc",
-                                        reinterpret_cast<unsigned char*>(_vision_loc));
   if (_disturbance_enable) {
-    _logIds[25] = _logserver->registerVar(
+    _logIds[23] = _logserver->registerVar(
         rtcore::LOG_FLOAT, 12, module, "dist_foot_force",
         reinterpret_cast<unsigned char*>(_dist_foot_force));
-    _logIds[26] = _logserver->registerVar(
+    _logIds[24] = _logserver->registerVar(
         rtcore::LOG_FLOAT, 3, module, "dist_body_force",
         reinterpret_cast<unsigned char*>(_dist_body_force));
-    _logIds[27] = _logserver->registerVar(
+    _logIds[25] = _logserver->registerVar(
         rtcore::LOG_FLOAT, 12, module, "dist_joint_acc",
         reinterpret_cast<unsigned char*>(_dist_joint_acc));
   }

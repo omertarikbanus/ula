@@ -102,20 +102,14 @@ class RLPipelineRuntime {
 
   void resetEpisode();
   void stepFrame();
-  void stepFrames(int count);
 
-  void setDesiredVelocity(const quadruped::RlDesiredVelocity& desired);
   // Commanded base velocity the policy residual rides on. Set per env by
   // the evaluation harness so one vectorised pool samples several limit
   // cycles instead of replaying one; a no-op when left alone.
   void setPolicyBaseVelocity(const quadruped::RlDesiredVelocity& base);
   quadruped::RlDesiredVelocity baseVelocity() const;
-  void setFootForces(const quadruped::FootForceTargets& forces);
-  void setFootstepResiduals(const quadruped::FootstepResiduals& residuals);
-  void setPhaseDelta(float delta);
   void setPolicyAction(const mjtNum* action, std::size_t action_count);
   void setEnvDebugFrame(const EnvDebugFrame& frame);
-  bool usesPolicyCommands() const;
   const quadruped::RlDesiredVelocity& desiredVelocity() const;
 
   double computeControlCost(double weight) const;

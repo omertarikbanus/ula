@@ -36,5 +36,4 @@ void FootSwingTrajectory<T>::computeSwingTrajectoryBezier(T phase, T swingTime) 
   _a[2] = za;
 }
 
-template class FootSwingTrajectory<double>;
 template class FootSwingTrajectory<float>;

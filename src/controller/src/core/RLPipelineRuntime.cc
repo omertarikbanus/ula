@@ -196,22 +196,6 @@ void RLPipelineRuntime::stepFrame() {
   drainLocalLogging();
 }
 
-void RLPipelineRuntime::stepFrames(int count) {
-  if (count <= 0) {
-    return;
-  }
-  for (int idx = 0; idx < count; ++idx) {
-    stepFrame();
-  }
-}
-
-void RLPipelineRuntime::setDesiredVelocity(
-    const quadruped::RlDesiredVelocity& desired) {
-  if (rl_command_source_) {
-    rl_command_source_->setPolicyDesiredVelocity(desired);
-  }
-}
-
 void RLPipelineRuntime::setPolicyBaseVelocity(
     const quadruped::RlDesiredVelocity& base) {
   if (rl_command_source_) {
@@ -222,29 +206,6 @@ void RLPipelineRuntime::setPolicyBaseVelocity(
 quadruped::RlDesiredVelocity RLPipelineRuntime::baseVelocity() const {
   return rl_command_source_ ? rl_command_source_->baseVelocity()
                             : quadruped::RlDesiredVelocity{};
-}
-
-void RLPipelineRuntime::setFootForces(
-    const quadruped::FootForceTargets& forces) {
-  if (rl_command_source_) {
-    rl_command_source_->setPolicyFootForces(forces);
-  }
-}
-
-void RLPipelineRuntime::setFootstepResiduals(
-    const quadruped::FootstepResiduals& residuals) {
-  if (rl_command_source_) {
-    rl_command_source_->setPolicyFootstepResiduals(residuals);
-  }
-}
-
-void RLPipelineRuntime::setPhaseDelta(float delta) {
-  if (rl_command_source_) {
-    rl_command_source_->setPolicyPhaseDelta(delta);
-  }
-  if (control_params_) {
-    control_params_->setControlMode(quadruped::ControlMode::kRlLocomotion);
-  }
 }
 
 void RLPipelineRuntime::setPolicyAction(const mjtNum* action,
@@ -307,13 +268,6 @@ void RLPipelineRuntime::setEnvDebugFrame(const EnvDebugFrame& frame) {
   env_dbg_reward_penalties_ = frame.reward_penalties;
   env_dbg_base_pos_ = frame.base_pos;
   env_dbg_base_vel_world_ = frame.base_vel_world;
-}
-
-bool RLPipelineRuntime::usesPolicyCommands() const {
-  if (!rl_command_source_) {
-    return true;
-  }
-  return rl_command_source_->usesPolicyInputs();
 }
 
 const quadruped::RlDesiredVelocity& RLPipelineRuntime::desiredVelocity() const {

@@ -55,7 +55,6 @@ class MdlStateEstimator : public rtcore::Module {
     _noise_stream = {run_seed, env_id, episode};
   }
 
-  const StateEstimate<double>& getStateEstimate() const { return _stateEstimate; }
   const StateEstimate<float>& getCheetahStateEstimate() const { return _cheetahEstimate; }
   StateEstimate<float>* getCheetahStateEstimateHandle() { return &_cheetahEstimate; }
   void setContactOverride(const Vec4<float>& contact);
@@ -67,7 +66,6 @@ class MdlStateEstimator : public rtcore::Module {
   void _initializeModel();
   void _updateImuMeasurement();
   void _updateLegKinematics();
-  void _estimateContactPhase();
   void _updateContactObserver();
   void _updateCheetahEstimate();
   void _registerLogs();

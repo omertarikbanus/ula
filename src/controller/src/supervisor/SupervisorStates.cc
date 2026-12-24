@@ -184,23 +184,9 @@ void BalanceStandState::run() {
   }
 
   LocomotionCtrlData<float> cmd{};
-  cmd.pBody_des.setZero();
-  cmd.vBody_des.setZero();
-  cmd.aBody_des.setZero();
-  cmd.pBody_RPY_des.setZero();
-  cmd.vBody_Ori_des.setZero();
-  cmd.contact_state.setZero();
-  for (size_t i = 0; i < 4; ++i) {
-    cmd.pFoot_des[i].setZero();
-    cmd.vFoot_des[i].setZero();
-    cmd.aFoot_des[i].setZero();
-    cmd.Fr_des[i].setZero();
-  }
+  cmd.setZero();
   cmd.pBody_des = _ini_body_pos;
-  cmd.vBody_des.setZero();
-  cmd.aBody_des.setZero();
   cmd.pBody_RPY_des = _ini_body_ori_rpy;
-  cmd.vBody_Ori_des.setZero();
 
   if (_has_control_params && _has_desired) {
     if (_control_params.use_rc) {
@@ -220,10 +206,6 @@ void BalanceStandState::run() {
   }
 
   for (size_t i = 0; i < 4; ++i) {
-    cmd.pFoot_des[i].setZero();
-    cmd.vFoot_des[i].setZero();
-    cmd.aFoot_des[i].setZero();
-    cmd.Fr_des[i].setZero();
     cmd.Fr_des[i][2] = _body_weight / 4.0f;
     cmd.contact_state[i] = 1.0f;
   }

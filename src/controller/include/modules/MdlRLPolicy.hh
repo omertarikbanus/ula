@@ -80,7 +80,6 @@ class MdlRLPolicy : public rtcore::Module {
   void update() override;
 
   bool enabled() const { return _enabled; }
-  bool policyRunning() const { return _phase == Phase::kPolicy; }
 
  private:
   enum class Phase { kHold, kRamp, kPolicy };

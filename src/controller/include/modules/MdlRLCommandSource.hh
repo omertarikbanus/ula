@@ -40,7 +40,6 @@ class MdlRLCommandSource : public rtcore::Module {
   void deactivate() override;
   void update() override;
 
-  void setPolicyDesiredVelocity(const RlDesiredVelocity& desired);
   // Overrides the commanded base velocity the policy residual is added to
   // (`policy_base_velocity` in TOML). Exists so an evaluation harness can
   // vary the commanded speed PER ENVIRONMENT inside one vectorised pool:
@@ -51,9 +50,6 @@ class MdlRLCommandSource : public rtcore::Module {
   const RlDesiredVelocity& baseVelocity() const {
     return _mode == Mode::kTomlFixed ? _fixed_desired : _policy_base_desired;
   }
-  void setPolicyFootForces(const FootForceTargets& forces);
-  void setPolicyFootstepResiduals(const FootstepResiduals& residuals);
-  void setPolicyPhaseDelta(float phase_delta);
   void setPolicyActionNormalized(const std::array<float, kPolicyActionDim>& action,
                                  std::size_t count);
   // Select a deterministic substream before activation. RLPipelineRuntime
@@ -61,7 +57,6 @@ class MdlRLCommandSource : public rtcore::Module {
   // remains replayable without collapsing every worker onto one command.
   void setRandomStream(std::uint64_t stream_id);
 
-  bool usesPolicyInputs() const { return _mode == Mode::kPolicy; }
   Mode mode() const { return _mode; }
   // What the controller tracks: the base command plus the policy's residual.
   const RlDesiredVelocity& desiredVelocity() const { return _effective_desired; }
@@ -85,10 +80,6 @@ class MdlRLCommandSource : public rtcore::Module {
 
   std::array<float, kPolicyActionDim> _policy_action{};
   std::size_t _policy_action_count = 0;
-  RlDesiredVelocity _policy_desired{};
-  FootForceTargets _policy_forces{};
-  FootstepResiduals _policy_residuals{};
-  float _policy_phase_delta = 0.0f;
 
   RlDesiredVelocity _policy_base_desired{};
   bool _policy_random_velocity_enabled = false;

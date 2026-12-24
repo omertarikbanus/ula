@@ -86,10 +86,7 @@ void MdlLegController::activate() {
   for (float& tau_ff : _last_tau_ff) {
     tau_ff = 0.0f;
   }
-  if (_legController) {
-    _legController->zeroCommand();
-    _legController->setEnabled(true);
-  }
+  if (_legController) _legController->zeroCommand();
   for (int axis = 0; axis < 12; ++axis) {
     _motorhw->grab(axis);
     _motorhw->enable(axis);
@@ -115,10 +112,7 @@ void MdlLegController::deactivate() {
   if (!_motorhw) return;
   _has_external_command = false;
   _external_command.reset();
-  if (_legController) {
-    _legController->zeroCommand();
-    _legController->setEnabled(false);
-  }
+  if (_legController) _legController->zeroCommand();
   for (float& tau_ff : _last_tau_ff) {
     tau_ff = 0.0f;
   }

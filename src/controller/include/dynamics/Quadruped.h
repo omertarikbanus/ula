@@ -11,7 +11,6 @@
 #define LIBBIOMIMETICS_QUADRUPED_H
 
 #include <vector>
-// #include "dynamics/ActuatorModel.h"
 #include "dynamics/FloatingBaseModel.h"
 #include "dynamics/SpatialInertia.h"
 
@@ -24,7 +23,6 @@
  */
 namespace cheetah {
 constexpr size_t num_act_joint = 12;
-constexpr size_t num_q = 19;
 constexpr size_t dim_config = 18;
 constexpr size_t num_leg = 4;
 constexpr size_t num_leg_joint = 3;
@@ -38,11 +36,6 @@ constexpr size_t FR = 9;   // Front Right Foot
 constexpr size_t FL = 11;  // Front Left Foot
 constexpr size_t HR = 13;  // Hind Right Foot
 constexpr size_t HL = 15;  // Hind Left Foot
-
-constexpr size_t FR_abd = 2;  // Front Right Abduction
-constexpr size_t FL_abd = 0;  // Front Left Abduction
-constexpr size_t HR_abd = 3;  // Hind Right Abduction
-constexpr size_t HL_abd = 1;  // Hind Left Abduction
 }  // namespace linkID
 
 using std::vector;
@@ -63,15 +56,11 @@ class Quadruped {
  public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
   RobotType _robotType;
-  std::string _robotName;
   T _bodyLength, _bodyWidth, _bodyHeight, _bodyMass;
   T _abadGearRatio, _hipGearRatio, _kneeGearRatio;
-  T _abadLinkLength, _hipLinkLength, _kneeLinkLength, _kneeLinkY_offset, _maxLegLength, _abadXOffset, _footRadius;
+  T _abadLinkLength, _hipLinkLength, _kneeLinkLength, _kneeLinkY_offset, _abadXOffset, _footRadius;
   bool _sphereFoot = false;  // [simulation] sphere_foot, see ParseURDFtoQuadruped
   T _kneeLowerLimit, _kneeUpperLimit;  // URDF knee joint limits [rad]
-  T _motorKT, _motorR, _batteryV;
-  T _motorTauMax;
-  T _jointDamping, _jointDryFriction;
   SpatialInertia<T> _abadInertia, _hipInertia, _kneeInertia, _abadRotorInertia,
       _hipRotorInertia, _kneeRotorInertia, _bodyInertia;
   Vec3<T> _abadLocation, _abadRotorLocation, _hipLocation, _hipRotorLocation,
@@ -79,7 +68,6 @@ class Quadruped {
   FloatingBaseModel<T> buildModel();
   FloatingBaseModel<T> _model;
   bool buildModel(FloatingBaseModel<T>& model);
-  // std::vector<ActuatorModel<T>> buildActuatorModels();
 
   /*!
    * Get if the i-th leg is on the left (+) or right (-) of the robot.

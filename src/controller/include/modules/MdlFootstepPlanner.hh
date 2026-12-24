@@ -36,7 +36,6 @@ class MdlFootstepPlanner : public rtcore::Module {
   void setFootstepResiduals(const FootstepResiduals& residuals);
   bool hasFootstepTargets() const { return _has_targets; }
   const FootstepTargets& footstepTargets() const { return _targets; }
-  bool getFootstepTargets(FootstepTargets& out) const;
 
  private:
   void resolveModules_();

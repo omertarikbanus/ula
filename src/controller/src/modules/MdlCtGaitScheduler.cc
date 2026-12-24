@@ -85,7 +85,6 @@ void MdlCtGaitScheduler::update() {
         swing_durations_[leg] * cycle_time_seconds_;
   }
   schedule.gait_phase = theta_;
-  schedule.gait_cycle_time = cycle_time_seconds_;
   schedule.delta_theta = delta_theta;
 
   _last_schedule = schedule;

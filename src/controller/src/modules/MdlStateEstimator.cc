@@ -504,34 +504,6 @@ void MdlStateEstimator::_updateLegKinematics() {
   }
 }
 
-void MdlStateEstimator::_estimateContactPhase() {
-  // z_touchdown should be slightly less than standing height
-  // z_lift should be when foot starts lifting
-  const double z_touchdown = 0.30;  // foot considered in contact when z > this
-  const double z_lift = 0.15;       // foot considered lifting when z < this
-
-  for (int leg = 0; leg < kNumLegs; ++leg) {
-    double z = -_legData[leg].p(2);  // positive when foot is below hip
-    // Compute phase: 0.5 when in stable contact (z > z_touchdown)
-    // Goes to 0 when z approaches z_lift
-    double phase;
-    if (z > z_touchdown) {
-      phase = 0.5;  // Stable contact - middle of swing phase = full trust
-    } else if (z < z_lift) {
-      phase = 0.0;  // Foot is lifted
-    } else {
-      // Linear interpolation between z_lift and z_touchdown
-      phase = 0.5 * (z - z_lift) / (z_touchdown - z_lift);
-    }
-    // Blend with velocity magnitude to soften trust near liftoff
-    double vel = _legData[leg].v.norm();
-    if (vel > 1.0) {
-      phase *= std::exp(-(vel - 1.0));
-    }
-    _contactPhase(leg) = phase;
-  }
-}
-
 void MdlStateEstimator::_updateContactObserver() {
   MomentumContactObserver::Input in;
   in.orientation = _stateEstimate.orientation;

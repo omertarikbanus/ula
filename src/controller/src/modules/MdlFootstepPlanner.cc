@@ -240,12 +240,6 @@ void MdlFootstepPlanner::setFootstepResiduals(
   _has_residuals = true;
 }
 
-bool MdlFootstepPlanner::getFootstepTargets(FootstepTargets& out) const {
-  if (!_has_targets) return false;
-  out = _targets;
-  return true;
-}
-
 void MdlFootstepPlanner::resolveModules_() {
   if (!_mgr) return;
   if (!_gait_scheduler) {

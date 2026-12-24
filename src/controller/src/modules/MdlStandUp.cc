@@ -105,9 +105,8 @@ void MdlStandUp::update() {
       leg_cmd.commands[i].pDes[2] =
           progress * (-hMax) + (1.0f - progress) * _iniFootPos[i][2];
     }
-    ModeCommand mode_cmd{};
-    mode_cmd.mode = toControlMode(_control_params_cache.control_mode);
-    leg_cmd.source_mode = mode_cmd.mode;
+    leg_cmd.source_mode =
+        toControlMode(_control_params_cache.control_mode);
     leg_cmd.timestamp = _mgr ? _mgr->readTime() : 0.0;
     _leg_controller_module->setLegCommand(leg_cmd);
     _last_command = leg_cmd;
@@ -161,7 +160,6 @@ void MdlStandUp::_unregisterLogs() {
 void MdlStandUp::_updateLogBuffers(float progress, bool active) {
   _log_active = active ? 1 : 0;
   _log_iter = active ? _iter : 0;
-  _log_control_mode = -1;
   _log_control_mode = static_cast<int>(_control_params_cache.control_mode);
   _log_progress = progress;
   if (!active) {

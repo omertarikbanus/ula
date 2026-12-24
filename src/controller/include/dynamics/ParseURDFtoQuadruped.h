@@ -61,7 +61,6 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType,
          std::cout << "[URDF Parser] Unable to find robot name element. Make sure your urdf is properly formed";
          return quadruped;
     }
-    quadruped._robotName = std::string(robot_name);
 
     tinyxml2::XMLElement *custom_attributes = robot->FirstChildElement("custom");
     if (!custom_attributes)
@@ -81,14 +80,6 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType,
         quadruped._hipGearRatio = stof(custom_attributes->Attribute("hipGearRatio"));
 
         quadruped._kneeGearRatio = stof(custom_attributes->Attribute("kneeGearRatio"));
-
-        quadruped._motorTauMax = stof(custom_attributes->Attribute("motorTauMax"));
-
-        quadruped._batteryV = stof(custom_attributes->Attribute("batteryV"));
-
-        quadruped._motorKT = stof(custom_attributes->Attribute("motorKT"));
-
-        quadruped._motorR = stof(custom_attributes->Attribute("motorR"));
 
         rotorRadius = stof(custom_attributes->Attribute("rotorRadius"));
 
@@ -280,17 +271,8 @@ Quadruped<T> ParseURDFtoQuadruped(std::string fname, RobotType robotType,
     // TODO Check this.
     quadruped._kneeLinkY_offset = -1 * stof(knee_2_joint_origin[1]);
 
-    float upper_limit = stof(hip_2_joint->FirstChildElement("limit")->Attribute("upper"));
-    if (!upper_limit)
-    {
-         std::cout << "[URDF Parser] Cannot find upper limit for the leg. Defaulting to Pi";
-        upper_limit = M_PI;
-    }
-    quadruped._maxLegLength = cos(upper_limit) * (quadruped._hipLinkLength + cos(upper_limit) * quadruped._kneeLinkLength);
     quadruped._kneeLowerLimit = stof(knee_2_joint->FirstChildElement("limit")->Attribute("lower"));
     quadruped._kneeUpperLimit = stof(knee_2_joint->FirstChildElement("limit")->Attribute("upper"));
-    quadruped._jointDamping = stof(hip_2_joint->FirstChildElement("dynamics")->Attribute("damping"));
-    quadruped._jointDryFriction = stof(hip_2_joint->FirstChildElement("dynamics")->Attribute("friction"));
 
     quadruped._bodyLength = stof(abad_2_joint_origin[0]) * 2 ;
     quadruped._bodyWidth = stof(abad_2_joint_origin[1]) * 2; //  + stof(hip_2_joint_origin[1])*2;

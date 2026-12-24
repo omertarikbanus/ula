@@ -56,26 +56,8 @@ void MdlRLCommandSource::update() {
   applyCommand_();
 }
 
-void MdlRLCommandSource::setPolicyDesiredVelocity(
-    const RlDesiredVelocity& desired) {
-  _policy_desired = desired;
-}
-
 void MdlRLCommandSource::setPolicyBaseVelocity(const RlDesiredVelocity& base) {
   _policy_base_desired = base;
-}
-
-void MdlRLCommandSource::setPolicyFootForces(const FootForceTargets& forces) {
-  _policy_forces = forces;
-}
-
-void MdlRLCommandSource::setPolicyFootstepResiduals(
-    const FootstepResiduals& residuals) {
-  _policy_residuals = residuals;
-}
-
-void MdlRLCommandSource::setPolicyPhaseDelta(float phase_delta) {
-  _policy_phase_delta = phase_delta;
 }
 
 void MdlRLCommandSource::setPolicyActionNormalized(
@@ -277,10 +259,6 @@ void MdlRLCommandSource::loadConfig_() {
 void MdlRLCommandSource::resetPolicyInputs_() {
   _policy_action.fill(0.0f);
   _policy_action_count = 0;
-  _policy_desired.body_velocity.setZero();
-  _policy_forces.reset();
-  _policy_residuals.reset();
-  _policy_phase_delta = MdlCtGaitScheduler::kDefaultPhaseDelta;
 }
 
 void MdlRLCommandSource::samplePolicyBaseVelocity_() {
@@ -367,13 +345,8 @@ void MdlRLCommandSource::applyCommand_() {
         read_action(kPolicyActionDim - 1), -1.0f, 1.0f, _phase_delta_min,
         _phase_delta_max);
   } else {
-    desired = _policy_desired;
-    desired.body_velocity[0] += _policy_base_desired.body_velocity[0];
-    desired.body_velocity[1] += _policy_base_desired.body_velocity[1];
-    desired.body_velocity[2] += _policy_base_desired.body_velocity[2];
-    forces = _policy_forces;
-    residuals = _policy_residuals;
-    phase_delta = _policy_phase_delta;
+    // No full action yet: the base command alone.
+    desired.body_velocity += _policy_base_desired.body_velocity;
   }
 
   if (!use_fixed) {
