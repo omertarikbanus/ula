@@ -24,9 +24,10 @@ delete when done.
 - [x] Fix or drop the deferred parallel-mode review findings.
 - [ ] Find the ~60 s startup delay in TRUBA jobs.
 - [ ] Find why a second `QuadrupedWBC-v0` env in one process crashes.
-- [ ] Uneven-ground study: bumps and `QuadrupedWBC-v3` (`est_leg`) are built;
-      next, agree the training recipe and push schedule, then train schedule
-      only, schedule + `est_leg`, and schedule + `true_foot`.
+- [ ] Uneven-ground study: `pi_02_0100`-`0300` trained and tested
+      (`experiments/POLICIES.md`, family 02). On 12 cm bumps with pushes the
+      estimate falls 12.5 % vs the schedule's 18.6 % (z -3.0), one seed each.
+      Next: seeds 1 and 2 of each policy, after the owner's OK.
 - [ ] Optional: vectorize `VecAdapter.step_wait` (with a faster update).
 - [ ] Optional: EnvPool async stepping, if simulation becomes the bottleneck.
 - [ ] Optional: `--adaptive-lr` support in parallel mode.
