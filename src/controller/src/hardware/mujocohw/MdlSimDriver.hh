@@ -316,7 +316,7 @@ private:
   // delivers one instantaneous base-velocity kick at the start of each ON
   // window -- legged_gym's `_push_robots` -- so the magnitude parameters are
   // read as m/s and _on_duration only schedules the window, it is not a
-  // divisor. All onset, direction, seeding and curriculum machinery is shared.
+  // divisor. The onset, direction and seeding code is shared.
   std::string _external_force_type = "force";
   // "set" overwrites the base's world x/y velocity (legged_gym semantics);
   // "add" superposes the kick on the current velocity, so the disturbance is
@@ -409,21 +409,6 @@ private:
   // impulse train draws once per pulse rather than once per tick. -1 = none.
   long _external_force_window_index = -1;
 
-  // Adaptive force curriculum (training distribution only; see
-  // _updateForceCurriculum). The scale multiplies external_force_max and
-  // deliberately PERSISTS across episode resets -- that carry-over is the
-  // curriculum. Disabled by default so existing configs are unaffected.
-  void _updateForceCurriculum(mjtNum now);
-  static constexpr mjtNum kCurriculumSettle = 0.5;  // s to judge a pulse
-  bool _curriculum_enable = false;
-  bool _curriculum_pending = false;
-  mjtNum _curriculum_scale = 0.3;
-  mjtNum _curriculum_scale_min = 0.1;
-  mjtNum _curriculum_verdict_time = 0.0;
-  // Matches the RL env's health band so the verdict means what termination means.
-  mjtNum _curriculum_z_min = 0.20;
-  mjtNum _curriculum_z_max = 0.75;
-  float _log_curriculum_scale = 0.3f;
   int _external_force_body_id = -1;
   std::mt19937 _external_force_rng;
 
@@ -485,7 +470,7 @@ private:
   rtcore::LogAccessor *_qvel_a = nullptr;
   rtcore::LogAccessor *_qacc_a = nullptr;
   rtcore::LogAccessor *_ctrl_a = nullptr;
-  uintptr_t _logIds[22] = {};
+  uintptr_t _logIds[21] = {};
 
 };
 

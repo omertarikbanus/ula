@@ -18,7 +18,6 @@ external_force_max = [1.0, 1.0, 0.0]
 # external_force_onset_cycle whole cycles).
 external_force_on_duration = 0.2
 external_force_off_duration = 0.6
-external_force_curriculum_enable = false
 
 # Half-width (m) of the random spawn height.
 initial_height_noise = 0.03

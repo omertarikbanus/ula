@@ -23,4 +23,3 @@ external_force_ramp_total_time = 2109.38
 external_force_noforce_probability = 0.2
 external_force_on_duration = 0.2
 external_force_off_duration = 1.4
-external_force_curriculum_enable = false

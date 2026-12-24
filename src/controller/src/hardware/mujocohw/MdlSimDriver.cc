@@ -505,9 +505,6 @@ void MdlSimDriver::update() {
         reinterpret_cast<unsigned char*>(
             _log_external_force_applied_world));
     _logIds[15] = _logserver->registerVar(
-        rtcore::LOG_FLOAT, 1, "MdlSimDriver", "curriculum_scale",
-        reinterpret_cast<unsigned char*>(&_log_curriculum_scale));
-    _logIds[21] = _logserver->registerVar(
         rtcore::LOG_INT, 1, "MdlSimDriver", "external_force_ramp_level",
         reinterpret_cast<unsigned char*>(&_external_force_ramp_level));
   }
@@ -907,8 +904,7 @@ void MdlSimDriver::_createSimulation() {
           throw std::runtime_error(
               "external_force_ramp_ceilings must be finite and nonnegative");
         }
-        // Monotone by construction: a ramp that steps DOWN is a curriculum
-        // going backwards, and is far more likely to be a typo than intent.
+        // A ramp that steps down is far more likely a typo than intent.
         if (i > 0 && value < _external_force_ramp_ceilings.back()) {
           throw std::runtime_error(
               "external_force_ramp_ceilings must be non-decreasing");
@@ -955,8 +951,7 @@ void MdlSimDriver::_createSimulation() {
             "the driver cannot know how many environments the trainer built");
       }
       // The ramp IS the cardinal sampler's ceiling schedule; without cardinal
-      // it would silently do nothing, the same failure the curriculum guard
-      // below exists to prevent.
+      // it would silently do nothing.
       if (!_external_force_cardinal) {
         throw std::runtime_error(
             "external_force_ramp_enable requires external_force_cardinal: the "
@@ -971,22 +966,6 @@ void MdlSimDriver::_createSimulation() {
     }
     _external_force_interval = simConfig.getDouble("external_force_interval",
                                                    _external_force_interval);
-    _curriculum_enable = simConfig.getBool("external_force_curriculum_enable",
-                                           _curriculum_enable);
-    _curriculum_scale = simConfig.getDouble("external_force_curriculum_start",
-                                            _curriculum_scale);
-    _curriculum_scale_min = simConfig.getDouble(
-        "external_force_curriculum_min", _curriculum_scale_min);
-    // The cardinal sampler draws from its own per-direction ceilings and never
-    // reads _curriculum_scale. Accepting both would let a config advertise a
-    // curriculum that silently does nothing -- the mirror image of the bug in
-    // docs/force_curriculum_scale_bug.md. Refuse instead of training a lie.
-    if (_external_force_cardinal && _curriculum_enable) {
-      throw std::runtime_error(
-          "external_force_cardinal and external_force_curriculum_enable are "
-          "mutually exclusive: cardinal ceilings come from "
-          "external_force_impulses, which the curriculum scale does not touch");
-    }
     _external_force_on_duration = simConfig.getDouble(
         "external_force_on_duration", _external_force_on_duration);
     _external_force_off_duration = simConfig.getDouble(
@@ -1767,47 +1746,6 @@ void MdlSimDriver::_reseedSensorNoise() {
   _sensor_noise_rng.seed(seq);
 }
 
-void MdlSimDriver::_updateForceCurriculum(mjtNum now) {
-  // Adaptive difficulty on the disturbance magnitude, in the training
-  // distribution only -- reward, survival band and the evaluation are all
-  // untouched.
-  //
-  // Uniform sampling over the full range leaves the policy stuck: pushes below
-  // its tolerance teach nothing and pushes above it end the episode in ~0.2 s,
-  // so it never experiences resisting a push AND surviving, which is the
-  // trajectory the reward would pay for. Measured survival sat in (16, 22] N*s
-  // from 5 M through 12 M steps without moving. Scaling toward whatever
-  // magnitude the robot survives ~60% of the time keeps every pulse near the
-  // boundary, where the outcome still depends on what the policy does.
-  //
-  // kUp/kDown set that equilibrium: the scale is stationary when
-  // p*log(kUp) + (1-p)*log(kDown) = 0, i.e. p ~ 0.6.
-  if (!_curriculum_enable || !_curriculum_pending || !_data) {
-    return;
-  }
-  if (_data->qpos == nullptr || _model == nullptr || _model->nq < 7) {
-    return;
-  }
-  constexpr mjtNum kUp = 1.02;
-  constexpr mjtNum kDown = 0.97;
-
-  const mjtNum z = _data->qpos[2];
-  const bool fell = (z < _curriculum_z_min || z > _curriculum_z_max);
-  if (fell) {
-    // Failed before the verdict was due: the pulse was too strong to answer.
-    _curriculum_scale *= kDown;
-    _curriculum_pending = false;
-  } else if (now >= _curriculum_verdict_time) {
-    _curriculum_scale *= kUp;
-    _curriculum_pending = false;
-  } else {
-    return;  // still inside the settling window
-  }
-  _curriculum_scale =
-      std::clamp(_curriculum_scale, _curriculum_scale_min, mjtNum(1.0));
-  _log_curriculum_scale = static_cast<float>(_curriculum_scale);
-}
-
 bool MdlSimDriver::getSimBaseState(SimBaseState& out) const {
   if (!_model || !_data) return false;
   if (_model->nq < 7 || _model->nv < 6) return false;
@@ -2132,17 +2070,9 @@ void MdlSimDriver::_updateExternalForce(const mjModel* m, mjData* d) {
       const mjtNum elapsed = d->time - _external_force_onset_time;
       const mjtNum phase = std::fmod(elapsed, period);
       const long window = static_cast<long>(elapsed / period);
-      _updateForceCurriculum(d->time);
       if (phase < _external_force_on_duration) {
         // Draw once per window, not once per tick, so the force is held.
         if (window != _external_force_window_index) {
-          // The scale is a CURRICULUM output, so it only applies when the
-          // curriculum is running. Without this guard, turning the curriculum
-          // off froze the scale at external_force_curriculum_start and silently
-          // attenuated every disturbance -- Beta1 read [40, 40, 70] in its
-          // config and trained against [12, 12, 21].
-          // See docs/force_curriculum_scale_bug.md.
-          const mjtNum scale = _curriculum_enable ? _curriculum_scale : 1.0;
           if (_external_force_cardinal) {
             std::fill_n(_external_force_current, 3, 0.0);
             std::uniform_real_distribution<double> unit(0.0, 1.0);
@@ -2172,18 +2102,12 @@ void MdlSimDriver::_updateExternalForce(const mjModel* m, mjData* d) {
             _external_force_frame_latched = false;
           } else {
             for (int i = 0; i < 3; ++i) {
-              mjtNum max_abs = std::abs(_external_force_max[i]) * scale;
+              mjtNum max_abs = std::abs(_external_force_max[i]);
               std::uniform_real_distribution<mjtNum> dist(-max_abs, max_abs);
               _external_force_current[i] = dist(_external_force_rng);
             }
           }
           _external_force_window_index = window;
-          if (_curriculum_enable) {
-            // Judge this pulse once it has passed plus a settling margin.
-            _curriculum_verdict_time =
-                d->time + _external_force_on_duration + kCurriculumSettle;
-            _curriculum_pending = true;
-          }
         }
       } else {
         for (int i = 0; i < 3; ++i) {
@@ -2322,9 +2246,6 @@ void MdlSimDriver::resetSimulation() {
   // Same hazard for the velocity-kick path: a stale window index would swallow
   // the next episode's first kick entirely.
   _external_push_last_window = -1;
-  // Drop any in-flight curriculum verdict: the pulse it referred to belongs to
-  // the episode that just ended. _curriculum_scale deliberately carries over.
-  _curriculum_pending = false;
   resetCommandState_();
   // Repopulate sensor/state caches from the reset MuJoCo state immediately so
   // the first post-reset logs/observations are not transient zeros.
