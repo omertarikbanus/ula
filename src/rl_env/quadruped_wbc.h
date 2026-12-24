@@ -1,8 +1,7 @@
 // Unitree Go2 quadruped driven by the quadcontrol WBIC stack.
 //
-// This file began life as EnvPool's Gym MuJoCo Humanoid environment and kept
-// that name long after every line of its dynamics, observation, action and
-// reward had been replaced. Nothing here relates to Gym's Humanoid any more.
+// The class structure follows EnvPool's envpool/mujoco/gym/humanoid.h (see
+// THIRD_PARTY_NOTICES.md); dynamics, observation, action and reward are ULA's.
 //
 // Three task ids share this class, differing only in observation width:
 //
@@ -48,8 +47,7 @@ namespace mujoco_gym {
 struct RLConstants {
   static constexpr int kNumLegs = 4;
   static constexpr int kActionDim = 25;
-  // Gamma1 appended the body-height residual at index 23, so phase delta moved
-  // to 24. Deriving the index keeps it last for free.
+  // The gait phase delta is the last action.
   static constexpr int kPhaseDeltaIdx = kActionDim - 1;
   static constexpr int kActorObservationDim = 54;
   // v2: the 54 inputs, then est_foot (12), est_body (3), torque (12) and
@@ -125,8 +123,7 @@ struct RewardWeights {
 struct ReferenceTargets {
   mjtNum xdot_ref{static_cast<mjtNum>(0.8)};
   mjtNum zdot_ref{static_cast<mjtNum>(0.0)};
-  // Overwritten every step from the controller's user_parameters.body_height;
-  // this default only covers the window before the runtime exists.
+  // Overwritten every step from the controller's user_parameters.body_height.
   mjtNum z_ref{static_cast<mjtNum>(0.32)};
 };
 
@@ -174,10 +171,9 @@ class LocomotionReward {
                  const std::vector<mjtNum>& prev_action) {
     Result result;
     constexpr mjtNum kVelPenaltyScale = static_cast<mjtNum>(3.0);
-    // Height is a POSITION error in metres against a 0.32 m stance: 3.0 prices a
-    // 4.6 cm sag at 13 % of one term (3.9 % of the total), which is why Beta3
-    // rode at 0.274 m. 20.0 prices the same sag at 60 % of the term and still
-    // saturates rather than exploding on a push transient.
+    // Height is a POSITION error in metres against a 0.32 m stance, so it needs
+    // a larger scale: 3.0 would price a 4.6 cm sag at only 13 % of the term,
+    // 20.0 prices it at 60 % and still saturates on a push transient.
     constexpr mjtNum kPosPenaltyScale = static_cast<mjtNum>(20.0);
 
     result.penalties[kBaseXVel] =
@@ -214,8 +210,8 @@ class LocomotionReward {
       result.rewards[idx] = std::exp(-result.penalties[idx]);
     }
     // Linear, because exp() of a 25-action sum saturates under PPO's exploration
-    // noise: at std 0.30 the exp term averaged 0.001 against 0.78 for the mean
-    // action, so it gave the policy no gradient while training.
+    // noise: at std 0.30 the exp term would average 0.001 against 0.78 for the
+    // mean action and give the policy no gradient while training.
     result.rewards[kActionSmooth] = -result.penalties[kActionSmooth];
 
     const auto& w = config_.weights;
@@ -247,7 +243,7 @@ class LocomotionReward {
   }
 
   // Prices how LARGE an action is; kActionSmooth prices only how fast it
-  // changes, so before Gamma1 nothing held a residual near zero in steady state.
+  // changes and does not hold a residual near zero in steady state.
   //
   // Covers the residual channels: the velocity residuals, per-leg Fx/Fy, the
   // footstep xy residuals, and the height residual. Two channels are excluded,
@@ -300,9 +296,9 @@ class QuadrupedWBCEnvFns {
     return MakeDict(
         "frame_skip"_.Bind(5),
         "terminate_when_unhealthy"_.Bind(true),
-        // Ground-friction randomisation, matching the Rudin arm. Default
-        // false: evaluation must run on the MJCF plant, and only training
-        // configs opt in. See quadruped_domain_rand.h.
+        // Ground-friction randomisation, matching the Rudin arm (see
+        // quadruped_domain_rand.h). Off by default, in training too;
+        // evaluation must run on the MJCF plant.
         "wbc_randomize_friction"_.Bind(false),
         // Per-episode initial-CONDITION randomisation: base x/y, attitude and
         // joint angles are perturbed around whatever the sim config reset to,
@@ -327,9 +323,8 @@ class QuadrupedWBCEnvFns {
         "wbc_init_speed_jitter"_.Bind(0.0),
         "sim_config_path"_.Bind(
             std::string("/app/src/controller/config/robots/sim/envpool.toml")),
-        // TOML text layered over sim_config_path. Lets a caller override force
-        // settings without writing a temp config file whose fixed name made
-        // concurrent evaluation processes clobber each other.
+        // TOML text layered over sim_config_path, so that a caller can override
+        // settings without a temporary config file.
         "sim_config_overlay"_.Bind(std::string("")),
         "verbose"_.Bind(false),
         // true -> 93-dim (QuadrupedWBC-v2): the 54 inputs plus the four blocks
@@ -756,9 +751,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     }
     if (init_speed_jitter_ > 0.0) {
       // Gated on its own knob alone -- NOT on randomize_init_. Perturbing the
-      // state and perturbing the command are different things, and tying them
-      // together is what made this jitter freeze each env at its first draw
-      // under a config that resamples the command every episode.
+      // state and perturbing the command are different things.
       //
       // Applied AFTER resetEpisode(): that call re-initialises the command
       // source from the sim config, so a base velocity written before it is
@@ -816,9 +809,8 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       last_gait_schedule_ = runtime_->gaitSchedule();
     }
 
-    // Reference-height randomisation is deliberately absent: it is only sound
-    // now that desired_h is observed, and Gamma1 holds the reference fixed at
-    // the controller's 0.32 m so the tracking result is unambiguous.
+    // The reference height is the controller's, never randomised: the policy
+    // observes it, and a fixed one keeps the tracking result unambiguous.
     UpdateRewardReferences();
 
     const Eigen::Matrix<mjtNum, 3, 1> base_lin_vel(
@@ -973,8 +965,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
         foot_pos_body[leg].fill(static_cast<mjtNum>(0.0));
       }
     }
-    // All four legs. Before Gamma1 only the front pair was written, so a
-    // backward push loaded exactly the legs the policy could not see.
+    // All four legs: a backward push loads the rear pair.
     for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
       for (int axis = 0; axis < 3; ++axis) {
         write_value(foot_pos_body[leg][axis]);
@@ -992,9 +983,8 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     write_value(std::sin(kTwoPi * phi));
     write_value(std::cos(kTwoPi * phi));
 
-    // Height and its reference. The reward has always penalised |z - z_ref|,
-    // but neither term was observable, so the height task was partially
-    // observed and the policy had no way to close the loop on it.
+    // Height and its reference: the reward penalises |z - z_ref|, so the policy
+    // needs both to close the loop on it.
     write_value(static_cast<mjtNum>(last_state_est_.position[2]));
     write_value(static_cast<mjtNum>(desired_h));
 
@@ -1060,13 +1050,12 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     return kKneeLimitWeight * below;
   }
 
-  // Termination is `common_fall_v1`, the SAME rule evaluation scores on and the
-  // same one the Rudin arm already trains against (quadruped_pd.h
-  // check_termination): trunk contact above 1 N, roll past 0.8 rad or pitch
-  // past 1.0 rad, or a non-finite state. This used to be a base-height band,
-  // which meant the policy was optimised to stay between 0.20 m and 0.75 m
-  // while being judged on attitude and contact -- a robot could pitch to
-  // 1.1 rad and count as a training success but an evaluation failure.
+  // Termination is `common_fall_v1`, the rule evaluation scores on and the
+  // joint-PD arm trains against (quadruped_pd.h check_termination): trunk
+  // contact above 1 N, roll past 0.8 rad or pitch past 1.0 rad, or a non-finite
+  // state. Training on another rule, such as a height band, would count a robot
+  // as a success that evaluation counts as fallen. Attitude is the state
+  // estimate here and simulator truth in info["fall"] (WriteState).
   bool IsHealthy() {
     const auto& p = last_state_est_.position;
     const mjtNum roll = static_cast<mjtNum>(last_state_est_.rpy[0]);
@@ -1100,11 +1089,9 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
         static_cast<mjtNum>(runtime_->baseVelocity().body_velocity[0]);
     locomotion_reward_config_.refs.zdot_ref = static_cast<mjtNum>(0.0);
     // The controller's user_parameters.body_height is the single stance-height
-    // reference in the system -- the same 0.32 m the convex-MPC baseline
-    // commands. Before Gamma1 this read a separate envpool-side 0.35 m default
-    // that nothing overrode, so the reward asked for a height the controller
-    // never commanded. NOMINAL, deliberately: the policy's height residual is
-    // not added here, or it would be free and the sag would return.
+    // reference in the system: the convex-MPC baseline commands it too.
+    // NOMINAL, deliberately: the policy's height residual is not added here, or
+    // it would be free and the robot would sag.
     desired_h = static_cast<mjtNum>(runtime_->nominalBodyHeight());
     locomotion_reward_config_.refs.z_ref =
         static_cast<mjtNum>(desired_h);

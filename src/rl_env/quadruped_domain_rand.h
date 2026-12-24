@@ -20,8 +20,9 @@
 
 namespace mujoco_gym {
 
-// Ground-friction randomisation shared by both learned arms, so the two train
-// against one disturbance distribution rather than two hand-copied ones.
+// Ground-friction randomisation for training: on by default in QuadrupedPD-v1,
+// off by default in QuadrupedWBC-* (wbc_randomize_friction). Shared, so both draw
+// from one distribution.
 //
 // legged_gym's `_process_rigid_shape_props` draws one coefficient per env from
 // 64 buckets and holds it for that env's lifetime. PhysX then *averages* the
