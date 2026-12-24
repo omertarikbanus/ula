@@ -43,7 +43,6 @@ constexpr int kOrderWBIC = 300;
 constexpr int kOrderJointPD = 300;
 constexpr int kOrderLegController = 400;
 constexpr int kOrderStateEstimator = 32000;
-constexpr bool kEnableLocalLoggingWithModuleRebuild = true;
 std::mutex g_runtime_exec_mutex;
 }  // namespace
 
@@ -91,14 +90,8 @@ void RLPipelineRuntime::shutdown() {
 
   // Stop the log job before deleting any log variable.
   //
-  // rtrobot now synchronizes LogEntry ownership itself (branch
-  // fix/logentry-refcount-race), so this ordering is a second line of defence,
-  // not the only one. Before that fix LogEntry::_count/_deleted were not
-  // synchronized with the log server thread: LogJob::kill() calls release()
-  // (and deletes an entry whose count reaches zero) while deleteVar() reads
-  // inUse() under _dict_lock only. Disconnecting first left the job running
-  // concurrently with the deleteVar() calls below and was an intermittent
-  // double free at teardown.
+  // rtrobot synchronizes LogEntry ownership with the log server thread itself;
+  // this ordering is a second line of defence against a double free.
   // A RESET makes the listener thread delete the job and acknowledge it before
   // returning (LogClient::reset() waits for the ACK), so every later
   // deleteVar() stays sequential with it. If the reset fails the job may still
@@ -370,8 +363,6 @@ void RLPipelineRuntime::initializeQuadcontrol() {
   } else {
     local_logging_enabled_ = false;
   }
-  local_logging_enabled_ =
-      local_logging_enabled_ && kEnableLocalLoggingWithModuleRebuild;
 
   if (local_logging_enabled_) {
     static constexpr int kOrderLogServer = 0;
@@ -410,9 +401,7 @@ void RLPipelineRuntime::initializeQuadcontrol() {
   // Period comes from [control_parameters] controller_dt, matching
   // supervisor/main.cc: control rate must not be coupled to the MuJoCo
   // timestep, or physics cannot be refined without changing the control rate.
-  // The model timestep remains the fallback when the key is absent, exactly
-  // as before. (The old simHWSetPeriod() call wrote a driver field that
-  // nothing reads; integration uses getStepPeriod() every update.)
+  // The model timestep is the fallback when the key is absent.
   const rtcore::CLOCK step_period = quadruped::applyControllerPeriod(
       &module_manager_, simHWGetStepPeriod(sim_driver_));
   step_period_s_ = static_cast<double>(step_period) * 1e-6;

@@ -20,20 +20,6 @@ initial_roll = 0.0
 initial_pitch = 0.0
 initial_yaw = 0.0
 
-# Optional MuJoCo keyframe to initialize the model state.
-# Use name or index. If both are provided, name takes priority.
-# initial_keyframe = "stand"
-# initial_keyframe_id = 0
-# If true, the initial_position/orientation below overrides the keyframe pose.
-# override_keyframe_pose = false
-
-# Optional full qpos override (length must match model nq).
-# initial_qpos = []
-
-# Optional per-joint overrides (hinge/slide only). Names and positions must align.
-# initial_joint_names = []
-# initial_joint_positions = []
-
 # Optional per-leg joint angles in degrees: [abad, hip, knee].
 # Uses a fixed side sign pattern (-, +, -, +) for abad.
 initial_leg_joint_deg = [10.0, -80.0, 150.0]
@@ -65,15 +51,12 @@ viz_enable = true
 viz_show_body = true
 viz_show_joints = true
 viz_show_contacts = true
-viz_show_foot_cmd = true
 viz_body_radius = 0.04
 viz_joint_radius = 0.025
 viz_contact_radius = 0.02
-viz_foot_cmd_radius = 0.02
 viz_body_rgba = [1.0, 0.2, 0.2, 0.85]
 viz_joint_rgba = [1.0, 0.8, 0.2, 0.75]
 viz_contact_rgba = [0.1, 0.6, 0.2, 0.85]
-viz_foot_cmd_rgba = [0.1, 0.8, 0.9, 0.85]
 viz_force_rgba = [0.1, 0.6, 1.0, 0.9]
 viz_force_scale = 0.02
 

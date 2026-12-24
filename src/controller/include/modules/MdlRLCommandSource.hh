@@ -57,7 +57,6 @@ class MdlRLCommandSource : public rtcore::Module {
   // remains replayable without collapsing every worker onto one command.
   void setRandomStream(std::uint64_t stream_id);
 
-  Mode mode() const { return _mode; }
   // What the controller tracks: the base command plus the policy's residual.
   const RlDesiredVelocity& desiredVelocity() const { return _effective_desired; }
 

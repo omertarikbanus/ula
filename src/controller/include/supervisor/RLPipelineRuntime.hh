@@ -98,7 +98,6 @@ class RLPipelineRuntime {
   void shutdown();
 
   bool initialized() const { return initialized_; }
-  bool disabled() const { return disabled_; }
 
   void resetEpisode();
   void stepFrame();

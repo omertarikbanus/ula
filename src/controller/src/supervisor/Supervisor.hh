@@ -128,7 +128,6 @@ private:
   bool _grab_rlpolicy = false;
   bool _grab_rljointpd = false;
 
-  double _last_print = 0; // Track last time we printed the current time
   double _exitTime = 0;   // Exit ModuleManager main loop after this much time
   bool _autoTransitions = true;
   double _autoStandupTime = 2.0;

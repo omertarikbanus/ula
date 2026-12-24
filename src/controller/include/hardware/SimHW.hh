@@ -51,8 +51,8 @@ SimRobotState simHWGetRobotState(MdlSimDriver* driver);
 // Overwrite pose and velocities (tau is ignored), then re-run forward
 // kinematics and refresh the driver's sensor caches.
 void simHWSetRobotState(MdlSimDriver* driver, const SimRobotState& state);
-// legged_gym's push: overwrite only the base's world-frame x/y velocity.
-void simHWAddBaseLinearVelocityXY(MdlSimDriver* driver, double vx, double vy);
+// Adds to the base's world-frame x/y velocity.
+void simHWAddBaseLinearVelocityXY(MdlSimDriver* driver, double dvx, double dvy);
 // Sliding friction of every geom, floor included. MuJoCo combines a contact
 // pair's friction with max(), so this sets every contact's coefficient.
 void simHWSetFriction(MdlSimDriver* driver, double mu);
@@ -61,8 +61,6 @@ double simHWGetGroundFriction(MdlSimDriver* driver);
 // Bump height (m, peak to peak) of the ground drawn at every later reset;
 // above zero the model needs a height field named "terrain".
 void simHWSetTerrainHeight(MdlSimDriver* driver, double height);
-// Per-joint [abad, hip, knee] actuator force range, applied at every physics
-// step by MuJoCo's ctrl clamp.
 // Norm of the net contact force on the floating-base body (world frame).
 double simHWGetBaseContactForceNorm(MdlSimDriver* driver);
 MdlSimDriver* simHWGetDriver(rtcore::ModuleManager* mm);
@@ -71,10 +69,7 @@ IMUHW* simHWGetIMUHW(rtcore::ModuleManager* mm);
 rtcore::ClockHW* simHWGetClockHW(rtcore::ModuleManager* mm);
 // Model timestep of the simulation driver, in microseconds (0 if absent).
 // Used by RLPipelineRuntime as the fallback control period when
-// [control_parameters] controller_dt is not set; supervisor/main.cc no
-// longer touches sim symbols and applies the period for every backend via
-// quadruped::applyControllerPeriod(). The old simHWSetPeriod() was removed:
-// it wrote a driver field that nothing reads.
+// [control_parameters] controller_dt is not set.
 rtcore::CLOCK simHWGetStepPeriod(MdlSimDriver* driver);
 void simHWResetSimulation(MdlSimDriver* driver);
 // Drop the driver's cached pointers to pipeline control modules. The driver
@@ -83,9 +78,6 @@ void simHWResetSimulation(MdlSimDriver* driver);
 void simHWInvalidateModuleCache(MdlSimDriver* driver);
 
 void initHardware(rtcore::ModuleManager *mm);
-void initHardware(rtcore::ModuleManager *mm, bool register_default);
-void initHardware(rtcore::ModuleManager *mm, bool register_default,
-                  bool enable_render);
 // env_id: index of this environment within a vectorised (EnvPool) run;
 // run_seed: the run's seed. Both key MdlSimDriver's force and sensor-noise
 // streams, so envs and runs draw different streams. Both default to 0.

@@ -46,9 +46,6 @@
 using namespace rtcore;
 using namespace quadruped;  // operator arbiter, plant monitor, state names
 
-// Comment in/out beyond printf to enable/disable debug messages
-#define DBGPRINT(...) //printf(__VA_ARGS__);
-
 namespace {
 
 quadruped::OperatorMode operatorModeFromState(
@@ -94,13 +91,9 @@ bool inRange(double value, double low, double high) {
 
 }  // namespace
 
-Supervisor::Supervisor( ) : Module("supervisor", 0, SINGLE_USER) {
-  DBGPRINT("Supervisor::Supervisor\n");
-};
+Supervisor::Supervisor( ) : Module("supervisor", 0, SINGLE_USER) {};
 
 Supervisor::~Supervisor() {
-  DBGPRINT("Supervisor::~Supervisor\n");
-
   terminate(); 
 
   if (_logclient) {
@@ -121,8 +114,6 @@ Supervisor::~Supervisor() {
 #define LOGTHREAD_VAR_WAIT_PASSES 15
 
 void Supervisor::threadEnter() {
-  DBGPRINT("Supervisor::threadEnter\n");
-
   // Demote the inherited FIFO/control-cpuset scheduling (see
   // core/ThreadScheduling.hh): a CSV logger on the control CPUs stalled the
   // 500 Hz loop for 29.6 ms once, and the logger's ThreadUtil realtime
@@ -144,7 +135,6 @@ void Supervisor::threadEnter() {
     // Short query timeout: a wedged LogServer must not stretch the retry
     // passes (each pass also sleeps 10 ms below).
     if (!_logclient->query(50)) {
-      DBGPRINT("Supervisor: Unable to query LogServer\n");
       if (++_logretries > LOGTHREAD_MAX_RETRY) {
         _mgr->warning("Supervisor", "Too many retries to register logging variables (%d). Aborting.", _logretries);
         _logenable = false;
@@ -157,7 +147,6 @@ void Supervisor::threadEnter() {
 
     if (!_logtask) _logtask = _logclient->newLog();
     for (auto it = missing.begin(); it != missing.end();) {
-      DBGPRINT("Supervisor: Registering variable %s for logging.\n", it->c_str());
       if (_logtask->addVar(it->c_str())) {
         it = missing.erase(it);
       } else {
@@ -246,8 +235,6 @@ void Supervisor::threadLoop() {
 }
 
 void Supervisor::threadExit() {
-  DBGPRINT("Supervisor::threadExit\n");
-
   if (_logtask) {
     _logtask->abortLog();
     _logtask = nullptr;
@@ -264,8 +251,6 @@ void Supervisor::threadExit() {
   }
 }
 void Supervisor::init() {
-  DBGPRINT("Supervisor::init\n");
-  
   // LogClient does not do its own enet initialization, so we must do it here
   rtclient::enet_initialize();
 
@@ -320,7 +305,8 @@ void Supervisor::init() {
       _logperiod = logconfig.getInt("period", 1);
       _logformat = logconfig.getString("file_format", "ascii");
       if (_logformat != "ascii" && _logformat != "raw" && _logformat != "matlab" && _logformat != "csv") {
-        DBGPRINT("Supervisor: Unknown log format '%s'. Using 'ascii'.\n", _logformat.c_str());
+        _mgr->warning("Supervisor", "unknown log format '%s'; using 'ascii'",
+                      _logformat.c_str());
         _logformat = "ascii";
       }
 
@@ -332,14 +318,11 @@ void Supervisor::init() {
         for (int i = 0; i < logvars.size(); i++) {
           std::string varname = logvars.getStringAt(i);
           if (!varname.empty()) {
-            DBGPRINT("Supervisor: Adding variable %s to logging task.\n", varname.c_str());
             _logvars.push_back(varname);
           } else {
-            DBGPRINT("Supervisor: Empty variable name at index %d\n", i);
+            _mgr->warning("Supervisor", "empty log variable name at index %d", i);
           }
         }
-      } else {
-        DBGPRINT("Supervisor: No variables specified for logging.\n");
       }
 
       _logenable = false; // Disable until all parameters check out
@@ -365,8 +348,6 @@ void Supervisor::init() {
           }
         }
       }
-    } else {
-      DBGPRINT("Supervisor: No logging configuration found.\n");
     }
   }
 
@@ -379,8 +360,6 @@ void Supervisor::init() {
 }
 
 void Supervisor::uninit() {
-  DBGPRINT("Supervisor::uninit\n");
-
   terminate();
   _unregisterLogs();
 }
@@ -390,7 +369,6 @@ void Supervisor::stopLogging() {
 }
 
 void Supervisor::activate() {
-  DBGPRINT("Supervisor::activate\n");
   _refreshModules();
   if (!_logserver) {
     _logserver = (LogServer*) _mgr->findModule(LOGSERVER_NAME, 0);
@@ -399,20 +377,11 @@ void Supervisor::activate() {
 }
 
 void Supervisor::deactivate() {
-  DBGPRINT("Supervisor::deactivate\n");
-
   _applyModuleOwnership(nullptr);
 }
 
 void Supervisor::update() {
   double t = _mgr->readTime();
-
-  // Print current time every second
-  if (t - _last_print >= 1.0) {
-    //printf("\rSupervisor: t=%.3f s", t);
-    //fflush(stdout);
-    _last_print += 1.0;
-  }
 
   if (_exitTime > 0 && t >= _exitTime ) {
     _mgr->message("\nSupervisor: Exiting main loop at t=%.3f s", t);

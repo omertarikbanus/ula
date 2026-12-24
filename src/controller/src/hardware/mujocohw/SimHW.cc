@@ -21,8 +21,6 @@ HARDWARE_IMPL(MotorHW);
 HARDWARE_IMPL(IMUHW);
 HARDWARE_IMPL(ClockHW);
 
-#define DBGPRINT(...) //printf(__VA_ARGS__)
-
 namespace {
 struct SimHWContext {
   ModuleManager* mgr{nullptr};
@@ -34,7 +32,6 @@ struct SimHWContext {
 
 std::mutex g_simhw_mutex;
 std::unordered_map<ModuleManager*, std::unique_ptr<SimHWContext>> g_simhw_ctxs;
-ModuleManager* g_legacy_mgr = nullptr;
 
 SimHWContext* getContextLocked(ModuleManager* mm) {
   auto it = g_simhw_ctxs.find(mm);
@@ -130,15 +127,7 @@ void simHWInvalidateModuleCache(MdlSimDriver* driver) {
 }
 
 void initHardware(ModuleManager* mm) {
-  initHardware(mm, true, true);
-}
-
-void initHardware(ModuleManager* mm, bool register_default) {
-  initHardware(mm, register_default, true);
-}
-
-void initHardware(ModuleManager* mm, bool register_default, bool enable_render) {
-  initHardware(mm, register_default, enable_render, 0);
+  initHardware(mm, true, true, 0);
 }
 
 void initHardware(ModuleManager* mm, bool register_default, bool enable_render,
@@ -152,10 +141,6 @@ void initHardware(ModuleManager* mm, bool register_default, bool enable_render,
 
   auto ctx = std::make_unique<SimHWContext>();
   ctx->mgr = mm;
-
-  if (register_default) {
-    g_legacy_mgr = mm;
-  }
 
   mm->message("initHardware(SIM): Initializing hardware components...");
 
@@ -189,7 +174,6 @@ void initHardware(ModuleManager* mm, bool register_default, bool enable_render,
     if (hasSimConfig) {
       bool realtime = simConfig.getBool("realtime", false);
       simclock->setRealtime(realtime);
-      DBGPRINT("SimHW: Setting realtime flag to %s\n", realtime ? "true" : "false");
     }
   }
 
@@ -206,8 +190,7 @@ void initHardware(ModuleManager* mm, bool register_default, bool enable_render,
   // controller period is not fixed in config. supervisor/main.cc and
   // RLPipelineRuntime call quadruped::applyControllerPeriod() after
   // initHardware(), which overrides this whenever [control_parameters]
-  // controller_dt is present (the normal case). Previously this fallback
-  // lived in main.cc behind sim-only symbols.
+  // controller_dt is present (the normal case).
   {
     ConfigTable control_config;
     const bool has_controller_dt =
@@ -234,9 +217,6 @@ void cleanupHardware(ModuleManager* mm) {
     }
     ctx = std::move(it->second);
     g_simhw_ctxs.erase(it);
-    if (g_legacy_mgr == mm) {
-      g_legacy_mgr = nullptr;
-    }
   }
 
   if (!ctx || !ctx->mgr) return;
@@ -252,11 +232,12 @@ void cleanupHardware(ModuleManager* mm) {
   delete ctx->motorhw;
 }
 
+// The rtcore entry point of the standalone programs, which have one manager.
 void cleanupHardware() {
   ModuleManager* mgr = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_simhw_mutex);
-    mgr = g_legacy_mgr;
+    if (!g_simhw_ctxs.empty()) mgr = g_simhw_ctxs.begin()->first;
   }
   cleanupHardware(mgr);
 }
