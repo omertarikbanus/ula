@@ -78,6 +78,11 @@ not part of the repository.
   `exp(-freq * dt)`, so increasing `contact_consistent_cut_off_freq` increases smoothing.
   At 500 rad/s and 2 ms, effective time constant is about 4.4 ms, rather than 2 ms.
   A fix changes inputs to policies trained with estimated forces; remeasure and retrain.
+- **Coriolis matrix, failing test:** `FloatingBaseModel::getCoriolisMatrix` leaves one term out of
+  the base columns of the joint rows, so `Mdot = C + C^T` fails and `test_disturbance_estimator`
+  with it. The fix is one line, given in the comment there; with it every check of the test
+  passes. It changes `est_foot` and `est_body` (`pi_01_0200`, `pi_01_0300`) while the robot
+  moves. `est_leg` uses only the joint rows and does not change.
 - **Tiny physics step:** `MdlSimDriver::_integrate` can take a near-zero remainder step
   after two nominal 1 ms physics updates in a 2 ms tick. The recorded run averaged 2.25
   steps/tick (`data/bughunt/sonnet/05_sim_driver.md`). Confirm with a physics-step count.

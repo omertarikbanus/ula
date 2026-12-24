@@ -77,8 +77,10 @@ cd /app
 python3 -m pytest -q
 ```
 
-Expect per-target Bazel results and a pytest pass/fail/skip summary. Some integration
-tests need built artifacts or an explicit opt-in; see [Go2 robot](go2.md).
+Expect one failure among the Bazel tests, `test_disturbance_estimator`: a
+[known issue](open-issues.md#controller-and-estimator) that needs a decision. The Python tests
+pass, except a few that are skipped: they need built artifacts or an explicit opt-in, see
+[Go2 robot](go2.md).
 Use `make build`, `make install` and `make smoke` when iterating on the native env.
 Inside `/app`, `bazel build --jobs=6 //...` builds all targets;
 `bazel build -c dbg --jobs=6 //src/controller:simulation` builds a debug simulator.
