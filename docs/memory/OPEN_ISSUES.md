@@ -71,8 +71,8 @@ symmetric. Pilot risk: B/E1/E2 may learn the same limp, which confounds H1/H2.
 Proof: `task-2-report.md` "Follow-up" sections, `data/tmp/t2/hr/`.
 
 The Epsilon repro (`261208_epsrepro_pfix_s0`) has the same limp (HR 93 % of
-stance below 0.888 rad). Fixes in the working tree (2026-12-11, uncommitted),
-being trained as `pi_00_0100` (`experiments/POLICIES.md`):
+stance below 0.888 rad). Fixed in 9404bc8, for policies from `pi_00_0100` on
+(`experiments/POLICIES.md`):
 - **Controller:** the WBC knee floor moved from 0.3 rad to the URDF limit
   + 0.05 rad (`WBC_Ctrl.cpp`). On the existing policies, not retrained: HR
   stance below the floor 92 -> 52 % (Epsilon s0) and 93 -> 42 % (repro), HR
@@ -152,5 +152,3 @@ Proof: `task-3-report.md`.
 
 - EnvPool async stepping: +14 % raw simulation on TRUBA, ~1 s per round in
   parallel mode; needs a custom rollout loop.
-- `--adaptive-lr` in parallel mode (the default): refused; needs the controller on the
-  learner side and retuned KL thresholds.
