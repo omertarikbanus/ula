@@ -10,14 +10,13 @@ import argparse
 import logging
 import json
 import signal
-import tempfile
 from pathlib import Path
 import numpy as np
 from datetime import datetime
 
 import torch as th
 from stable_baselines3.common.callbacks import BaseCallback, CallbackList
-from stable_baselines3.common.vec_env import VecMonitor
+from stable_baselines3.common.vec_env import VecMonitor, VecNormalize
 from stable_baselines3.common.evaluation import evaluate_policy
 from stable_baselines3.common.utils import get_schedule_fn
 
@@ -28,11 +27,7 @@ from common import (
     setup_logging,
     create_or_load_model,
     save_model_and_stats,
-    setup_vecnormalize,
-    warm_start_environment,
     find_vecnormalize_wrapper,
-    ActionAblationWrapper,
-    TRAINING_ACTION_ABLATIONS,
 )
 from common.provenance import provenance
 from common.run_record import RunRecord
@@ -178,28 +173,6 @@ class LogStdClampCallback(BaseCallback):
         return True
 
 
-class StdDivergenceAbortCallback(BaseCallback):
-    """Abort the unclamped Unitree recipe if policy std exceeds its safety cap."""
-
-    def __init__(self, maximum: float = 3.0):
-        super().__init__()
-        self.maximum = maximum
-
-    def _on_rollout_end(self) -> None:
-        log_std = getattr(self.model.policy, "log_std", None)
-        if log_std is None or not th.isfinite(log_std).all():
-            raise FloatingPointError("non-finite or missing policy log_std")
-        observed = float(th.exp(log_std).max())
-        self.logger.record("train/std_max", observed)
-        if observed > self.maximum:
-            raise FloatingPointError(
-                f"policy action std {observed:.6g} exceeded the "
-                f"Unitree-recipe abort threshold {self.maximum:.6g}")
-
-    def _on_step(self) -> bool:
-        return True
-
-
 class PeriodicCheckpointCallback(BaseCallback):
     """Save model + VecNormalize every `save_freq` timesteps, keeping history.
 
@@ -336,29 +309,12 @@ class AdaptiveLRCallback(BaseCallback):
 
 
 def parse_args():
-    recipe_parser = argparse.ArgumentParser(add_help=False)
-    recipe_parser.add_argument("--recipe", choices=("gamma", "unitree"),
-                               default="gamma")
-    recipe, _ = recipe_parser.parse_known_args()
-    unitree = recipe.recipe == "unitree"
-    if unitree:
-        # SB3 cannot reproduce rsl_rl v1.0.2 exactly: it parameterises the
-        # action std through log_std, normalises advantages per minibatch, and
-        # has no per-minibatch KL-adaptive learning rate. The Rudin arm is
-        # trained with the vendored rsl_rl instead.
-        raise SystemExit("--recipe unitree is retired; use "
-                         "src/training/train_unitree.py (vendored rsl_rl v1.0.2).")
     parser = argparse.ArgumentParser(description="Train a quadrupedal controller using EnvPool and PPO.")
-    parser.add_argument("--recipe", choices=("gamma", "unitree"),
-                        default=recipe.recipe,
-                        help="PPO/network preset; unitree selects the Rudin baseline recipe")
     parser.add_argument("--env-name", type=str,
-                        default="QuadrupedPD-v1" if unitree else "QuadrupedWBC-v0",
+                        default="QuadrupedWBC-v0",
                         help="EnvPool environment ID")
     parser.add_argument("--sim-config-path", type=str,
-                        default=("/app/src/controller/config/robots/sim/envpool_train_rudin.toml"
-                                 if unitree else
-                                 "/app/src/controller/config/robots/sim/envpool_train_Delta2.toml"),
+                        default="/app/src/controller/config/robots/sim/envpool_train_Delta2.toml",
                         help="Path to quadcontrol simulation TOML used by the quadruped envs")
     parser.add_argument("--num-envs", type=int, default=256, help="Number of parallel environments")
     parser.add_argument("--num-threads", type=int, default=0, metavar="N",
@@ -370,16 +326,13 @@ def parse_args():
                              "update behind (default on; --no-parallel-mode selects the "
                              "sequential model.learn loop)")
     parser.add_argument("--seed", type=int, default=0, help="Random seed")
-    parser.add_argument("--total-timesteps", type=int,
-                        default=147_456_000 if unitree else 10_000_000,
+    parser.add_argument("--total-timesteps", type=int, default=10_000_000,
                         help="Total training timesteps")
-    parser.add_argument("--warm-start-steps", type=int, default=0, help="Warm start steps to run before optimisation")
     parser.add_argument("--tb-log-dir", type=str,
-                        default="./data/rudin_seed0/tb" if unitree else "./data/delta2_stage1/tb",
+                        default="./data/delta2_stage1/tb",
                         help="TensorBoard log directory")
     parser.add_argument("--model-save-path", type=str,
-                        default=("./data/rudin_seed0/quadruped_ppo_model" if unitree else
-                                 "./data/delta2_stage1/quadruped_ppo_model"),
+                        default="./data/delta2_stage1/quadruped_ppo_model",
                         help="Model save path")
     parser.add_argument("--purpose", type=str, default=None,
                         help="One line on why this run exists; goes into RUN.md and runs.md")
@@ -388,21 +341,17 @@ def parse_args():
                              "that RUN.md compares this run against")
     parser.add_argument("--continue-training", action="store_true", default=False, help="Continue training from existing model if available")
     parser.add_argument("--force-new", action="store_true", help="Force start new training even if model exists")
-    parser.add_argument("--use-vecnormalize", dest="use_vecnormalize", action="store_true", help="Enable VecNormalize wrapper (normalize observations and rewards)")
-    parser.add_argument("--no-vecnormalize", dest="use_vecnormalize", action="store_false", help="Disable VecNormalize wrapper")
     parser.add_argument("--checkpoint-freq", type=int, default=2_000_000, help="Save a checkpoint every N timesteps as <model-save-path>_ckpt_<steps> (0 disables). Kept for the whole run: checkpoint history cannot be recovered afterwards.")
-    parser.add_argument("--learning-rate", type=float,
-                        default=1e-3 if unitree else None,
-                        help="Override the recipe's starting learning rate")
+    parser.add_argument("--learning-rate", type=float, default=None,
+                        help="Override the default learning rate (1e-5)")
     parser.add_argument("--adaptive-lr", type=float,
-                        default=0.01 if unitree else 0.0, metavar="DESIRED_KL",
+                        default=0.0, metavar="DESIRED_KL",
                         help="KL-adaptive learning rate (RSL-RL style) at the given desired KL, "
                              "bounded to [AdaptiveLRCallback.LR_MIN, LR_MAX]. Moves PPO's target_kl "
                              "out to 4x desired so it backstops instead of competing; "
                              "--learning-rate then sets the starting point rather than a fixed "
                              "value. 0 disables it.")
-    parser.add_argument("--std-max", type=float,
-                        default=0.0 if unitree else 0.30, metavar="STD",
+    parser.add_argument("--std-max", type=float, default=0.30, metavar="STD",
                         help="Hard ceiling on the policy action std, re-applied every "
                              "iteration (default 0.30). This is the guard that makes a "
                              "larger --ent-coef safe: without it nothing bounds log_std "
@@ -414,9 +363,9 @@ def parse_args():
                         help="Floor on the policy action std (default 0.05, the "
                              "log_std_init value). Stops entropy collapse.")
     parser.add_argument("--std-init", type=float, default=None, metavar="STD",
-                        help="Starting policy action std for a new model (default: the "
-                             "recipe's, 0.05 for gamma). legged_gym starts high and lets "
-                             "the policy learn it down.")
+                        help="Starting policy action std for a new model "
+                             "(default 0.05). legged_gym starts high and lets the policy "
+                             "learn it down.")
     parser.add_argument("--kl-tol", type=float, default=None, metavar="TOL",
                         help="Multiplicative deadband for --adaptive-lr: act only when "
                              "measured KL leaves [desired_kl/TOL, desired_kl*TOL]. "
@@ -438,26 +387,6 @@ def parse_args():
                              "0.04) rather than create_ppo_model's 0.01, and no other flag "
                              "restores it.")
     parser.add_argument("--eval-episodes", type=int, default=100, help="Post-training evaluation episodes; 0 skips (use directional validation).")
-    parser.add_argument("--force-impulses", default=None, help="Six ceilings in N.s: fwd,back,left,right,up,down (cardinal sampler).")
-    parser.add_argument("--force-seed", type=int, default=None, help="Explicit simulator force and command RNG seed.")
-    parser.add_argument("--force-max", default=None, metavar="X,Y,Z",
-                        help="Per-axis force ceiling in N for the box sampler "
-                             "(external_force_max). At a 0.2 s pulse, 100 N = 20 N.s. "
-                             "This is the Gamma5-style disturbance knob: all three axes "
-                             "are drawn simultaneously, so it is not comparable to "
-                             "--force-impulses, which draws one signed direction.")
-    parser.add_argument("--force-off-duration", type=float, default=None, metavar="S",
-                        help="Seconds between pushes. Small values (~0.8) give a train of "
-                             "impulses, each redrawing direction and magnitude, for dense "
-                             "disturbance-rejection training. A value past the episode "
-                             "length gives exactly one push per episode, matching the "
-                             "single-impulse evaluation protocol.")
-    parser.add_argument("--command-vx-range", default=None, metavar="MIN,MAX",
-                        help="Override the training vx command range in m/s.")
-    parser.add_argument("--command-vy-range", default=None, metavar="MIN,MAX",
-                        help="Override the training vy command range in m/s.")
-    parser.add_argument("--command-yaw-range", default=None, metavar="MIN,MAX",
-                        help="Override the training yaw-rate range in rad/s.")
     parser.add_argument("--max-episode-steps", type=int, default=None,
                         help="Training horizon in control steps. Defaults: the "
                              "task's registered max_episode_steps -- 1000 for "
@@ -468,28 +397,8 @@ def parse_args():
                              "only): base x/y, attitude and joint angles are "
                              "perturbed around the configured nominal. Touches no "
                              "command.")
-    parser.add_argument("--init-speed-jitter", type=float, default=0.0,
-                        metavar="DV",
-                        help="INDEPENDENT of --randomize-init: half-width in m/s of "
-                             "a uniform jitter added to the commanded forward speed "
-                             "at each reset. Default 0.0 (off) -- the training "
-                             "config already resamples the command every episode "
-                             "over a far wider range, so this is for evaluation-"
-                             "style pinned-command runs.")
-    parser.add_argument("--ent-coef", type=float,
-                        default=0.01 if unitree else None,
-                        help="Override PPO entropy coefficient for this run")
-    parser.add_argument("--freeze-normalization", action="store_true",
-                        help="Keep the loaded observation and reward statistics fixed during continuation.")
-    parser.add_argument("--gae-lambda", type=float, default=None,
-                        help="Override GAE lambda in PPO and its rollout buffer.")
-    parser.add_argument("--action-ablation", choices=TRAINING_ACTION_ABLATIONS,
-                        default="none",
-                        help="Force one QuadrupedWBC-v0 action channel group to "
-                             "its neutral value on every training step (not just "
-                             "at eval), so the policy never gets gradient signal "
-                             "to use it. Mirrors core/_rl_eval.py's eval-time "
-                             "apply_action_ablation index mapping.")
+    parser.add_argument("--ent-coef", type=float, default=None,
+                        help="Override PPO's entropy coefficient (default 0.01)")
     parser.add_argument("--obs-blocks", type=str, default="",
                         help="QuadrupedWBC-v2/v3 only: comma-separated extra "
                              "observation blocks to populate (default empty).")
@@ -502,14 +411,7 @@ def parse_args():
                              "and drops one when it falls (default 0, flat). "
                              "Needs a sim config whose model_path is "
                              "models/go2/scene_rough.xml.")
-    # unitree_rl_gym pins rsl_rl v1.0.2, which consumes the environment's
-    # explicitly scaled/clipped observations and raw rewards directly. Keep
-    # VecNormalize as the established Gamma default only.
-    parser.set_defaults(use_vecnormalize=not unitree)
     return parser.parse_args()
-
-
-
 
 
 def end_like_ctrl_c(signum, frame):
@@ -537,7 +439,6 @@ def main():
         ("terrain_height",) if args.terrain_max_height else ())
     signal.signal(signal.SIGTERM, end_like_ctrl_c)
     env = None
-    config_stub = None
     record = None
     model = None
     status = "crashed"
@@ -556,80 +457,17 @@ def main():
         env_config = {}
         if args.env_name.startswith("Quadruped"):
             config_path = Path(args.sim_config_path)
-            command_ranges = {
-                "policy_random_vx": args.command_vx_range,
-                "policy_random_vy": args.command_vy_range,
-                "policy_random_yaw": args.command_yaw_range,
-            }
-            needs_stub = (
-                args.force_impulses is not None or args.force_seed is not None
-                or args.force_off_duration is not None or args.force_max is not None
-                or any(value is not None for value in command_ranges.values())
-            )
-            if needs_stub:
-                simulation_lines = []
-                command_lines = []
-                if args.force_max is not None:
-                    ceiling = [float(x) for x in args.force_max.split(",")]
-                    if len(ceiling) != 3 or not all(np.isfinite(x) and x >= 0 for x in ceiling):
-                        raise ValueError("--force-max requires three finite nonnegative values")
-                    simulation_lines.append(f"external_force_max = {ceiling}")
-                if args.force_off_duration is not None:
-                    if not np.isfinite(args.force_off_duration) or args.force_off_duration <= 0:
-                        raise ValueError("--force-off-duration must be finite and positive")
-                    simulation_lines.append(
-                        f"external_force_off_duration = {args.force_off_duration}")
-                if args.force_impulses is not None:
-                    ceilings = [float(x) for x in args.force_impulses.split(",")]
-                    if len(ceilings) != 6 or not all(np.isfinite(x) and x >= 0 for x in ceilings):
-                        raise ValueError("--force-impulses requires six finite nonnegative values")
-                    simulation_lines += [
-                        "external_force_cardinal = true",
-                        f"external_force_impulses = {ceilings}",
-                    ]
-                if args.force_seed is not None:
-                    if not 0 <= args.force_seed <= 0xFFFFFFFF - args.num_envs:
-                        raise ValueError("--force-seed must fit uint32 including per-env offsets")
-                    simulation_lines.append(f"external_force_seed = {args.force_seed}")
-                    command_lines.append(f"policy_random_seed = {args.force_seed}")
-                for key, value in command_ranges.items():
-                    if value is None:
-                        continue
-                    bounds = [float(x) for x in value.split(",")]
-                    if (len(bounds) != 2 or not all(np.isfinite(x) for x in bounds)
-                            or bounds[0] > bounds[1]):
-                        raise ValueError(
-                            f"--command-{key.removeprefix('policy_random_').replace('_', '-')}-range "
-                            "requires finite MIN,MAX with MIN <= MAX")
-                    command_lines += [f"{key}_min = {bounds[0]}",
-                                      f"{key}_max = {bounds[1]}"]
-                lines = [f"%include {config_path.name}"]
-                if simulation_lines:
-                    lines += ["", "[simulation]", *simulation_lines]
-                if command_lines:
-                    lines += ["", "[rl_command_source]", *command_lines]
-                with tempfile.NamedTemporaryFile(mode="w", dir=config_path.parent, prefix="_train_force_", suffix=".toml", delete=False) as f:
-                    f.write("\n".join(lines) + "\n")
-                    config_stub = Path(f.name)
-                config_path = config_stub
             env_config["sim_config_path"] = str(config_path)
             if args.max_episode_steps is not None:
                 env_config["max_episode_steps"] = args.max_episode_steps
             wbc_env = args.env_name.startswith("QuadrupedWBC")
-            if (args.randomize_init or args.init_speed_jitter) and not wbc_env:
-                raise ValueError(
-                    "--randomize-init/--init-speed-jitter are WBC-env options; "
-                    f"{args.env_name} exposes no such config key")
+            if args.randomize_init and not wbc_env:
+                raise ValueError("--randomize-init is a WBC-env option; "
+                                 f"{args.env_name} exposes no such config key")
             if args.randomize_init:
                 env_config["wbc_randomize_init"] = True
                 logging.info("Initial-condition randomisation enabled "
                              "(base pose and joint angles)")
-            if args.init_speed_jitter:
-                if args.init_speed_jitter < 0:
-                    raise ValueError("--init-speed-jitter must be nonnegative")
-                env_config["wbc_init_speed_jitter"] = float(args.init_speed_jitter)
-                logging.info("Commanded-speed jitter enabled: +-%.3f m/s",
-                             args.init_speed_jitter)
             if args.env_name in ("QuadrupedWBC-v2", "QuadrupedWBC-v3"):
                 env_config["obs_blocks"] = args.obs_blocks
                 env_config["contact_flags"] = args.contact_flags
@@ -671,23 +509,14 @@ def main():
             env_config=env_config,
         )
         
-        if args.action_ablation != "none":
-            if not args.env_name.startswith("QuadrupedWBC"):
-                raise ValueError(
-                    "--action-ablation is defined for the 25-dim "
-                    f"QuadrupedWBC-v0/v1 action only, got {args.env_name}")
-            env = ActionAblationWrapper(env, args.action_ablation)
-            logging.info("Training-time action ablation: %s channel forced "
-                         "neutral on every step", args.action_ablation)
-
         # Monitor raw rewards before normalization; PPO still trains on normalized rewards.
         env = VecMonitor(env, info_keywords=monitor_keywords)
-        env, vecnormalize_wrapper = setup_vecnormalize(env, args.use_vecnormalize)
+        env = VecNormalize(env, norm_obs=True, norm_reward=True, clip_reward=10.0)
 
         # Create policy kwargs using our utility function
         observation_dim = int(env.observation_space.shape[0])
         actor_obs_dim = 54 if args.env_name == "QuadrupedWBC-v1" else observation_dim
-        policy_kwargs = create_policy_kwargs(actor_obs_dim, recipe=args.recipe)
+        policy_kwargs = create_policy_kwargs(actor_obs_dim)
         if args.std_init is not None:
             if args.std_init <= 0:
                 raise SystemExit("--std-init must be positive")
@@ -697,11 +526,9 @@ def main():
             model_save_path=args.model_save_path,
             env=env,
             policy_kwargs=policy_kwargs,
-            use_vecnormalize=args.use_vecnormalize,
             force_new=args.force_new,
             continue_training=args.continue_training,
             seed=args.seed,
-            recipe=args.recipe,
         )
 
         # Applied after create_or_load_model, which pins the rate to
@@ -724,28 +551,6 @@ def main():
             logging.info("Overriding ent_coef: %g", args.ent_coef)
             model.ent_coef = args.ent_coef
 
-        if args.use_vecnormalize:
-            vecnormalize_wrapper = find_vecnormalize_wrapper(env)
-        else:
-            vecnormalize_wrapper = None
-
-        if args.freeze_normalization:
-            if vecnormalize_wrapper is None:
-                raise ValueError("--freeze-normalization requires VecNormalize")
-            vecnormalize_wrapper.training = False
-            logging.info("Observation and reward normalization statistics frozen")
-        if args.gae_lambda is not None:
-            if not 0 <= args.gae_lambda <= 1:
-                raise ValueError("--gae-lambda must be in [0, 1]")
-            model.gae_lambda = args.gae_lambda
-            model.rollout_buffer.gae_lambda = args.gae_lambda
-            logging.info("GAE lambda: %g", model.gae_lambda)
-
-        if args.warm_start_steps > 0 and getattr(model, "num_timesteps", 0) == 0:
-            logging.info("Executing warm start for %d steps", args.warm_start_steps)
-            warm_start_environment(env, args.warm_start_steps)
-            logging.info("Warm start complete; proceeding to training.")
-
         model.set_logger(logger)
 
         logging.info("Starting training...")
@@ -754,8 +559,6 @@ def main():
             EpisodeInfoLoggingCallback(monitor_keywords),
             ActionStdLoggingCallback(),
         ]
-        if args.recipe == "unitree":
-            callbacks.append(StdDivergenceAbortCallback(3.0))
         if args.std_max and args.std_max > 0:
             callbacks.append(LogStdClampCallback(args.std_min, args.std_max))
             logging.info("Action std clamped to [%g, %g] after every optimizer step",
@@ -773,9 +576,8 @@ def main():
             model.target_kl = 4.0 * args.adaptive_lr
             _tol = args.kl_tol or AdaptiveLRCallback.TOL
             _step = args.kl_step or AdaptiveLRCallback.STEP
-            unitree_lr_bounds = args.recipe == "unitree"
-            adaptive_min_lr = 1e-5 if unitree_lr_bounds else AdaptiveLRCallback.LR_MIN
-            adaptive_max_lr = 1e-2 if unitree_lr_bounds else AdaptiveLRCallback.LR_MAX
+            adaptive_min_lr = AdaptiveLRCallback.LR_MIN
+            adaptive_max_lr = AdaptiveLRCallback.LR_MAX
             logging.info(
                 "KL-adaptive learning rate: desired_kl=%g, deadband [%g, %g] "
                 "(tol=%g), step=%g, bounds [%g, %g], target_kl backstop %g",
@@ -821,7 +623,7 @@ def main():
             # learn_overlapped runs the final clamp itself and copies the result.
             for callback in clamp_callbacks:
                 callback._on_training_end()
-        save_model_and_stats(model, args.model_save_path, vecnormalize_wrapper)
+        save_model_and_stats(model, args.model_save_path, env)
         logging.info(f"Model saved at: {args.model_save_path}.zip")
         if interrupted:
             status = "interrupted"
@@ -833,12 +635,9 @@ def main():
         if args.eval_episodes <= 0:
             return
 
-        # Evaluate the model on the EnvPool environment.
-        # For evaluation, we need to turn off VecNormalize training mode
-        if args.use_vecnormalize and vecnormalize_wrapper is not None:
-            vecnormalize_wrapper.training = False
-            vecnormalize_wrapper.norm_reward = False  # Don't normalize rewards during evaluation
-        
+        # Evaluate on the training env, with fixed statistics and raw rewards.
+        env.training = False
+        env.norm_reward = False
         mean_reward, std_reward = evaluate_policy(model, env, n_eval_episodes=args.eval_episodes)
         print(f"EnvPool Evaluation - {args.env_name}")
         print(f"Mean Reward: {mean_reward:.2f} +/- {std_reward:.2f}")
@@ -846,8 +645,6 @@ def main():
         try:
             if env is not None:
                 env.close()
-            if config_stub is not None:
-                config_stub.unlink(missing_ok=True)
         finally:
             if record is not None:
                 record.finish(status, model)
