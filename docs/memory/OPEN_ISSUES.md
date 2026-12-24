@@ -57,7 +57,7 @@ suspect: the per-env Python loop in `src/training/common/vec_adapter.py`
 (`step_wait`). In parallel mode learning (~15 s) is as long as the simulation,
 so this pays off only together with a faster update.
 
-## Simulator and estimator
+## Controller, simulator and estimator
 
 **The force estimator's cut-off works backwards.** `WBIC::_GetDisturbance`
 weights the new sample with `exp(-freq * dt)` instead of `1 - exp(-freq * dt)`,
@@ -71,6 +71,14 @@ change, not the steady state. A fix changes what every policy with `est_foot`,
 up time in 1 ms steps, which often ends one rounding error short of the 2 ms
 target; it then runs a full `mj_step` of about 4e-19 s (2.25 steps per control
 period instead of 2). Proof: `data/bughunt/sonnet/05_sim_driver.md` finding 2.
+
+**The MPC controller pulls back to heading 0 while turning.**
+`ConvexMPCLocomotion.cpp` sets `_yaw_des = 0` and hands it to the whole-body
+controller as the heading target. With a commanded turn rate the body
+orientation task therefore works against the turn, while the MPC's own
+reference starts from the measured heading. Learned policies are not affected
+(`MdlRLLocomotionState.cc` uses the measured heading), and the evaluation never
+commands a turn. Found by reading, effect not measured.
 
 ## Epsilon on the new stack
 
