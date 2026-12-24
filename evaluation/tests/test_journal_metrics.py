@@ -217,7 +217,7 @@ def test_load_episodes_keeps_only_common_controller_cells(monkeypatch, tmp_path)
     fields = ["episode", "survived"]
     for controller, cells in {
         "wbic": ("fwd_20Ns", "fwd_24Ns"),
-        "rl_X": ("fwd_20Ns",),
+        "rl_ours": ("fwd_20Ns",),
     }.items():
         for cell in cells:
             path = tmp_path / "paper_run" / controller / cell / "summary.csv"
@@ -232,7 +232,7 @@ def test_load_episodes_keeps_only_common_controller_cells(monkeypatch, tmp_path)
 
     assert expected == 1
     assert {(row["controller"], row["cell"]) for row in episodes} == {
-        ("wbic", "fwd_20Ns"), ("rl_X", "fwd_20Ns")
+        ("wbic", "fwd_20Ns"), ("rl_ours", "fwd_20Ns")
     }
     assert excluded == [{
         "controller": "wbic", "cell": "fwd_24Ns", "rows": 1,

@@ -51,21 +51,17 @@ DIR_LABEL = {"fwd": "Forward (+X)", "back": "Backward (-X)",
              "up": "Up (+Z)", "down": "Down (-Z)"}
 
 # Colors/markers/dashes come from core/pubstyle.py (single source of truth,
-# shared with plot.py). Slots 1-3 (B, X, Y) are all-pairs CVD-validated; the
+# shared with plot.py) and are all-pairs CVD-validated; the
 # aqua slot sits below 3:1 against the surface, so every series also carries
 # a distinct marker and dash pattern: identity survives greyscale printing
 # and colour-vision deficiency without relying on hue alone.
-# The paper's three arms, in table order. Retired series (rl_X, rl_Y, rl_Z,
-# rl_Z2, rl_Beta*, rl_Gamma1) are deliberately absent: their checkpoints cannot
-# be evaluated on this build, so plotting them would mix live measurements with
-# historical record. pubstyle still carries their styles for re-rendering an
-# old figure on purpose.
+# The paper's three arms, in table order.
 SERIES_SPEC = [("wbic", "kim"), ("rl_rudin", "rudin"), ("rl_ours", "ours")]
 
 
 def build_series(thesis: bool = False):
     """[(tag, label, color, marker, dash), ...]; thesis=True swaps in the
-    msc-thesis Baseline/Proposed wording for B/X (see pubstyle.controller_style)."""
+    msc-thesis Baseline/Proposed wording (see pubstyle.controller_style)."""
     return [(tag, *S.controller_style(key, thesis=thesis)) for tag, key in SERIES_SPEC]
 
 
@@ -353,10 +349,9 @@ def make_figures(rows, series=SERIES, out_dir: Path = ANALYSIS_DIR,
     S.apply_style()
     by_key = {(r["controller"], r["direction"]): r for r in rows}
     # Legends are built from `series`, but a run only ever has data for
-    # whichever controllers were actually swept (e.g. just B/X in the
+    # whichever controllers were actually swept (e.g. just kim/ours in the
     # thesis's 2-way comparison) -- without this filter every legend would
-    # carry phantom entries (marker + label, no line) for the paper's other
-    # ablation slots (Y/Z/Z2) that this run never touched.
+    # carry phantom entries (marker + label, no line) for the others.
     present = {r["controller"] for r in rows}
     series = [s for s in series if s[0] in present]
 

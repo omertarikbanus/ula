@@ -46,8 +46,7 @@ DIR_LABEL = {"fwd": "Forward (+X)", "back": "Backward (-X)",
              "left": "Left (+Y)", "right": "Right (-Y)",
              "up": "Up (+Z)", "down": "Down (-Z)"}
 
-# Single source of truth for color/marker/dash: core/pubstyle.py. Slots 1-3
-# (B, X, Y) are all-pairs CVD-validated; Z/Z2 lean on marker+dash as well.
+# Single source of truth for color/marker/dash: core/pubstyle.py.
 COLORS = {k: v[1] for k, v in S.CONTROLLER_STYLE.items()}
 MARKERS = {k: v[2] for k, v in S.CONTROLLER_STYLE.items()}
 DASHES = {k: v[3] for k, v in S.CONTROLLER_STYLE.items()}
@@ -58,13 +57,6 @@ KNOWN_TAG_KEYS = (
     ("wbic", "kim"),
     ("rl_ours", "ours"),
     ("rl_rudin", "rudin"),
-    ("rl_X", "X"),
-    ("rl_Y", "Y"),
-    ("rl_Z", "Z"),
-    ("rl_Z2", "Z2"),
-    ("rl_Beta", "Beta"),
-    ("rl_Beta2", "Beta2"),
-    ("rl_Beta3", "Beta3"),
 )
 
 # Cell names are parsed by core.forces, beside the code that writes them, so
@@ -172,24 +164,8 @@ def fig_curves(data, dirs, mags, out):
     S.savefig(fig, out)
 
 
-# Single-episode survival blips treated as 0% in fig_heatmap's DISPLAY only
-# -- never in the underlying results/*/summary.csv, never in journal_metrics
-# outputs, never in the J50 logistic fit (which already treats this exact
-# point as noise; see RESULTS.md). {(tag, direction, magnitude): measured
-# fraction}. WBIC `right` at 72 N*s measured 1/25 = 4% survival, the only
-# nonzero point after the curve has otherwise flatlined at 0% -- judged noise
-# rather than signal and overridden for this one display-oriented figure.
-HEATMAP_NOISE_OVERRIDE = {
-    ("wbic", "right", 72.0): 0.04,
-}
-
-
 def _display_survival(test: str, tag: str, direction: str, m: float):
-    """(value, is_override) -- HEATMAP_NOISE_OVERRIDE wins over the measured
-    summary.csv value; see that constant's docstring for why."""
-    if (tag, direction, m) in HEATMAP_NOISE_OVERRIDE:
-        return 0.0, True
-    return R.survival_rate(R.summary_path(test, tag, _cell_name(direction, m))), False
+    return R.survival_rate(R.summary_path(test, tag, _cell_name(direction, m)))
 
 
 def _heatmap_extension(test: str, tag_map: dict, dirs: list, core_mags: list):
@@ -198,9 +174,8 @@ def _heatmap_extension(test: str, tag_map: dict, dirs: list, core_mags: list):
     -- e.g. the `down`-only 76/80/84 N*s extension. A (tag, direction) that
     wasn't actually tested at an extra magnitude gets assumed 0% survival
     ONLY if its last two commonly-tested rungs were both already exactly 0%
-    (after HEATMAP_NOISE_OVERRIDE) -- a settled trend, not a single-episode
-    fluke. Returns (full_mags, assumed) where assumed[(label, direction,
-    mag)] marks a cell filled by this assumption rather than measured."""
+    -- a settled trend, not a single-episode fluke. Returns (full_mags,
+    assumed) where assumed[(label, direction, mag)] marks a cell filled by this assumption rather than measured."""
     if not core_mags:
         return core_mags, {}
     all_mags = set(core_mags)
@@ -216,8 +191,8 @@ def _heatmap_extension(test: str, tag_map: dict, dirs: list, core_mags: list):
         for tag, label in tag_map.items():
             tested = discover(test, tag)
             for d in dirs:
-                last_v, _ = _display_survival(test, tag, d, last)
-                prev_v, _ = _display_survival(test, tag, d, prev)
+                last_v = _display_survival(test, tag, d, last)
+                prev_v = _display_survival(test, tag, d, prev)
                 settled_zero = (last_v == 0.0 and prev_v == 0.0)
                 for m in extra_mags:
                     if (d, m) in tested:
@@ -255,7 +230,7 @@ def fig_heatmap(test: str, tag_map: dict, dirs: list, core_mags: list, out,
                 if assumed.get((label, d, m)):
                     grid[i, j] = 0.0
                     continue
-                v, _ = _display_survival(test, tag, d, m)
+                v = _display_survival(test, tag, d, m)
                 if v is not None:
                     grid[i, j] = 100 * v
         x_edges = np.arange(len(full_mags) + 1) - 0.5

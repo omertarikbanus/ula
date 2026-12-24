@@ -22,7 +22,7 @@ class _RecordingLock:
         self.events.append(("exit", exc_type))
 
 
-@pytest.mark.parametrize("command", ["sweep", "probe", "modest", "ablation", "inspect"])
+@pytest.mark.parametrize("command", ["sweep", "probe", "ablation", "inspect"])
 def test_simulator_commands_hold_one_outer_shared_lock(command, monkeypatch):
     events = []
     _RecordingLock.events = events

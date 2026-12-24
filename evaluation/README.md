@@ -40,23 +40,9 @@ Always pass the exact learned checkpoint in a paper run.
 
 RL controllers run in the `ula-dev` container.
 
-### Retired arms — do not use in new figures
-
-`X` (`260728_torque45_X_forceon`) and `Y` (`260728_torque45_Y_forceoff`) are
-**out of use**, along with `Z`, `Z2`, `Beta`, `Beta2` and `Beta3`. Their
-checkpoints predate Gamma1, which changed the shared observation and action
-dimensions (46→54, 24→25) for the whole envpool build, so `VecNormalize.load()`
-throws a shape mismatch on them today. Their published numbers stand as
-historical record only. The models are archived under `envpool/data/_archive/` in the old workspace
-(`~/quadruped_ws`).
-
-The **Delta** line (asymmetric privileged critic, 61-dim observation) is
-**work in progress** and is not an arm in this paper.
-
 For ad hoc or in-progress checkpoints that don't warrant a registry entry,
 pass `--rl-model-<key> <path>` (see `run.py sweep --help`) to point an existing
-RL key at any model. This is how Gamma3 and Gamma4 were evaluated; their J50
-results appear under the overridden key's tag, not a `Gamma3`/`Gamma4` tag.
+RL key at any model. The results appear under that key's tag.
 
 
 ## Where evaluation data lives
@@ -75,7 +61,7 @@ A **relative** value in either variable is resolved against the repository root
 too, not against the current working directory, so `ULA_EVAL_RESULTS=data/foo`
 means the same tree from anywhere; only an absolute value is taken as given.
 
-The ICRA/analysis record and the old sweep outputs live in the old workspace
+The old analysis record and sweep outputs live in the old workspace
 (`~/quadruped_ws/quadcontrol/evaluations/{results,analysis}`) and are read in
 place — nothing needs copying. Read the archived sweeps there and let new
 figures land in the gitignored `data/` tree:
@@ -84,10 +70,6 @@ figures land in the gitignored `data/` tree:
 export ULA_EVAL_RESULTS=~/quadruped_ws/quadcontrol/evaluations/results
 python3 evaluation/j50.py --run 20260909_j50_ladder   # writes data/evaluation/analysis/
 ```
-
-Point `ULA_EVAL_ANALYSIS` at the old workspace only for scripts that *read* it:
-the ICRA record consistency test and the `baselines/wbic_20260907/j50.csv`
-baseline used by `checkpoint_screen.py` and `final_eval.py`.
 
 `ULA_EVAL_RESULTS` must stay inside the repository when RL cells are evaluated:
 those run in `ula-dev`, which only sees `/app`, so a root outside the mount is
@@ -349,11 +331,9 @@ markers, dash patterns, rcParams (serif, embedded TrueType glyphs in PDF/PS
 output so IEEE/Elsevier/Springer figure checks don't reject it), and a
 `savefig()` that writes matched `.pdf`+`.png` pairs. Categorical colors are the
 dataviz-skill reference palette (`references/palette.md`), checked with its
-`validate_palette.js`: slots 1-3 (now the kim/rudin/ours three-way comparison,
-which reuses the same validated colour slots) pass the
-strict all-pairs CVD check in both light and dark mode; any 4th/5th series
-(Z/Z2 ablations) always carries a distinct marker + dash on top of its color so
-identity never depends on hue alone.
+`validate_palette.js`: the three controller colors pass the strict all-pairs
+CVD check in both light and dark mode, and each series has its own marker and
+dash so identity never depends on hue alone.
 
 Run these from `evaluation/` (or prefix the scripts with `evaluation/`):
 
@@ -465,8 +445,6 @@ tests/
   inspect.py           scan one force parameter
   random_disturbance.py  RPY under the continuous random-push process of training
   robustness.py        held-out friction / sensor-noise / impulse-duration matrix
-checkpoint_screen.py   `run.py select`: screen saved checkpoints on six directions
-final_eval.py          test a checkpoint against the baseline J50 per direction
 plot.py                survival figures -> $ULA_EVAL_ANALYSIS/<run>/
 j50.py                 dose-response (J50) figures + tables -> $ULA_EVAL_ANALYSIS/
 journal_metrics.py     episode + aggregate journal CSV tables (no plots)

@@ -70,7 +70,7 @@ else:
 
 ANALYSIS_DIR = R.ANALYSIS_DIR
 
-DEFAULT_TAGS = ["wbic", "rl_Beta", "rl_Beta2", "rl_Beta3"]
+DEFAULT_TAGS = ["wbic", "rl_rudin", "rl_ours"]
 
 
 def _f(x) -> Optional[float]:
@@ -496,7 +496,7 @@ def main(argv=None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", required=True, help="results run folder")
     ap.add_argument("--controllers", nargs="+", default=DEFAULT_TAGS,
-                    help="results-dir tags, e.g. wbic rl_X rl_Y")
+                    help="results-dir tags, e.g. wbic rl_rudin rl_ours")
     ap.add_argument("--direction", default="fwd",
                     help="push direction for fig_recovery_traces")
     ap.add_argument("--impulses", nargs="+", default=["8:Low", "16:Near J50", "36:Beyond"],

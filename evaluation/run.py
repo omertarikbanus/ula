@@ -36,10 +36,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src" / "control
 
 from simulator_lock import LockBusyError, SimulatorLock
 if __package__:
-    from . import checkpoint_screen
     from .core.controllers import is_wbic_spec
 else:
-    import checkpoint_screen
     from core.controllers import is_wbic_spec
 
 if __package__:
@@ -57,7 +55,7 @@ else:
 
 
 SIMULATOR_TESTS = frozenset(
-    {"sweep", "probe", "modest", "ablation", "inspect", "random", "robustness", "select"})
+    {"sweep", "probe", "ablation", "inspect", "random", "robustness"})
 
 
 def _add_probe(p):
@@ -68,21 +66,8 @@ def _add_probe(p):
                    test_name="probe")
 
 
-def _add_modest(p):
-    """Modest = a legacy force-pulse preview, retained for reproduction.
-
-    Its impulse grid brackets the cliffs in the superseded force-pulse study.
-    It is not the final paper protocol; use an explicitly frozen common
-    velocity ladder and 100 episodes per cell for final collection.
-    """
-    sweep_test.add_args(p)
-    p.set_defaults(impulses="2,4,6,8,12,16,24", runs=6, test_name="modest")
-
-
 def _dispatch(args):
-    if args.test == "select":
-        return checkpoint_screen.run(args)
-    if args.test in ("sweep", "probe", "modest"):
+    if args.test in ("sweep", "probe"):
         return sweep_test.run(args)
     if args.test == "ablation":
         return ablation_test.run(args)
@@ -117,11 +102,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="run.py", description="Quadruped disturbance-recovery evaluation harness")
     sub = ap.add_subparsers(dest="test", required=True)
-    checkpoint_screen.add_args(sub.add_parser("select", help="screen saved checkpoints on six directions"))
 
     sweep_test.add_args(sub.add_parser("sweep", help="directional disturbance sweep"))
     _add_probe(sub.add_parser("probe", help="quick disturbance-range finder"))
-    _add_modest(sub.add_parser("modest", help="legacy force-pulse preview"))
     ablation_test.add_args(sub.add_parser("ablation", help="toggle a feature on/off"))
     inspect_test.add_args(sub.add_parser("inspect", help="scan one parameter"))
     random_test.add_args(sub.add_parser(

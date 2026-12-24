@@ -12,20 +12,19 @@ column in the master table is fitted the same way: Firth-penalised logistic
 over all rungs, stratified bootstrap CI.
 
     # add a model from a finished sweep
-    python3 master_j50.py add --run 20260908-... --tag rl_X --model Gamma5
+    python3 master_j50.py add --run 20260908-... --tag rl_ours --model pi_01
 
     # re-render the markdown from the CSV
     python3 master_j50.py render
 
     # drop a model (e.g. superseded measurement)
-    python3 master_j50.py remove --model Gamma5
+    python3 master_j50.py remove --model pi_01
 """
 from __future__ import annotations
 
 import argparse
 import csv
 import datetime as _dt
-import os
 import sys
 from pathlib import Path
 
@@ -199,9 +198,9 @@ def main(argv=None) -> int:
 
     a = sub.add_parser("add", help="fit a run and add it as a model column")
     a.add_argument("--run", required=True, help="results run folder")
-    a.add_argument("--model", required=True, help="column name, e.g. Gamma5")
-    a.add_argument("--tag", default="rl_X",
-                   help="controller tag inside the run (default rl_X; 'wbic' for the baseline)")
+    a.add_argument("--model", required=True, help="column name, e.g. pi_01")
+    a.add_argument("--tag", default="rl_ours",
+                   help="controller tag inside the run (default rl_ours; 'wbic' for the baseline)")
     a.add_argument("--draws", type=int, default=1000)
     a.add_argument("--seed", type=int, default=0)
     a.add_argument("--source-label", default=None,

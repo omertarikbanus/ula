@@ -87,9 +87,8 @@ def add_args(p):
                    help="override the RL+WBIC model path (container); also the generic slot for ad hoc checkpoints")
     p.add_argument("--candidate", action="append", default=None, metavar="NAME=PATH",
                    help="add an arbitrary RL checkpoint as NAME (repeatable); "
-                        "results land in rl_<NAME>/. Mirrors checkpoint_screen's "
-                        "flag, so a model needs no entry in controllers.py to be "
-                        "put on a ladder.")
+                        "results land in rl_<NAME>/, and the model needs no entry "
+                        "in controllers.py.")
     p.add_argument("--no-noforce", action="store_true",
                    help="skip the noforce baseline cell")
     p.add_argument("--survival-only", action="store_true",

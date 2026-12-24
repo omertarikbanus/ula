@@ -12,8 +12,8 @@ def test_controller_style_hexes_are_well_formed():
 
 
 def test_controller_style_resolves_by_key_and_by_tag():
-    by_key = S.controller_style("X")
-    by_tag = S.controller_style("rl_X")
+    by_key = S.controller_style("ours")
+    by_tag = S.controller_style("rl_ours")
     assert by_key == by_tag
 
 

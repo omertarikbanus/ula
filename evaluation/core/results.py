@@ -190,7 +190,7 @@ def latest_run() -> "str | None":
     """Most-recently-modified run folder under RESULTS_DIR (name only), or None.
 
     Run folders are named <YYYYmmdd-HHMMSS>_<title>; sorting by mtime picks the
-    last sweep/modest/probe invocation so `plot` can default to it.
+    last sweep/probe invocation so `plot` can default to it.
     """
     if not RESULTS_DIR.is_dir():
         return None
