@@ -9,7 +9,7 @@ Layout:  $ULA_EVAL_RESULTS/<test>/<controller_tag>/<cell>/summary.csv
 
 No evaluation output lives in the checkout: default output is the gitignored
 data/evaluation/ tree, and both roots move with ULA_EVAL_RESULTS /
-ULA_EVAL_ANALYSIS (see evaluation/README.md).
+ULA_EVAL_ANALYSIS (see docs/evaluation.md).
 
 WBIC summary index col is "run"; RL is "episode" (+ ep_reward, ep_steps).
 """

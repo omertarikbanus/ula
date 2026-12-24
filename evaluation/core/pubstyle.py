@@ -7,7 +7,7 @@ sequential ramp, so every figure script (plot.py, j50.py, journal_plots.py)
 renders as one visual system instead of drifting per-script defaults.
 
 Palette provenance: the categorical hexes and the sequential blue ramp are the
-dataviz-skill reference palette (references/palette.md), checked with
+dataviz-skill reference palette, checked with
 scripts/validate_palette.js. The three controller colors pass the ALL-PAIRS
 categorical check in both light and dark mode (light: worst CVD ΔE 9.2, worst
 normal-vision ΔE 24.0; dark: 9.4 / 20.9) -- the strict test needed because any
@@ -21,7 +21,7 @@ from pathlib import Path
 
 import matplotlib as mpl
 
-# --- chart chrome (palette.md "Chart chrome & ink", light surface) ---------
+# --- chart chrome (light surface) -----------------------------------------
 # Print pages are pure white, not the app's off-white #fcfcfb chart surface;
 # every other chrome token (gridline, ink) is the palette's light-mode value.
 SURFACE = "#ffffff"
@@ -49,7 +49,7 @@ THESIS_CONTROLLER_LABEL = {
     "ours": "Proposed (hierarchical residual)",
 }
 
-# --- sequential ramp (palette.md "Sequential hue": blue, steps 100->700) ---
+# --- sequential blue ramp -------------------------------------------------
 # For magnitude heatmaps (e.g. survival %) -- never a rainbow/diverging cmap
 # for a plain 0..max quantity with no meaningful "neutral" midpoint.
 SEQUENTIAL_BLUE_STEPS = [

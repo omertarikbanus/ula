@@ -3,7 +3,7 @@
 Run it inside the dev container; the default source is the controller log of a
 Unitree MuJoCo loopback run.  The app only opens exported files for reading:
 it never talks to DDS, shared memory, a joystick, a motor or the driver, and it
-sends no commands.  See OBSERVER.md for the record contract and launch lines.
+sends no commands. See docs/go2.md for launch and record examples.
 """
 
 from __future__ import annotations

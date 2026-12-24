@@ -18,7 +18,7 @@ def test_controller_style_resolves_by_key_and_by_tag():
 
 
 def test_sequential_ramp_is_monotone_light_to_dark():
-    # Sequential magnitude ramps must be monotone in lightness (color-formula.md);
+    # Sequential magnitude ramps must be monotone in lightness;
     # a rough luminance proxy is enough to catch an accidentally-shuffled ramp.
     def luminance(hexcolor):
         r, g, b = (int(hexcolor[i:i + 2], 16) for i in (1, 3, 5))

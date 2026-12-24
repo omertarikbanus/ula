@@ -143,9 +143,8 @@ private:
                          bool omniMode);
 
   // ---- dense ConvexMPC solve: staged input, shared solver, async worker ----
-  // A solve takes longer than the 500 Hz control tick
-  // (docs/controller/docs/GO2_HARDWARE_READINESS_AUDIT.md, stage-4
-  // diagnosis). With cmpc_async_solve the control thread only stages the
+  // A solve can take longer than a 500 Hz control tick (see docs/controller.md).
+  // With cmpc_async_solve the control thread only stages the
   // problem (plain-data copies -- never the reused mpcTable/trajAll buffers)
   // and kicks this worker; every tick it applies the freshest published
   // solution, which arrives at most one control tick later than the

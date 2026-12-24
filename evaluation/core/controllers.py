@@ -43,7 +43,7 @@ class Controller:
 
 # Paper-facing labels: first author, or "Ours". Short enough for a legend, and
 # a reader maps them straight onto the bibliography. The method description
-# belongs in the table caption and evaluation/README.md, not the legend.
+# belongs in the table caption and docs/paper.md, not the legend.
 LABELS = {
     "kim": "Kim et al.",
     "rudin": "Rudin et al.",
@@ -51,7 +51,7 @@ LABELS = {
 }
 
 # msc-thesis figure wording: the thesis's own baseline/proposed terminology
-# (see chapters/chapter5.tex, VISUAL_ASSET_PLAN.md) instead of the paper's
+# (see docs/paper.md) instead of the paper's
 # method-named labels.
 LABELS_THESIS = {
     "kim": "Baseline (WBIC+MPC)",
@@ -87,7 +87,7 @@ def resolve_controllers(spec: str,
                     "arm has three training seeds.\n  Pass --rl-model-rudin "
                     "/app/data/rudin_add_height/v1_seedN/model_500.pt "
                     "and preserve N in the run metadata; see "
-                    "docs/ICRA_PAPER_REFERENCE.md.")
+                    "docs/paper.md.")
             out.append(Controller("rudin", "rl", "rl_rudin", LABELS["rudin"], model))
         elif key == "ours":
             out.append(Controller("ours", "rl", "rl_ours", LABELS["ours"],

@@ -9,7 +9,7 @@
 /** \file go2probe.cc
  *
  * Independent DDS observer for the Go2 testing pipeline
- * (docs/GO2_TESTING_PIPELINE.md). Deliberately shares no code with the
+ * (docs/go2.md). Deliberately shares no code with the
  * controller: it validates the DDS plant itself, not our driver.
  *
  * Modes:

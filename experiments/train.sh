@@ -3,7 +3,7 @@
 #
 # Usage: experiments/train.sh <run-name> [train.py args...]
 #
-# The run name (pi_<family>_<version> for a policy, see experiments/POLICIES.md;
+# The run name (pi_<family>_<version> for a policy, see docs/policies.md;
 # YYMMDD_<campaign>_[<variant>_]s<seed> for other runs) selects the output
 # directory: data/<run-name>/tb for TensorBoard and
 # data/<run-name>/quadruped_ppo_model for the policy. --purpose is required.
@@ -15,7 +15,7 @@ usage() {
 Usage: experiments/train.sh <run-name> [train.py args...]
 
   <run-name>   required; pi_<family>_<version> for a policy, e.g. pi_00_0100
-               (experiments/POLICIES.md), or YYMMDD_<campaign>_[<variant>_]s<seed>,
+               (docs/policies.md), or YYMMDD_<campaign>_[<variant>_]s<seed>,
                e.g. 261208_epsrepro_s0; names data/<run-name>/
   args...      passed to src/training/train.py; must include
                --purpose "<why>" (and --parent <run> to compare against one), e.g.

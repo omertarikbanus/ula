@@ -22,10 +22,10 @@ Data sources:
                                              -- feeds fig_recovery_traces
 
 Both roots default to the gitignored data/evaluation/ tree; see
-evaluation/README.md for the environment variables.
+docs/evaluation.md for the environment variables.
 
 fig_tracking and fig_effort need episodes collected with the
-torque/tracking-instrumented harness (see README "Journal metrics"). If
+torque/tracking-instrumented harness (see docs/evaluation.md). If
 journal_metrics_long.csv has no usable (non-NaN) rows for a figure's metrics,
 that figure is SKIPPED with a clear message -- never drawn empty or filled
 with placeholder numbers.
@@ -175,7 +175,7 @@ def fig_tracking(long_rows: List[dict], tags: Sequence[str], out: Path,
     if not (have_pos or have_rpy):
         print(f"[journal_plots] no tracking data for {tags} in the supplied "
               "journal_metrics_long.csv -- collect noforce episodes with the "
-              "current harness (see README 'Journal metrics'); skipping "
+              "current harness (see docs/evaluation.md); skipping "
               "fig_tracking.")
         return False
 
@@ -218,7 +218,7 @@ def fig_effort(long_rows: List[dict], tags: Sequence[str], out: Path,
     if not (have_torque or have_power or have_cot):
         print(f"[journal_plots] no torque/power/CoT data for {tags} in the supplied "
               "journal_metrics_long.csv -- collect episodes with the current "
-              "harness (see README 'Journal metrics'); skipping fig_effort.")
+              "harness (see docs/evaluation.md); skipping fig_effort.")
         return False
 
     S.apply_style()

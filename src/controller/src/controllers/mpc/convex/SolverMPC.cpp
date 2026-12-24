@@ -284,8 +284,7 @@ void solve_mpc(update_data_t* update, problem_setup* setup)
 
   // S is diagonal, so it only scales rows of B_qp^T (and columns of B_qp):
   // fold it in as a diagonal instead of running two dense 13h x 13h triple
-  // products, which would dominate the solve time. See
-  // docs/controller/docs/GO2_HARDWARE_READINESS_AUDIT.md, stage-4 diagnosis.
+  // products, which would dominate the solve time.
   Matrix<fpt,Dynamic,Dynamic> BtS = B_qp.transpose()*s_diag.asDiagonal();
   qH.noalias() = 2*(BtS*B_qp);
   qH.diagonal().array() += 2*update->alpha;

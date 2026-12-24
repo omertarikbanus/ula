@@ -21,7 +21,7 @@
 // unchanged. v2 writes the same first 54 values.
 //
 // Input 0 is the user's forward-speed command. Policies of families 00 and 01
-// (experiments/POLICIES.md) were trained with their own velocity residual added
+// (docs/policies.md) were trained with their own velocity residual added
 // to it.
 
 #ifndef ULA_RL_ENV_QUADRUPED_WBC_H_

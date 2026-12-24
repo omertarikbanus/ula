@@ -501,7 +501,7 @@ def main(argv=None):
                          "width matched to the thesis's ~5.9in text width. "
                          "Written to $ULA_EVAL_ANALYSIS/thesis/ (default "
                          "data/evaluation/analysis/thesis; these tables/figures "
-                         "are not run-scoped even in paper mode -- see README).")
+                         "are not run-scoped even in paper mode; see docs/evaluation.md).")
     args = ap.parse_args(argv)
     series = build_series(args.thesis)
     out_dir = (ANALYSIS_DIR / "thesis") if args.thesis else ANALYSIS_DIR

@@ -9,7 +9,7 @@
 /** \file go2bench.cc
  *
  * Scripted low-level exercises of the Go2 hardware backend for the testing
- * pipeline (docs/GO2_TESTING_PIPELINE.md, Stages 2-3) and the hardware
+ * pipeline (docs/go2.md, stages 2–3) and the hardware
  * bring-up gates H1-H3. Runs the hardware layer plus one command-generator
  * module: no supervisor, no control stack.
  *
