@@ -1,9 +1,2 @@
-# BUILD files for the source checkouts overlaid in MODULE.bazel.
-
-exports_files([
-    "envpool.BUILD",
-    "mujoco_simulate.BUILD",
-    "rtrobot.BUILD",
-    "tinyxml2.BUILD",
-    "unitree_mujoco.BUILD",
-])
+# Makes //bazel a package: MODULE.bazel refers to the BUILD files here, which
+# overlay the source checkouts and archives.
