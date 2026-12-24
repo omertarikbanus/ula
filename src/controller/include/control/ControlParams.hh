@@ -55,60 +55,6 @@ struct MIT_UserParameters {
 
   Vec3<double> Kp_joint = Vec3<double>(3.0, 3.0, 3.0);
   Vec3<double> Kd_joint = Vec3<double>(1.0, 0.2, 0.2);
-
-  Vec3<double> Q_pos = Vec3<double>(20.0, 20.0, 20000.0);
-  Vec3<double> Q_vel = Vec3<double>(0.0, 0.0, 0.0);
-  Vec3<double> Q_ori = Vec3<double>(1500.0, 1900.0, 900.0);
-  Vec3<double> Q_ang = Vec3<double>(30.0, 40.0, 10.0);
-  double R_control = 1.1;
-  double R_prev = 2.0;
-  Vec3<double> two_leg_orient = Vec3<double>(0.225, 9.1, 0.0);
-  double stance_legs = 4.0;
-
-
-  Vec3<double> Swing_Kp_cartesian = Vec3<double>(350.0, 350.0, 75.0);
-  Vec3<double> Swing_Kd_cartesian = Vec3<double>(5.5, 5.5, 5.5);
-  Vec3<double> Swing_Kp_joint = Vec3<double>(0.0, 0.0, 0.0);
-  Vec3<double> Swing_Kd_joint = Vec3<double>(0.2, 0.2, 0.2);
-  Vec3<double> Swing_step_offset = Vec3<double>(0.0, 0.05, -0.003);
-  double Swing_traj_height = 0.07;
-  double Swing_use_tau_ff = 0.0;
-
-  Vec3<double> RPC_Q_p = Vec3<double>(10000.0, 10000.0, 100000.0);
-  Vec3<double> RPC_Q_theta = Vec3<double>(5000.0, 10000.0, 2500.0);
-  Vec3<double> RPC_Q_dp = Vec3<double>(2500.0, 2500.0, 500.0);
-  Vec3<double> RPC_Q_dtheta = Vec3<double>(2.5, 2.5, 50.0);
-  Vec3<double> RPC_R_r = Vec3<double>(350000.0, 350000.0, 350000.0);
-  Vec3<double> RPC_R_f = Vec3<double>(0.001, 0.001, 0.001);
-  Vec3<double> RPC_H_r_trans = Vec3<double>(1.0, 2.0, 1.0);
-  Vec3<double> RPC_H_r_rot = Vec3<double>(1.0, 1.0, 0.0);
-  Vec3<double> RPC_H_theta0 = Vec3<double>(1.25, 0.0, 0.0);
-  Vec3<double> RPC_H_phi0 = Vec3<double>(-0.3, 0.02, 0.0);
-  double RPC_mass = 9.0;
-  Vec3<double> RPC_inertia = Vec3<double>(0.07, 0.26, 0.242);
-  Vec3<double> RPC_gravity = Vec3<double>(0.0, 0.0, -9.81);
-  double RPC_mu = 0.5;
-  Vec3<double> RPC_filter = Vec3<double>(0.5, 0.1, 0.0);
-  double RPC_use_pred_comp = 1.0;
-  double RPC_use_async_filt = 1.0;
-  double RPC_visualize_pred = 1.0;
-  double RPC_use_separate = 1.0;
-
-  Vec3<double> des_p = Vec3<double>(0.0, 0.0, 0.26);
-  Vec3<double> des_theta = Vec3<double>(0.0, 0.0, 0.0);
-  Vec3<double> des_dp = Vec3<double>(0.0, 0.0, 0.0);
-  Vec3<double> des_dtheta = Vec3<double>(0.0, 0.0, 0.0);
-  Vec3<double> des_theta_max = Vec3<double>(0.0, 0.4, 0.0);
-  Vec3<double> des_dp_max = Vec3<double>(1.0, 0.5, 0.0);
-  Vec3<double> des_dtheta_max = Vec3<double>(0.0, 0.0, 3.0);
-
-  double gait_type = 4.0;
-  double gait_period_time = 0.5;
-  double gait_switching_phase = 0.5;
-  double gait_override = 4.0;
-  double gait_max_leg_angle = 15.0;
-  double gait_max_stance_time = 0.25;
-  double gait_min_stance_time = 0.1;
 };
 
 }  // namespace quadruped

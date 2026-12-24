@@ -6,10 +6,6 @@ data/current/
 *.mat
 MUJOCO_LOG.TXT
 
-# Transient config stubs written at evaluation/training time
-config/robots/sim/_eval_force_stub.toml
-config/robots/sim/_train_force_*.toml
-
 # Python
 __pycache__/
 *.pyc

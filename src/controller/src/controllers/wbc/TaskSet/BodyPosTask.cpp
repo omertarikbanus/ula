@@ -1,9 +1,7 @@
 #include "controllers/wbc/WBC_Ctrl/TaskSet/BodyPosTask.hpp"
 // (X, Y, Z)
-#include <Configuration.h>
 #include <dynamics/FloatingBaseModel.h>
 #include <dynamics/Quadruped.h>
-#include <utilities/Utilities_print.h>
 
 template <typename T>
 BodyPosTask<T>::BodyPosTask(const FloatingBaseModel<T>* robot)
@@ -42,20 +40,6 @@ bool BodyPosTask<T>::_UpdateCommand(const void* pos_des, const DVec<T>& vel_des,
                      _Kd[i] * (TK::vel_des_[i] - curr_vel[i + 3]) +
                      TK::acc_des_[i];
   }
-  // Quat<T> quat = _robot_sys->_state.bodyOrientation;
-  // Mat3<T> Rot = ori::quaternionToRotationMatrix(quat);
-  // TK::pos_err_ = Rot * TK::pos_err_;
-  // TK::vel_des_ = Rot * TK::vel_des_;
-  // TK::acc_des_ = Rot * TK::acc_des_;
-
-  // printf("[Body Pos Task]\n");
-  // pretty_print(acc_des, std::cout, "acc_des");
-  // pretty_print(TK::pos_err_, std::cout, "pos_err_");
-  // pretty_print(curr_vel, std::cout, "curr_vel");
-  // pretty_print(*pos_cmd, std::cout, "pos cmd");
-  // pretty_print(TK::op_cmd_, std::cout, "op cmd");
-  // pretty_print(TK::vel_des_, std::cout, "vel des");
-  // pretty_print(TK::Jt_, std::cout, "Jt");
 
   return true;
 }
@@ -65,9 +49,6 @@ bool BodyPosTask<T>::_UpdateTaskJacobian() {
   Quat<T> quat = _robot_sys->_state.bodyOrientation;
   Mat3<T> Rot = ori::quaternionToRotationMatrix(quat);
   TK::Jt_.block(0, 3, 3, 3) = Rot.transpose();
-  // TK::Jt_.block(0,3, 3,3) = Rot;
-  // pretty_print(TK::Jt_, std::cout, "Jt");
-  // TK::Jt_.block(0,3, 3,3) = Rot*TK::Jt_.block(0,3,3,3);
   return true;
 }
 
@@ -76,5 +57,4 @@ bool BodyPosTask<T>::_UpdateTaskJDotQdot() {
   return true;
 }
 
-template class BodyPosTask<double>;
 template class BodyPosTask<float>;

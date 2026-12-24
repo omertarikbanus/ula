@@ -376,18 +376,6 @@ def cell_meta_dict(spec, controller_tag: str,
         # survival on one cell, so a cell measured under one semantics must
         # never be reused for the other by --skip-existing.
         "push_semantics": getattr(spec, "push_semantics", "add"),
-        # Recorded but deliberately NOT identity-bearing, unlike
-        # push_semantics. On the pooled path `randomize_init` used to mean
-        # commanded-speed jitter alone and now also covers base pose and joint
-        # angles, so the key says what was actually perturbed. It does not gate
-        # --skip-existing because the perturbation it adds is the one
-        # initstate.py measured as NOT surviving to push time (two seeds agree
-        # to 4e-4 m/s in lateral velocity at t = 7 s). push_semantics gates
-        # because its measured effect reaches 50 survival points; this one's is
-        # in the fourth decimal. Gating on it would invalidate every existing
-        # cell over a difference the harness cannot resolve. Same call, and the
-        # same reasoning, as observation_dim in runner.py.
-        "init_perturbation": getattr(spec, "init_perturbation", None),
         "force_N": round(spec.force_magnitude, 4),
         "force_vector_N": [round(fx, 4), round(fy, 4), round(fz, 4)],
         "force_vector_frame": spec.frame,

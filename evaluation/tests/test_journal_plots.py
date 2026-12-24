@@ -37,7 +37,7 @@ def test_mean_across_cells_averages_every_matching_disturbance_cell():
         # A different metric/controller must not leak into the average.
         _long_row("wbic", "recovery_energy_excess_positive_J", 999.0,
                  condition="disturbance", cell="fwd_08Ns", direction="fwd", impulse="8.0"),
-        _long_row("rl_X", "recovery_energy_excess_abs_J", 500.0,
+        _long_row("rl_ours", "recovery_energy_excess_abs_J", 500.0,
                  condition="disturbance", cell="fwd_08Ns", direction="fwd", impulse="8.0"),
     ]
 
@@ -54,9 +54,9 @@ def test_mean_across_cells_returns_none_when_nothing_matches():
 
 def test_fig_tracking_skips_and_writes_nothing_when_all_nan(tmp_path, capsys):
     rows = [_long_row("wbic", "tracking_pos_rmse_x_m", None),
-            _long_row("rl_X", "tracking_pos_rmse_x_m", None)]
+            _long_row("rl_ours", "tracking_pos_rmse_x_m", None)]
 
-    wrote = JP.fig_tracking(rows, ["wbic", "rl_X"], tmp_path / "fig")
+    wrote = JP.fig_tracking(rows, ["wbic", "rl_ours"], tmp_path / "fig")
 
     assert wrote is False
     assert list(tmp_path.glob("*")) == []
@@ -67,12 +67,12 @@ def test_fig_tracking_writes_real_files_with_usable_data(tmp_path):
     rows = []
     for axis in ("x", "y", "z"):
         rows.append(_long_row("wbic", f"tracking_pos_rmse_{axis}_m", 0.05, lo=0.04, hi=0.06))
-        rows.append(_long_row("rl_X", f"tracking_pos_rmse_{axis}_m", 0.07, lo=0.06, hi=0.08))
+        rows.append(_long_row("rl_ours", f"tracking_pos_rmse_{axis}_m", 0.07, lo=0.06, hi=0.08))
     for axis in ("roll", "pitch", "yaw"):
         rows.append(_long_row("wbic", f"tracking_rpy_rmse_{axis}_rad", 0.02))
-        rows.append(_long_row("rl_X", f"tracking_rpy_rmse_{axis}_rad", 0.03))
+        rows.append(_long_row("rl_ours", f"tracking_rpy_rmse_{axis}_rad", 0.03))
 
-    wrote = JP.fig_tracking(rows, ["wbic", "rl_X"], tmp_path / "fig")
+    wrote = JP.fig_tracking(rows, ["wbic", "rl_ours"], tmp_path / "fig")
 
     assert wrote is True
     assert (tmp_path / "fig.pdf").is_file()
@@ -80,7 +80,7 @@ def test_fig_tracking_writes_real_files_with_usable_data(tmp_path):
 
 
 def test_fig_effort_skips_when_no_torque_or_power_data(tmp_path, capsys):
-    wrote = JP.fig_effort([], ["wbic", "rl_X"], tmp_path / "fig")
+    wrote = JP.fig_effort([], ["wbic", "rl_ours"], tmp_path / "fig")
     assert wrote is False
     assert list(tmp_path.glob("*")) == []
     assert "skipping fig_effort" in capsys.readouterr().out

@@ -50,40 +50,12 @@ void LegController<T>::zeroCommand() {
   for (auto& cmd : commands) {
     cmd.zero();
   }
-  _legsEnabled = false;
 }
 
-/*!
- * Set the leg to edamp.  This overwrites all command data and generates an
- * emergency damp command using the given gain. For the mini-cheetah, the edamp
- * gain is Nm/(rad/s), and for the Cheetah 3 it is N/m. You still must call
- * updateCommand for this command to end up in the low-level command data!
- */
-template <typename T>
-void LegController<T>::edampCommand(RobotType robot, T gain) {
-  zeroCommand();
-  if (robot == RobotType::CHEETAH_3) {
-    for (int leg = 0; leg < 4; leg++) {
-      for (int axis = 0; axis < 3; axis++) {
-        commands[leg].kdCartesian(axis, axis) = gain;
-      }
-    }
-  } else {  // mini-cheetah
-    for (int leg = 0; leg < 4; leg++) {
-      for (int axis = 0; axis < 3; axis++) {
-        commands[leg].kdJoint(axis, axis) = gain;
-      }
-    }
-  }
-}
-
-template struct LegControllerCommand<double>;
 template struct LegControllerCommand<float>;
 
-template struct LegControllerData<double>;
 template struct LegControllerData<float>;
 
-template class LegController<double>;
 template class LegController<float>;
 
 /*!

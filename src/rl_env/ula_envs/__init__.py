@@ -4,7 +4,7 @@ Importing this package registers the task ids with EnvPool:
 
     import envpool
     import ula_envs  # noqa: F401
-    env = envpool.make("QuadrupedWBC-v1", env_type="gymnasium", num_envs=4)
+    env = envpool.make("QuadrupedWBC-v3", env_type="gymnasium", num_envs=4)
 """
 
 from envpool.python.api import py_env

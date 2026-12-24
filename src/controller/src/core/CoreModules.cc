@@ -1,5 +1,11 @@
 /*
- * Copyright (C) 2026 Ömer Tarık Banuş
+ * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
+ *
+ * This file is part of the RoboMETU robot control software library
+ * collection. Unauthorized copying of this file, via any medium is
+ * strictly prohibited.
+ *
+ * Changes: Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #include "rtcore/ModuleManager.hh"
@@ -52,13 +58,13 @@ void AddCoreModules( ModuleManager *mgr ) {
   CREATE_MODULE(mgr, quadruped::MdlWBIC, _wbic);
   CREATE_MODULE(mgr, quadruped::MdlStandUp, _standUp);
   // RL deployment modules: inert unless [rl_policy] is enabled and the
-  // Supervisor grabs them in RL_LOCOMOTION (docs/GO2_HARDWARE_MODE_PLAN.md
-  // §7). Created unconditionally like the other behavioral modules so the
+  // Supervisor grabs them in RL_LOCOMOTION (docs/go2.md).
+  // Created unconditionally like the other behavioral modules so the
   // supervisor binary and RLPipelineRuntime share one creation path.
   CREATE_MODULE(mgr, quadruped::MdlRLPolicy, _rlPolicy);
   CREATE_MODULE(mgr, quadruped::MdlRLJointPD, _rlJointPD);
   // Safety gate (fall detection + deadman): always active, not a behavior
-  // the supervisor engages -- see docs/GO2_HARDWARE_READINESS_AUDIT.md B3.
+  // the supervisor engages (see docs/go2.md).
   CREATE_MODULE(mgr, quadruped::MdlGo2Safety, _go2Safety);
 }
 

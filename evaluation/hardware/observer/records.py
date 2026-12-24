@@ -492,11 +492,10 @@ def _latch_name(value, table: Dict[int, str]) -> Optional[str]:
     return _enum_name(table, value)
 
 
-def frame_from_status(obj: dict, *, demo_default: bool = False
-                      ) -> Tuple[Optional[Frame], Optional[str]]:
+def frame_from_status(obj: dict) -> Tuple[Optional[Frame], Optional[str]]:
     """Map one decoded status object.  Returns (frame, error).
 
-    The record contract is documented in OBSERVER.md.  Unknown keys are
+    See docs/go2.md for an example. Unknown keys are
     ignored; a record without a finite ``t`` is rejected with an error.
     """
     t = _finite(obj.get("t") if isinstance(obj, dict) else None)
@@ -596,9 +595,7 @@ def frame_from_status(obj: dict, *, demo_default: bool = False
         faults=tuple(str(f) for f in faults) if faults else (
             estop_bit_names(estop) if estop is not None else None),
     )
-    demo = _bool(obj.get("demo"))
-    if demo is None:
-        demo = demo_default
+    demo = _bool(obj.get("demo")) or False
 
     return Frame(
         t=t,

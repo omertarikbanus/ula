@@ -12,29 +12,26 @@ column in the master table is fitted the same way: Firth-penalised logistic
 over all rungs, stratified bootstrap CI.
 
     # add a model from a finished sweep
-    python3 master_j50.py add --run 20260908-... --tag rl_X --model Gamma5
+    python3 master_j50.py add --run 20260908-... --tag rl_ours --model pi_01
 
     # re-render the markdown from the CSV
     python3 master_j50.py render
 
     # drop a model (e.g. superseded measurement)
-    python3 master_j50.py remove --model Gamma5
+    python3 master_j50.py remove --model pi_01
 """
 from __future__ import annotations
 
 import argparse
 import csv
 import datetime as _dt
-import os
 import sys
 from pathlib import Path
 
-EVAL_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(EVAL_DIR))
-if __package__:
-    from .core import results as R
-else:
-    from core import results as R
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repository root
+
+from evaluation.core import results as R  # noqa: E402
+from evaluation.core.forces import DIR_LABEL  # noqa: E402
 
 ANALYSIS_DIR = R.ANALYSIS_DIR
 MASTER_CSV = ANALYSIS_DIR / "master_j50.csv"
@@ -44,9 +41,6 @@ FIELDS = ["model", "direction", "J50_Ns", "ci_lo_Ns", "ci_hi_Ns", "slope",
           "n_runs", "source_run", "tag", "date_added", "notes"]
 
 DIRS = ["fwd", "back", "left", "right", "up", "down"]
-DIR_LABEL = {"fwd": "Forward (+X)", "back": "Backward (-X)",
-             "left": "Left (+Y)", "right": "Right (-Y)",
-             "up": "Up (+Z)", "down": "Down (-Z)"}
 
 
 def _load() -> list[dict]:
@@ -75,8 +69,7 @@ def _model_order(rows: list[dict]) -> list[str]:
 
 def add(args) -> int:
     """Fit `--run`/`--tag` with j50.py and append it as a new model column."""
-    sys.path.insert(0, str(EVAL_DIR))
-    import j50  # noqa: E402  — same fitting code every column is built from
+    from evaluation import j50   # same fitting code every column is built from
 
     scratch = ANALYSIS_DIR / "j50_table.csv"
     # j50.py writes this scratch path; snapshot whatever is there so a failed
@@ -199,9 +192,9 @@ def main(argv=None) -> int:
 
     a = sub.add_parser("add", help="fit a run and add it as a model column")
     a.add_argument("--run", required=True, help="results run folder")
-    a.add_argument("--model", required=True, help="column name, e.g. Gamma5")
-    a.add_argument("--tag", default="rl_X",
-                   help="controller tag inside the run (default rl_X; 'wbic' for the baseline)")
+    a.add_argument("--model", required=True, help="column name, e.g. pi_01")
+    a.add_argument("--tag", default="rl_ours",
+                   help="controller tag inside the run (default rl_ours; 'wbic' for the baseline)")
     a.add_argument("--draws", type=int, default=1000)
     a.add_argument("--seed", type=int, default=0)
     a.add_argument("--source-label", default=None,

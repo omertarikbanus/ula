@@ -1,5 +1,4 @@
 #include "controllers/wbc/WBIC/KinWBC.hpp"
-#include <utilities/Utilities_print.h>
 #include <utilities/pseudoInverse.h>
 
 template <typename T>
@@ -88,4 +87,3 @@ void KinWBC<T>::_PseudoInverse(const DMat<T> J, DMat<T>& Jinv) {
 }
 
 template class KinWBC<float>;
-template class KinWBC<double>;

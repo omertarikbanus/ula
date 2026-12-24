@@ -21,9 +21,6 @@ MUJOCO_LOG.TXT
 /src/controller/data/current/
 *.mat
 
-# Generated Doxygen output
-/docs/controller/doc/html/
-
 # OS and test caches
 .DS_Store
 .pytest_cache/

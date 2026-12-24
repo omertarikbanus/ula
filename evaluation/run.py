@@ -26,38 +26,21 @@ import argparse
 import sys
 from pathlib import Path
 
-# ``python3 run.py ...`` is the documented entrypoint, so make the repository
-# root importable even when the working directory is ``evaluation/``.  Package
-# imports continue to work without this branch.
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-# simulator_lock.py lives in src/controller (monorepo layout)
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src" / "controller"))
+# The repository root (for `evaluation`) and src/controller (simulator_lock.py).
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "src" / "controller")]
 
-from simulator_lock import LockBusyError, SimulatorLock
-if __package__:
-    from . import checkpoint_screen
-    from .core.controllers import is_wbic_spec
-else:
-    import checkpoint_screen
-    from core.controllers import is_wbic_spec
-
-if __package__:
-    from .tests import ablation as ablation_test
-    from .tests import inspect as inspect_test
-    from .tests import random_disturbance as random_test
-    from .tests import robustness as robustness_test
-    from .tests import sweep as sweep_test
-else:
-    from tests import ablation as ablation_test
-    from tests import inspect as inspect_test
-    from tests import random_disturbance as random_test
-    from tests import robustness as robustness_test
-    from tests import sweep as sweep_test
+from simulator_lock import LockBusyError, SimulatorLock  # noqa: E402
+from evaluation.core.controllers import is_wbic_spec  # noqa: E402
+from evaluation.tests import ablation as ablation_test  # noqa: E402
+from evaluation.tests import inspect as inspect_test  # noqa: E402
+from evaluation.tests import random_disturbance as random_test  # noqa: E402
+from evaluation.tests import robustness as robustness_test  # noqa: E402
+from evaluation.tests import sweep as sweep_test  # noqa: E402
 
 
 SIMULATOR_TESTS = frozenset(
-    {"sweep", "probe", "modest", "ablation", "inspect", "random", "robustness", "select"})
+    {"sweep", "probe", "ablation", "inspect", "random", "robustness"})
 
 
 def _add_probe(p):
@@ -68,21 +51,8 @@ def _add_probe(p):
                    test_name="probe")
 
 
-def _add_modest(p):
-    """Modest = a legacy force-pulse preview, retained for reproduction.
-
-    Its impulse grid brackets the cliffs in the superseded force-pulse study.
-    It is not the final paper protocol; use an explicitly frozen common
-    velocity ladder and 100 episodes per cell for final collection.
-    """
-    sweep_test.add_args(p)
-    p.set_defaults(impulses="2,4,6,8,12,16,24", runs=6, test_name="modest")
-
-
 def _dispatch(args):
-    if args.test == "select":
-        return checkpoint_screen.run(args)
-    if args.test in ("sweep", "probe", "modest"):
+    if args.test in ("sweep", "probe"):
         return sweep_test.run(args)
     if args.test == "ablation":
         return ablation_test.run(args)
@@ -93,16 +63,10 @@ def _dispatch(args):
     if args.test == "robustness":
         return robustness_test.run(args)
     if args.test == "plot":
-        if __package__:
-            from . import plot
-        else:
-            import plot
+        from evaluation import plot
         return plot.main(["--test", args.run] if args.run else [])
     if args.test == "analyse":
-        if __package__:
-            from . import journal_metrics
-        else:
-            import journal_metrics
+        from evaluation import journal_metrics
         argv = []
         if args.run:
             argv += ["--run", args.run]
@@ -117,11 +81,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="run.py", description="Quadruped disturbance-recovery evaluation harness")
     sub = ap.add_subparsers(dest="test", required=True)
-    checkpoint_screen.add_args(sub.add_parser("select", help="screen saved checkpoints on six directions"))
 
     sweep_test.add_args(sub.add_parser("sweep", help="directional disturbance sweep"))
     _add_probe(sub.add_parser("probe", help="quick disturbance-range finder"))
-    _add_modest(sub.add_parser("modest", help="legacy force-pulse preview"))
     ablation_test.add_args(sub.add_parser("ablation", help="toggle a feature on/off"))
     inspect_test.add_args(sub.add_parser("inspect", help="scan one parameter"))
     random_test.add_args(sub.add_parser(

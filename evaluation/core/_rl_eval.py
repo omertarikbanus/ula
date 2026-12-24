@@ -24,24 +24,23 @@ from pathlib import Path
 
 import numpy as np
 
-# Reuse EnvPool source helpers; do NOT add the source root (shadows the wheel).
+# The training helpers (`common`).
 EXAMPLES_DIR = Path("/app/src/training")
 if str(EXAMPLES_DIR) not in sys.path:
     sys.path.insert(0, str(EXAMPLES_DIR))
-# The evaluation core lives alongside this file; import metrics for shared logic.
-# Put the evaluation/ dir on the path so `core.*` imports resolve (matches how
-# runner.py references its siblings), consistent host- and container-side.
-EVAL_DIR = Path(__file__).resolve().parent.parent   # .../evaluation
-if str(EVAL_DIR) not in sys.path:
-    sys.path.insert(0, str(EVAL_DIR))
+# This file runs as a script, so put the repository root on the path for
+# `evaluation.core`.
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from common import setup_environment, load_model_and_normalization  # noqa: E402
-from core import metrics as M  # noqa: E402
-from core import results as R  # noqa: E402
-from core import trace as T  # noqa: E402
-from core import initstate as I  # noqa: E402
-from core.forces import RL_BASE_CONFIG  # noqa: E402
-from core._obs_adapter import ObsWidthAdapter, checkpoint_obs_dim  # noqa: E402
+from evaluation.core import metrics as M  # noqa: E402
+from evaluation.core import results as R  # noqa: E402
+from evaluation.core import trace as T  # noqa: E402
+from evaluation.core import initstate as I  # noqa: E402
+from evaluation.core.forces import RL_BASE_CONFIG  # noqa: E402
+from evaluation.core._obs_adapter import ObsWidthAdapter, checkpoint_obs_dim  # noqa: E402
 
 RL_LOG_SRC = Path("/app/data/current/logs.csv")
 # One env step is frame_skip(5) x 2 ms = 10 ms of sim time, so the horizon must
@@ -49,10 +48,7 @@ RL_LOG_SRC = Path("/app/data/current/logs.csv")
 # late-onset episode as a fall purely because the log ends early. Onset is
 # gated to ONSET_CYCLE whole gait cycles, which lands near 7.5 s and needs
 # 7.5 + 5.5 + margin.
-EVALUATION_MAX_STEPS = 1550
-# Policy rate: controller_dt = 0.002 s with decimation 5 -> 100 Hz, so the
-# 1550-step evaluation window is 15.5 s.
-EVAL_STEPS_PER_SECOND = 100.0
+EVALUATION_MAX_STEPS = 1550          # 15.5 s
 CONFIG_DIR = Path("/app/src/controller/config/robots/sim")
 
 
@@ -81,14 +77,12 @@ SUMMARY_COLS = (["episode"] + M.METRIC_KEYS + M.RL_ACTION_KEYS
                 + ["ep_reward", "ep_steps"] + PREPUSH_COLS)
 
 
-# Observation width -> task id. The WBIC env serves both natively, so a
-# checkpoint is evaluated on the env whose width it was trained on and the
-# adapter never engages. Anything else (a pre-Gamma1 46-dim checkpoint, say)
-# falls back to the default env plus the adapter, as before.
+# Observation width -> task id: a checkpoint is evaluated on the env whose width
+# it was trained on. Any other width falls back to the default env plus
+# ObsWidthAdapter.
 OBS_DIM_TO_ENV = {
     48: "QuadrupedPD-v1",
     54: "QuadrupedWBC-v0",
-    61: "QuadrupedWBC-v1",
     93: "QuadrupedWBC-v2",
     105: "QuadrupedWBC-v3",
 }
@@ -212,10 +206,8 @@ def _make_env(config_path, overlay, seed, model_path, vecnorm_path, num_envs=1,
                        if env_name in ("QuadrupedWBC-v2", "QuadrupedWBC-v3")
                        else {})},
     )
-    # Reconcile observation width before VecNormalize is applied. With the env
-    # chosen by width above this is normally a no-op; it remains as the fallback
-    # for a checkpoint whose width no task id serves. The actor provably ignores
-    # 54-60, so padding reproduces its true input exactly.
+    # Reconcile observation width before VecNormalize is applied. A no-op unless
+    # no task id serves the checkpoint's width (see _obs_adapter).
     have = int(env.observation_space.shape[0])
     if want is not None and want != have:
         print(f"[obs] checkpoint expects {want}, env emits {have}; "
@@ -224,7 +216,6 @@ def _make_env(config_path, overlay, seed, model_path, vecnorm_path, num_envs=1,
 
     model, env = load_model_and_normalization(
         model_path=model_path, env=env, vecnormalize_path=vecnorm_path,
-        auto_detect_vecnorm=False,
     )
     return model, env
 
@@ -368,11 +359,9 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
 
     Per-episode variation comes from the simulator's own per-env force seed
     (`external_force_seed + env_id`), which gives every env a different push
-    onset and spawn height. What this path does NOT do is vary the commanded
-    speed per episode the way initstate.py does for the serial path -- one
-    config serves the whole pool -- so treat the run count as a sample over
-    push phase, not over (phase, speed). initstate.py's own docstring calls
-    gait phase the dominant free variable at push time.
+    onset, and, with --randomize-init, from the env's per-episode jitter of the
+    initial state and commanded speed (see _make_env). The Rudin env always
+    jitters the commanded speed.
     """
     n = args.runs
     # Logging is gated to env_id == 0 in RLPipelineRuntime, so a pooled run
@@ -381,10 +370,8 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
     # The commanded speed MUST be pinned here exactly as the serial path pins
     # it via initstate.lines_for(): envpool.toml leaves
     # policy_random_velocity_enabled on, which redraws the command in [0, 1.0]
-    # every reset. Left at the default this cell measures a different task
-    # (survival came out 6-7/20 against the serial path's 2/20 before this was
-    # added). One config serves the whole pool, so the speed is the nominal
-    # value for every env rather than initstate's per-episode +-0.05 jitter.
+    # every reset, a different task. One config serves the whole pool, so it
+    # holds the nominal speed; the env adds the per-episode jitter.
     rsl = is_rsl_checkpoint(model_path)
     if rsl:
         # Command, noise and resets are env options for this task; the stub
@@ -417,7 +404,6 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
         times = np.zeros(n)
         last_times = np.full(n, np.nan)
         delivered = np.zeros(n)
-        common_fall_free = np.ones(n, dtype=bool)
         completed = np.zeros(n, dtype=bool)
         # Lightweight tracking diagnostics from existing telemetry. These are
         # over the observed portion of the scoring window (falls have shorter
@@ -459,7 +445,6 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
                         and onsets[i] <= t <= onsets[i] + M.T_EVAL):
                     fell[i] = True
                     fall_times[i] = t
-                    common_fall_free[i] = False
                 completed[i] = onsets[i] >= 0 and t >= onsets[i] + M.T_EVAL
                 finished[i] = bool(done_arr[i]) or completed[i]
         for i in range(n):
@@ -469,7 +454,7 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
             m["ep_steps"] = int(steps[i])
             m["ep_reward"] = float(rewards[i])
             m["onset_time"] = float(onsets[i]) if onsets[i] >= 0 else float("nan")
-            m["survived"] = int(completed[i] and common_fall_free[i])
+            m["survived"] = int(completed[i] and not fell[i])
             m["failure_criterion"] = M.COMMON_FALL_VERSION
             m["completed_horizon"] = int(completed[i])
             m["failure_reason"] = ("none" if m["survived"] else
@@ -489,14 +474,11 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
             "initialization": "nominal", "speed_mps": _ref_speed(args),
             "integration": (f"{1.0 / step_dt:.0f} Hz rectangular magnitude integral; "
                             "allow one sample tolerance"),
-            "episodes": [dict({"episode": int(i+1), "onset_time": float(onsets[i]),
-                               "end_time": float(times[i]),
-                               "delivered_impulse_Ns": float(delivered[i]),
-                               "survived": bool(completed[i] and common_fall_free[i]),
-                               "failure_criterion": M.COMMON_FALL_VERSION},
-                              **({"recipe_fall_in_window": bool(fell[i]),
-                                  "survived_recipe_rule": bool(completed[i] and not fell[i])}
-                                 if rsl else {}))
+            "episodes": [{"episode": int(i+1), "onset_time": float(onsets[i]),
+                          "end_time": float(times[i]),
+                          "delivered_impulse_Ns": float(delivered[i]),
+                          "survived": bool(completed[i] and not fell[i]),
+                          "failure_criterion": M.COMMON_FALL_VERSION}
                          for i in range(n)]
         }, indent=2) + "\n")
         sf.flush(); os.fsync(sf.fileno())
@@ -504,12 +486,9 @@ def _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir):
         sf.flush(); os.fsync(sf.fileno()); sf.close()
         _release(model, env)
         gc.collect(); time.sleep(2.0)
-    n_surv = int(np.sum(completed & common_fall_free))
+    n_surv = int(np.sum(completed & ~fell))
     print(f"\nSummary -> {out_dir / 'summary.csv'}")
     print(f"  Survival: {100.0 * n_surv / n:.1f}%  ({n_surv}/{n})")
-    if rsl:
-        n_rec = int(np.sum(completed & ~fell))
-        print(f"  Survival (legged_gym fall rule): {100.0 * n_rec / n:.1f}%  ({n_rec}/{n})")
 
 
 def main():
@@ -542,9 +521,6 @@ def main():
                          "anchor is 0.7.")
     ap.add_argument("--action-ablation", choices=ACTION_ABLATIONS,
                     default="none", help="neutralize one learned command group")
-    ap.add_argument("--run-past-unhealthy", action="store_true",
-                    help="deprecated compatibility flag; paper evaluations "
-                         "always run the full common scoring window")
     args = ap.parse_args()
 
     stub_text = base64.b64decode(args.stub_b64).decode()

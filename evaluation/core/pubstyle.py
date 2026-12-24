@@ -7,15 +7,12 @@ sequential ramp, so every figure script (plot.py, j50.py, journal_plots.py)
 renders as one visual system instead of drifting per-script defaults.
 
 Palette provenance: the categorical hexes and the sequential blue ramp are the
-dataviz-skill reference palette (references/palette.md), checked with
-scripts/validate_palette.js. Slots 1-3 (B, X, Y -- the controllers in the
-paper's main comparison) pass the ALL-PAIRS categorical check in both light
-and dark mode (light: worst CVD ΔE 9.2, worst normal-vision ΔE 24.0; dark:
-9.4 / 20.9) -- the strict test needed because any two lines/bars can sit next
-to each other. Slots 4-5 (Z, Z2 -- optional ablation series, not part of the
-three-way comparison) only clear the weaker ADJACENT-pair check, so they
-always carry a distinct marker + dash on top of hue: identity never depends on
-color alone once a 4th or 5th series is on the same axes.
+dataviz-skill reference palette, checked with
+scripts/validate_palette.js. The three controller colors pass the ALL-PAIRS
+categorical check in both light and dark mode (light: worst CVD ΔE 9.2, worst
+normal-vision ΔE 24.0; dark: 9.4 / 20.9) -- the strict test needed because any
+two lines/bars can sit next to each other. Each series also has its own marker
+and dash, so identity never depends on color alone.
 """
 
 from __future__ import annotations
@@ -24,7 +21,7 @@ from pathlib import Path
 
 import matplotlib as mpl
 
-# --- chart chrome (palette.md "Chart chrome & ink", light surface) ---------
+# --- chart chrome (light surface) -----------------------------------------
 # Print pages are pure white, not the app's off-white #fcfcfb chart surface;
 # every other chrome token (gridline, ink) is the palette's light-mode value.
 SURFACE = "#ffffff"
@@ -36,62 +33,23 @@ BASELINE = "#c3c2b7"           # axis / baseline rule
 
 # --- categorical registry: one entry per controller key ---------------------
 # (label, color, marker, dash-pattern).
-#
-# The paper's three arms are kim / rudin / ours. They deliberately reuse the
-# colour+marker+dash slots that were all-pairs validated for the old B/X/Y
-# three-way comparison (validate_palette.js slots 1-3), so the validation still
-# holds and printed/CVD separation is unchanged -- only the labels moved.
-#
-# The legacy keys below them are kept so historical figures still re-render;
-# they are NOT arms in this paper. See core/controllers.py RETIRED.
 CONTROLLER_STYLE = {
-    # --- the paper's three arms (validated slots 1-3) ---
     "kim":   ("Kim et al.",   "#2a78d6", "o", "-"),
     "ours":  ("Ours",         "#eb6834", "s", "--"),
     "rudin": ("Rudin et al.", "#1baf7a", "^", "-."),
-    # --- legacy keys, historical figures only ---
-    "B":  ("WBC+MPC (baseline)",           "#2a78d6", "o", "-"),
-    "X":  ("RL, force-trained",            "#eb6834", "s", "--"),
-    "Y":  ("RL, no-force-trained",         "#1baf7a", "^", "-."),
-    "Z":  ("RL, W=10+fz250 (260804)",      "#eda100", "D", ":"),
-    "Z2": ("RL, fz=70N vertical, 20M (260804)", "#e87ba4", "v", (0, (3, 1, 1, 1))),
-    # Colour validated against every series above: worst-case separation is
-    # deutan dE 14.1 (vs Y) and normal-vision dE 19.1 (vs Z2), both clear of
-    # the 8 / 15 floors. A purple was tried first and failed hard against the
-    # baseline blue (deutan dE 2.7).
-    "Beta":  ("RL over WBIC (Beta1)", "#00868b", "X", (0, (5, 2))),
-    "Beta2": ("RL over WBIC (Beta2)", "#7a4fb5", "*", (0, (1, 1))),
-    "Beta3": ("RL over WBIC (Beta3)", "#a83f6e", "P", (0, (5, 1))),
-    # Adjacent to Beta3 in the series list (its direct predecessor) and clears
-    # that pair easily: dE 26.8 normal-vision, 12.7/20.4 CVD. Weak against Y
-    # specifically (dE 11.0 normal-vision -- both read as "muted green" despite
-    # a 70 degree hue difference) but Gamma1 and Y never appear in the same
-    # comparison (Beta-line progression vs the older X/Y force-ablation), and
-    # every other neighbor (Z, B) passes clean -- see validate_palette.js.
-    "Gamma1": ("RL over WBIC (Gamma1)", "#6b8e23", "h", (0, (2, 2))),
 }
 # results-dir tag -> controller key, for scripts that only carry the tag.
-# "wbic" maps to the current arm, not the legacy "B" entry: the tag is storage
-# (the saved baseline directory is named that and cannot be renamed without
-# breaking j50.py), while the key selects the paper-facing label.
-TAG_TO_KEY = {"wbic": "kim", "rl_rudin": "rudin", "rl_ours": "ours",
-              "rl_X": "X", "rl_Y": "Y", "rl_Z": "Z", "rl_Z2": "Z2",
-              "rl_Beta": "Beta", "rl_Beta2": "Beta2", "rl_Beta3": "Beta3",
-              "rl_Gamma1": "Gamma1"}
+TAG_TO_KEY = {"wbic": "kim", "rl_rudin": "rudin", "rl_ours": "ours"}
 
-# Legacy MSc-thesis label override (thesis=True in controller_style() or
-# apply_style() callers). Keep the baseline wording, but describe the proposed
-# method by its full hierarchical residual-learning interface rather than only
-# one of its action channels. Color, marker, and dash are unchanged.
+# MSc-thesis label override (thesis=True in controller_style()): describes the
+# proposed method by its full hierarchical residual-learning interface rather
+# than only one of its action channels. Color, marker, and dash are unchanged.
 THESIS_CONTROLLER_LABEL = {
     "kim": "Baseline (WBC+MPC)",
     "ours": "Proposed (hierarchical residual)",
-    "B": "Baseline (WBC+MPC)",
-    "X": "Proposed (hierarchical residual)",
-    "Beta3": "Proposed (hierarchical residual)",
 }
 
-# --- sequential ramp (palette.md "Sequential hue": blue, steps 100->700) ---
+# --- sequential blue ramp -------------------------------------------------
 # For magnitude heatmaps (e.g. survival %) -- never a rainbow/diverging cmap
 # for a plain 0..max quantity with no meaningful "neutral" midpoint.
 SEQUENTIAL_BLUE_STEPS = [
@@ -100,8 +58,7 @@ SEQUENTIAL_BLUE_STEPS = [
     "#184f95", "#104281", "#0d366b",
 ]
 
-# Common journal column widths (inches); adjust per venue if needed.
-FIG_WIDTH_1COL_IN = 3.5
+# Two-column journal width (inches); adjust per venue if needed.
 FIG_WIDTH_2COL_IN = 7.16
 # msc-thesis body text width: measured directly off the compiled thesis.pdf
 # (metu.cls, documentclass ms/12pt/oneandhalf) via the widest text block
@@ -172,11 +129,10 @@ def sequential_cmap(name: str = "pub_seq_blue"):
 
 
 def controller_style(key_or_tag: str, thesis: bool = False):
-    """(label, color, marker, dash) for a controller KEY ('X') or tag ('rl_X').
+    """(label, color, marker, dash) for a controller KEY ('ours') or tag ('rl_ours').
 
-    thesis=True swaps in THESIS_CONTROLLER_LABEL for B/X (falls back to the
-    normal paper label for any other key, e.g. Y/Z/Z2 ablations that never
-    appear in the thesis's 2-way comparison)."""
+    thesis=True swaps in THESIS_CONTROLLER_LABEL for kim/ours (rudin, which is
+    not in the thesis's 2-way comparison, keeps its paper label)."""
     key = TAG_TO_KEY.get(key_or_tag, key_or_tag)
     label, color, marker, dash = CONTROLLER_STYLE[key]
     if thesis and key in THESIS_CONTROLLER_LABEL:

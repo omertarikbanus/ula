@@ -1,9 +1,5 @@
 /*
- * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium, is
- * strictly prohibited.
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #ifndef OPERATOR_SNAPSHOT_INPUT_HH
@@ -89,7 +85,6 @@ class OperatorSnapshotInput {
   void reset(const OperatorSnapshotInputConfig& config) {
     config_ = config;
     _reader.close();
-    _last_read = OperatorSnapshotRead{};
     _cached = OperatorSample{};
     _have_last = false;
     _last_session = 0;
@@ -118,12 +113,10 @@ class OperatorSnapshotInput {
   std::uint64_t tornReads() const { return _reader.tornReads(); }
   std::uint64_t reads() const { return _reader.reads(); }
   double lastAcceptWall() const { return _last_accept_wall; }
-  const OperatorSnapshotRead& lastRead() const { return _last_read; }
 
  private:
   OperatorSnapshotInputConfig config_;
   OperatorSnapshotReader _reader;
-  OperatorSnapshotRead _last_read{};
   OperatorSample _cached{};
   bool _have_last = false;
   std::uint64_t _last_session = 0;

@@ -1,5 +1,11 @@
 /*
- * Copyright (C) 2026 Ömer Tarık Banuş
+ * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
+ *
+ * This file is part of the RoboMETU robot control software library
+ * collection. Unauthorized copying of this file, via any medium is
+ * strictly prohibited.
+ *
+ * Changes: Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #ifndef MODULECONFIG_HH
@@ -37,7 +43,6 @@ const std::map<ModuleId_t, ModuleConfig_t, ModuleCompare_t> moduleConfig = {
   { {"MdlSimDriver", -1},  { 1, 0, ACTUATOR_MODULES } },
 
   // Robot HW related modules
-  { {"MdlMotorMaster", -1},  { 500, 0, ACTUATOR_MODULES } },
   { {"MdlUnitreeDriver", -1}, { 1, 0, ACTUATOR_MODULES } },
 
   // Bench command generator (go2bench low-level testing tool)
@@ -56,7 +61,7 @@ const std::map<ModuleId_t, ModuleConfig_t, ModuleCompare_t> moduleConfig = {
   { {"MdlCtGaitScheduler", -1}, { 1, 0, USER_CONTROLLERS + 2 } },
   { {"MdlFootstepPlanner", -1}, { 1, 0, USER_CONTROLLERS + 3 } },
   { {"MdlRLLocomotionState", -1}, { 1, 0, USER_CONTROLLERS + 4 } },
-  // RL deployment (see docs/GO2_HARDWARE_MODE_PLAN.md §7): the policy runs
+  // RL deployment (see docs/go2.md): the policy runs
   // after state estimation (12) and before its consumers -- MdlRLJointPD
   // (joint_pd line) or the MdlRLCommandSource -> gait (10002) chain
   // (residual line), hence the 94xx-96xx slots below USER_CONTROLLERS.

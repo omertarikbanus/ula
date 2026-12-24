@@ -79,7 +79,6 @@ struct GaitSchedule {
   std::array<float, 4> stance_duration{{0.f, 0.f, 0.f, 0.f}};
   std::array<float, 4> swing_duration{{0.f, 0.f, 0.f, 0.f}};
   float gait_phase = 0.0f;
-  float gait_cycle_time = 0.0f;
   float delta_theta = 0.0f;
 };
 
@@ -109,19 +108,6 @@ struct LegCommand {
     source_mode = ControlMode::kInvalid;
     timestamp = 0.0;
   }
-};
-
-struct WbcConfig {
-  float floating_base_weight = 0.1f;
-};
-
-struct ModeCommand {
-  ControlMode mode = ControlMode::kInvalid;
-};
-
-struct HealthStatus {
-  bool ok = false;
-  double timestamp = 0.0;
 };
 
 }  // namespace quadruped

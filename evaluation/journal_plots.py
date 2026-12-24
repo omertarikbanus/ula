@@ -22,20 +22,18 @@ Data sources:
                                              -- feeds fig_recovery_traces
 
 Both roots default to the gitignored data/evaluation/ tree; see
-evaluation/README.md for the environment variables.
+docs/evaluation.md for the environment variables.
 
 fig_tracking and fig_effort need episodes collected with the
-torque/tracking-instrumented harness (see README "Journal metrics"). If
+torque/tracking-instrumented harness (see docs/evaluation.md). If
 journal_metrics_long.csv has no usable (non-NaN) rows for a figure's metrics,
 that figure is SKIPPED with a clear message -- never drawn empty or filled
 with placeholder numbers.
 
 fig_recovery_traces works on any run, old or new, since traces are archived
-unconditionally. Caveat: the RL runtime never populates the MPC command
-channels (MdlConvexMPC_mpc_body_{pos,rpy}_cmd) -- it doesn't run MdlConvexMPC
--- so only WBIC panels can show an actual-vs-commanded overlay; RL panels show
-actual state only. The same gap means core/metrics.py's tracking_* fields are
-NaN for every RL episode today, not just for old runs -- see README.
+unconditionally. The commanded overlay comes from MdlConvexMPC for `kim` and
+from MdlRLLocomotionState for `ours`; a trace without either channel shows the
+actual state only.
 
 Usage:
   python3 journal_plots.py --run <results-folder>
@@ -49,6 +47,7 @@ import argparse
 import csv
 import math
 import os
+import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -59,18 +58,16 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-if __package__:
-    from .core import results as R
-    from .core import pubstyle as S
-    from .core import metrics as M
-else:
-    from core import results as R
-    from core import pubstyle as S
-    from core import metrics as M
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repository root
+
+from evaluation.core import results as R  # noqa: E402
+from evaluation.core import forces as FZ  # noqa: E402
+from evaluation.core import pubstyle as S  # noqa: E402
+from evaluation.core import metrics as M  # noqa: E402
 
 ANALYSIS_DIR = R.ANALYSIS_DIR
 
-DEFAULT_TAGS = ["wbic", "rl_Beta", "rl_Beta2", "rl_Beta3"]
+DEFAULT_TAGS = ["wbic", "rl_rudin", "rl_ours"]
 
 
 def _f(x) -> Optional[float]:
@@ -178,7 +175,7 @@ def fig_tracking(long_rows: List[dict], tags: Sequence[str], out: Path,
     if not (have_pos or have_rpy):
         print(f"[journal_plots] no tracking data for {tags} in the supplied "
               "journal_metrics_long.csv -- collect noforce episodes with the "
-              "current harness (see README 'Journal metrics'); skipping "
+              "current harness (see docs/evaluation.md); skipping "
               "fig_tracking.")
         return False
 
@@ -221,7 +218,7 @@ def fig_effort(long_rows: List[dict], tags: Sequence[str], out: Path,
     if not (have_torque or have_power or have_cot):
         print(f"[journal_plots] no torque/power/CoT data for {tags} in the supplied "
               "journal_metrics_long.csv -- collect episodes with the current "
-              "harness (see README 'Journal metrics'); skipping fig_effort.")
+              "harness (see docs/evaluation.md); skipping fig_effort.")
         return False
 
     S.apply_style()
@@ -352,11 +349,6 @@ def fig_random_disturbance(long_rows: List[dict], tags: Sequence[str],
 
 # --- Figure: representative recovery traces (real per-episode timeseries) --
 
-def _cell_name(direction: str, impulse_ns: float) -> str:
-    return f"{direction}_{int(impulse_ns):02d}Ns" if float(impulse_ns).is_integer() \
-        else f"{direction}_{impulse_ns:g}Ns".replace(".", "p")
-
-
 def _load_trace(test: str, tag: str, cell: str) -> Optional[List[dict]]:
     base = R.cell_dir(test, tag, cell)
     candidates = sorted(base.glob("trace_run*.csv"))
@@ -373,10 +365,8 @@ def _series(rows: List[dict], col: str, scale: float = 1.0) -> np.ndarray:
 
 def _cmd_cols(rows: Optional[List[dict]]) -> Optional[Tuple[str, str]]:
     """(pos_cmd_col_fmt, rpy_cmd_col_fmt) for whichever controller logged this
-    trace -- WBIC's MdlConvexMPC or RL's MdlRLLocomotionState. Mirrors the
-    same source-detection core/metrics.py::_tracking() uses, so this figure
-    stops silently dropping RL's own commanded reference the moment
-    core/trace.py started archiving it (see MdlRLLocomotionState.cc)."""
+    trace -- WBIC's MdlConvexMPC or RL's MdlRLLocomotionState. Same
+    source detection as core/metrics.py::_tracking()."""
     if not rows:
         return None
     row0 = rows[0]
@@ -397,7 +387,7 @@ def fig_recovery_traces(test: str, tags: Sequence[str], direction: str,
     [(panel_label, impulse_Ns), ...]."""
     panels = []
     for tier_label, impulse_ns in tiers:
-        cell = "noforce" if impulse_ns == 0 else _cell_name(direction, impulse_ns)
+        cell = "noforce" if impulse_ns == 0 else FZ.cell_name_for(direction, impulse_ns)
         traces = {}
         for tag in tags:
             rows = _load_trace(test, tag, cell)
@@ -496,7 +486,7 @@ def main(argv=None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", required=True, help="results run folder")
     ap.add_argument("--controllers", nargs="+", default=DEFAULT_TAGS,
-                    help="results-dir tags, e.g. wbic rl_X rl_Y")
+                    help="results-dir tags, e.g. wbic rl_rudin rl_ours")
     ap.add_argument("--direction", default="fwd",
                     help="push direction for fig_recovery_traces")
     ap.add_argument("--impulses", nargs="+", default=["8:Low", "16:Near J50", "36:Beyond"],

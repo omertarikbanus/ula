@@ -1,5 +1,11 @@
 /*
- * Copyright (C) 2026 Ömer Tarık Banuş
+ * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
+ *
+ * This file is part of the RoboMETU robot control software library
+ * collection. Unauthorized copying of this file, via any medium is
+ * strictly prohibited.
+ *
+ * Changes: Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #ifndef _MDLSIMDRIVER_HH
@@ -98,35 +104,16 @@ public:
   // Above zero it needs the "terrain" height field of scene_rough.xml.
   void setTerrainHeight(double height);
 
-  /** Sets the update period, which is also the integration time step
-      between updates */
-  void setPeriod( rtcore::CLOCK period ) { _period = period; }
-
-  /** Enable or disable gravity in the simulation */
-  void setGravityEnabled(bool enabled) { _gravityFlag = enabled; }
-  
-  /** Get current gravity state */
-  bool isGravityEnabled() const { return _gravityFlag; }
-
   /** Restrict whether TOML-enabled video recording can be used. */
   void setAllowVideoRecord(bool allow) { _allow_video_record = allow; }
 
-  /** Index of this environment within a vectorised (EnvPool) run.
+  /** Index of this environment within a vectorised (EnvPool) run. It offsets
+   * the external-force seed, so the envs of one run draw different streams.
    *
-   * Offsets the external-force seed so the N envs of one run draw DIFFERENT
-   * disturbance streams. Must be set before ACTIVATE_MODULE, since
-   * _createSimulation() (called from init()) is what seeds the RNG. Defaults
-   * to 0, which reproduces the pre-existing single-env behaviour exactly.
-   */
-  /** Index of this environment within a vectorised (EnvPool) run.
-   *
-   * Set this BEFORE constructing the driver. ModuleManager::addModule() runs
-   * init() -> _createSimulation() from inside CREATE_MODULE, so by the time a
-   * caller holds the pointer the force RNG is already seeded; a setter would
-   * have to re-seed, which rewinds the stream past the onset draw
-   * _createSimulation() makes and would silently change every existing
-   * single-env result. initHardware() holds g_simhw_mutex across construction,
-   * so this static hand-off is safe.
+   * Set this BEFORE constructing the driver: ModuleManager::addModule() runs
+   * init() -> _createSimulation() inside CREATE_MODULE, and that seeds the
+   * force RNG and makes the first onset draw. initHardware() holds
+   * g_simhw_mutex across construction, so this static hand-off is safe.
    */
   static void setPendingEnvId(int id) { s_pending_env_id = id; }
   // The run seed (EnvPool's seed), handed off the same way. With the env id it
@@ -159,9 +146,6 @@ public:
   // reset, so the cached pointers dangle until they are cleared. The
   // lookups below re-resolve whenever the pointer is null.
   void invalidateModuleCache();
-  void setBaseHeight(mjtNum z);
-  void setBasePosition(mjtNum x, mjtNum y, mjtNum z);
-  void setBaseOrientationQuat(mjtNum w, mjtNum x, mjtNum y, mjtNum z);
   void setLegJointAnglesDeg(mjtNum abad_deg, mjtNum hip_deg, mjtNum knee_deg);
 
 private:
@@ -184,18 +168,13 @@ private:
   static void _controllerCallback_static(const mjModel* m, mjData* d);
 
   rtcore::CLOCK _now = 0;       // Current simulation time in microseconds
-  rtcore::CLOCK _period = 1000; // Current integration time step in microseconds
   rtcore::CLOCK _last_render_time = 0;  // Last time rendering was performed
   rtcore::CLOCK _render_interval_us = 40000;  // Render interval in microseconds
   rtcore::CLOCK _last_video_time = 0;  // Last time video frame was captured
   rtcore::CLOCK _video_interval_us = 41666;  // Video capture interval in microseconds
-  int _video_every_steps = 1;
-  int _video_step_counter = 0;
   
   // Latest joint state retrieved from the simulation
   MotorHW::state_t _state[12];
-  bool _joint_mapping_valid = false;
-  int _axis_to_joint[12] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
   int _axis_to_actuator[12] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
   int _axis_qpos_adr[12] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
   int _axis_dof_adr[12] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
@@ -235,10 +214,7 @@ private:
   // Latest IMU data
   IMUHW::imudata_t _imu;
   
-  // Gravity control flag
-  bool _gravityFlag = true;
-  
-  // Configured gravity values from TOML (stored for use when _gravityFlag is true)
+  // Gravity from the [simulation] table, written to the model in _integrate()
   double _configured_gravity[3] = {0.0, 0.0, -9.81};
   std::vector<mjtNum> _reset_qpos;
   // Half-width (m) of the uniform perturbation applied to the base z at every
@@ -288,15 +264,12 @@ private:
   bool _viz_show_body = true;
   bool _viz_show_joints = true;
   bool _viz_show_contacts = true;
-  bool _viz_show_foot_cmd = true;
   mjtNum _viz_body_radius = 0.04;
   mjtNum _viz_joint_radius = 0.025;
   mjtNum _viz_contact_radius = 0.02;
-  mjtNum _viz_foot_cmd_radius = 0.02;
   float _viz_body_rgba[4] = {1.f, 0.2f, 0.2f, 0.85f};
   float _viz_joint_rgba[4] = {1.f, 0.8f, 0.2f, 0.75f};
   float _viz_contact_rgba[4] = {0.1f, 0.6f, 0.2f, 0.85f};
-  float _viz_foot_cmd_rgba[4] = {0.1f, 0.8f, 0.9f, 0.85f};
   float _viz_force_rgba[4] = {0.1f, 0.6f, 1.0f, 0.9f};
   mjtNum _viz_force_scale = 0.02;
 
@@ -316,7 +289,7 @@ private:
   // delivers one instantaneous base-velocity kick at the start of each ON
   // window -- legged_gym's `_push_robots` -- so the magnitude parameters are
   // read as m/s and _on_duration only schedules the window, it is not a
-  // divisor. All onset, direction, seeding and curriculum machinery is shared.
+  // divisor. The onset, direction and seeding code is shared.
   std::string _external_force_type = "force";
   // "set" overwrites the base's world x/y velocity (legged_gym semantics);
   // "add" superposes the kick on the current velocity, so the disturbance is
@@ -409,21 +382,6 @@ private:
   // impulse train draws once per pulse rather than once per tick. -1 = none.
   long _external_force_window_index = -1;
 
-  // Adaptive force curriculum (training distribution only; see
-  // _updateForceCurriculum). The scale multiplies external_force_max and
-  // deliberately PERSISTS across episode resets -- that carry-over is the
-  // curriculum. Disabled by default so existing configs are unaffected.
-  void _updateForceCurriculum(mjtNum now);
-  static constexpr mjtNum kCurriculumSettle = 0.5;  // s to judge a pulse
-  bool _curriculum_enable = false;
-  bool _curriculum_pending = false;
-  mjtNum _curriculum_scale = 0.3;
-  mjtNum _curriculum_scale_min = 0.1;
-  mjtNum _curriculum_verdict_time = 0.0;
-  // Matches the RL env's health band so the verdict means what termination means.
-  mjtNum _curriculum_z_min = 0.20;
-  mjtNum _curriculum_z_max = 0.75;
-  float _log_curriculum_scale = 0.3f;
   int _external_force_body_id = -1;
   std::mt19937 _external_force_rng;
 
@@ -485,7 +443,7 @@ private:
   rtcore::LogAccessor *_qvel_a = nullptr;
   rtcore::LogAccessor *_qacc_a = nullptr;
   rtcore::LogAccessor *_ctrl_a = nullptr;
-  uintptr_t _logIds[22] = {};
+  uintptr_t _logIds[21] = {};
 
 };
 

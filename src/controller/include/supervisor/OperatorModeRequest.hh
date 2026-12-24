@@ -1,9 +1,5 @@
 /*
- * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium, is
- * strictly prohibited.
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #ifndef OPERATOR_MODE_REQUEST_HH
@@ -65,30 +61,6 @@ inline const char* operatorModeName(OperatorMode mode) {
       return "RL_LOCOMOTION";
   }
   return "INVALID";
-}
-
-inline const char* operatorLatchName(OperatorLatch latch) {
-  switch (latch) {
-    case OperatorLatch::None:
-      return "none";
-    case OperatorLatch::Startup:
-      return "startup";
-    case OperatorLatch::PlantFault:
-      return "plant_fault";
-    case OperatorLatch::PlantExpired:
-      return "plant_expired";
-    case OperatorLatch::InputExpired:
-      return "input_expired";
-    case OperatorLatch::InputSession:
-      return "input_session";
-    case OperatorLatch::InputReplay:
-      return "input_replay";
-    case OperatorLatch::Deadman:
-      return "deadman";
-    case OperatorLatch::Stop:
-      return "stop";
-  }
-  return "invalid";
 }
 
 }  // namespace quadruped

@@ -86,17 +86,6 @@ class SpatialInertia {
   }
 
   /*!
-   * Convert spatial inertia to mass property vector
-   */
-  MassProperties<T> asMassPropertyVector() {
-    MassProperties<T> a;
-    Vec3<T> h = matToSkewVec(_inertia.template topRightCorner<3, 3>());
-    a << _inertia(5, 5), h(0), h(1), h(2), _inertia(0, 0), _inertia(1, 1),
-        _inertia(2, 2), _inertia(2, 1), _inertia(2, 0), _inertia(1, 0);
-    return a;
-  }
-
-  /*!
    * Get 6x6 spatial inertia
    */
   const Mat6<T>& getMatrix() const { return _inertia; }

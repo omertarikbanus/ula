@@ -1,5 +1,11 @@
 /*
- * Copyright (C) 2026 Ömer Tarık Banuş
+ * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
+ *
+ * This file is part of the RoboMETU robot control software library
+ * collection. Unauthorized copying of this file, via any medium is
+ * strictly prohibited.
+ *
+ * Changes: Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #include <stdio.h>
@@ -98,21 +104,14 @@ int main( int argc, char **argv) {
   if (! mm.finalizeConfig() )
     mm.fatalError( "main", "Error readingconfiguration files!");
 
-  //printf("*** CURRENT CONFIG ***\n");
-  //mm.getConfigRoot()->print();
-  //printf("**********************\n");
-
   initHardware( &mm );
 
   // Take the module period from [control_parameters] controller_dt, exactly as
   // RLPipelineRuntime does, so the two pipelines cannot diverge in control
-  // rate. The period is a property of the controller, not of the integrator:
-  // deriving it from the model timestep coupled control rate to physics
-  // fidelity, so MuJoCo could not be integrated finer without also changing
-  // the control rate. This now applies to every hardware backend (the MuJoCo
-  // backend installs its model-timestep fallback inside initHardware() when
-  // the key is absent). Previously the adoption was sim-only, so real
-  // hardware never picked up the configured period at all.
+  // rate. The period is a property of the controller, not of the integrator, so
+  // MuJoCo can be integrated finer without changing the control rate. When the
+  // key is absent, the MuJoCo backend falls back to its model timestep inside
+  // initHardware().
   quadruped::applyControllerPeriod( &mm );
 
   if (quadruped::MdlControlParams::parityDumpEnabled()) {

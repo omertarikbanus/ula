@@ -12,7 +12,6 @@
 
 #include "estimators/StateEstimatorTypes.hh"
 #include "controllers/wbc/WBC_Ctrl/LocomotionCtrl/LocomotionCtrl.hpp"
-#include "control/ControlMessages.hh"
 #include "rtcore/LogServer.hh"
 #include "rtcore/Module.hh"
 
@@ -26,13 +25,6 @@ class MdlStateEstimator;
 
 class MdlWBIC : public rtcore::Module {
  public:
-  struct WBICResult {
-    Vec12<float> tau_ff = Vec12<float>::Zero();
-    Vec12<float> q_des = Vec12<float>::Zero();
-    Vec12<float> qd_des = Vec12<float>::Zero();
-    Vec12<float> qdd_des = Vec12<float>::Zero();
-  };
-
   MdlWBIC();
   ~MdlWBIC() override = default;
 
@@ -45,8 +37,6 @@ class MdlWBIC : public rtcore::Module {
   void setCommand(const LocomotionCtrlData<float>& command);
   void clearCommand();
   void setFloatingBaseWeight(float weight);
-  const WBICResult& getResult() const { return _result; }
-  LocomotionCtrlData<float>* wbcData() { return &_wbcData; }
   bool hasValidCommand() const { return _has_valid_output; }
 
   // Disturbance-estimator outputs (zeros unless [state_estimator]
@@ -74,13 +64,9 @@ class MdlWBIC : public rtcore::Module {
   }
   void _updateLegForces();
   void _ensureWbc();
-  void _clearWbcData();
   void _restoreCartesianCommands(Vec3<float> vdes[4], Mat3<float> kd[4]);
   void _registerLogs();
-  void _unregisterLogs();
   void _updateLogs();
-  void _updateResult();
-  void _copyLegCommand(LegCommand& out) const;
   void _alignSwingStartWithCurrentFoot(LocomotionCtrlData<float>& command,
                                        const StateEstimate<float>& state);
   void _updateDisturbanceEstimate();
@@ -92,8 +78,6 @@ class MdlWBIC : public rtcore::Module {
   StateEstimate<float> _last_state{};
   std::unique_ptr<LocomotionCtrl<float>> _wbcCtrl;
   LocomotionCtrlData<float> _wbcData{};
-  WBICResult _result{};
-  LegCommand _last_command{};
   bool _has_command = false;
   float _floating_base_weight = 250.0f;
   bool _has_valid_output = false;
@@ -108,7 +92,7 @@ class MdlWBIC : public rtcore::Module {
   float _disturbance_cut_off_freq = 500.0f;  // rad/s
 
   rtcore::LogServer* _logserver = nullptr;
-  uintptr_t _logIds[28] = {};
+  uintptr_t _logIds[26] = {};
   float _contact_est[4] = {};
   float _fr_des[12] = {};
   float _fr[12] = {};
@@ -123,7 +107,6 @@ class MdlWBIC : public rtcore::Module {
   float _foot_pos_cmd[12] = {};
   float _foot_vel_cmd[12] = {};
   float _foot_acc_cmd[12] = {};
-  float _foot_acc_numeric[12] = {};
   float _foot_pos[12] = {};
   float _foot_vel[12] = {};
   float _foot_local_pos[12] = {};
@@ -133,7 +116,6 @@ class MdlWBIC : public rtcore::Module {
   float _jacc_cmd[12] = {};
   float _jpos[12] = {};
   float _jvel[12] = {};
-  float _vision_loc[3] = {};
   float _dist_foot_force[12] = {};  // ground on foot, N, world frame
   float _dist_body_force[3] = {};   // external force on the body, N
   float _dist_joint_acc[12] = {};   // rad/s^2

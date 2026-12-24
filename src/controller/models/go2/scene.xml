@@ -1,8 +1,8 @@
 <mujoco model="go2">
   <include file="robot.xml" />
   <compiler angle="radian" autolimits="true" meshdir="./meshes" />
-  <!-- Control and integration period for BOTH pipelines: the native supervisor
-       and RLPipelineRuntime each call simHWGetStepPeriod() and adopt this. -->
+  <!-- Integration step. It is the control period only when [control_parameters]
+       controller_dt is not set. -->
   <option timestep="0.001" />
   <statistic meansize="0.233652" extent="1.00882" center="0 0 -0.175588" />
   <asset>
@@ -15,25 +15,12 @@
       width="512" height="512" />
     <material name="body" texture="body" texuniform="true" rgba="0.8 0.6 0.4 1" />
     <material name="grid" texture="grid" texuniform="true" reflectance="0.2" />
-    <!-- <mesh name="slope" file="slope.stl" scale="1 1 1" /> -->
   </asset>
   <worldbody>
     <geom name="floor" size="0 0 1" type="plane" material="grid" friction="1.0 0.005 0.0001" />
 
     <light name="spotlight" target="go2/base_link_inertia" pos="0 -6 6" dir="0 0 -1" cutoff="30"
       diffuse="0.8 0.8 0.8" mode="targetbodycom" />
-
-
-    <!-- <body name="slope40" pos="-3 1 0">
-      <geom name="slope40_geom" type="box" size="2 4 0.1" pos="0 0 0"
-        quat="0.9397 0.3420 0 0" rgba="0.8 0.3 0.3 1" />
-    </body>
- -->
-
-    <!-- <body pos="1. 1 0" euler="0 0 1.57">
-      <inertial pos="0.5 .5 0" mass="18" />
-      <geom type="mesh" mesh="slope" name="slope" rgba=".9 0 0 0.1" />
-    </body> -->
 
   </worldbody>
   <actuator>

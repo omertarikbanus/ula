@@ -9,7 +9,7 @@ Layout:  $ULA_EVAL_RESULTS/<test>/<controller_tag>/<cell>/summary.csv
 
 No evaluation output lives in the checkout: default output is the gitignored
 data/evaluation/ tree, and both roots move with ULA_EVAL_RESULTS /
-ULA_EVAL_ANALYSIS (see evaluation/README.md).
+ULA_EVAL_ANALYSIS (see docs/evaluation.md).
 
 WBIC summary index col is "run"; RL is "episode" (+ ep_reward, ep_steps).
 """
@@ -56,9 +56,8 @@ def _data_root(env_var: str, name: str) -> Path:
 RESULTS_DIR = _data_root("ULA_EVAL_RESULTS", "results")
 ANALYSIS_DIR = _data_root("ULA_EVAL_ANALYSIS", "analysis")
 
-# Host + container log sources (the sim always writes data/current/logs.csv).
+# Host log source (the sim always writes data/current/logs.csv).
 HOST_LOG = QUADCONTROL_DIR / "data" / "current" / "logs.csv"
-CONTAINER_LOG = "/app/data/current/logs.csv"
 
 # Pre-push state scalars, averaged over the last PREPUSH_STATE_WINDOW seconds
 # before onset. The sha256 above can only answer "identical or not"; a mirror
@@ -191,7 +190,7 @@ def latest_run() -> "str | None":
     """Most-recently-modified run folder under RESULTS_DIR (name only), or None.
 
     Run folders are named <YYYYmmdd-HHMMSS>_<title>; sorting by mtime picks the
-    last sweep/modest/probe invocation so `plot` can default to it.
+    last sweep/probe invocation so `plot` can default to it.
     """
     if not RESULTS_DIR.is_dir():
         return None

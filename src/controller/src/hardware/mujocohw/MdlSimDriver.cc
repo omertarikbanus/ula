@@ -1,5 +1,11 @@
 /*
- * Copyright (C) 2026 Ömer Tarık Banuş
+ * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
+ *
+ * This file is part of the RoboMETU robot control software library
+ * collection. Unauthorized copying of this file, via any medium is
+ * strictly prohibited.
+ *
+ * Changes: Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #include "MdlSimDriver.hh"
@@ -86,9 +92,6 @@ const OSMesaApi& osmesa() {
 #include "modules/MdlStateEstimator.hh"
 #include "modules/MdlCtGaitScheduler.hh"
 #include "modules/MdlConvexMPC.hh"
-
-// Comment in/out beyond printf to enable/disable debug messages
-#define DBGPRINT(...)  // printf(__VA_ARGS__)
 
 using namespace rtcore;
 
@@ -285,7 +288,6 @@ void MdlSimDriver::_handleKeyboard(int key, int scancode, int action, int mods) 
       case GLFW_KEY_Q:
       case GLFW_KEY_ESCAPE:
         // Exit the main loop when 'q' is pressed
-        DBGPRINT("MdlSimDriver: 'q' key pressed - exiting main loop\n");
         _mgr->exitMainLoop();
         break;
     }
@@ -306,7 +308,6 @@ int MdlSimDriver::s_pending_env_id = 0;
 unsigned int MdlSimDriver::s_pending_run_seed = 0;
 
 MdlSimDriver::MdlSimDriver() : Module(MDLSIMDRIVER_NAME, 0, SINGLE_USER) {
-  DBGPRINT("MdlSimDriver::MdlSimDriver\n");
   // Consume the env id published by initHardware() before construction; see
   // setPendingEnvId(). Reset to 0 so a later plain construction (the native
   // binary, tests) cannot inherit a stale index.
@@ -318,17 +319,14 @@ MdlSimDriver::MdlSimDriver() : Module(MDLSIMDRIVER_NAME, 0, SINGLE_USER) {
 }
 
 MdlSimDriver::~MdlSimDriver() {
-  DBGPRINT("MdlSimDriver::~MdlSimDriver\n");
   _destroySimulation();
 }
 
 void MdlSimDriver::init() {
-  DBGPRINT("MdlSimDriver::init\n");
   _createSimulation();
 }
 
 void MdlSimDriver::uninit() {
-  DBGPRINT("MdlSimDriver::uninit\n");
   if (_mgr) {
     _logserver = dynamic_cast<rtcore::LogServer*>(_mgr->findModule(LOGSERVER_NAME, 0));
   }
@@ -352,9 +350,9 @@ void MdlSimDriver::uninit() {
   _destroySimulation();
 }
 
-void MdlSimDriver::activate() { DBGPRINT("MdlSimDriver::activate\n"); }
+void MdlSimDriver::activate() {}
 
-void MdlSimDriver::deactivate() { DBGPRINT("MdlSimDriver::deactivate\n"); }
+void MdlSimDriver::deactivate() {}
 
 class MujocoStateAccessor : public LogAccessor {
  public:
@@ -421,8 +419,6 @@ class MujocoControlAccessor : public MujocoStateAccessor {
 };
 
 void MdlSimDriver::update() {
-  // DBGPRINT("MdlSimDriver::update %lf\n", _mgr->readTime());
-
   if (!_logserver) {
     _logserver = dynamic_cast<rtcore::LogServer*>(_mgr->findModule(LOGSERVER_NAME, 0));
   }
@@ -505,9 +501,6 @@ void MdlSimDriver::update() {
         reinterpret_cast<unsigned char*>(
             _log_external_force_applied_world));
     _logIds[15] = _logserver->registerVar(
-        rtcore::LOG_FLOAT, 1, "MdlSimDriver", "curriculum_scale",
-        reinterpret_cast<unsigned char*>(&_log_curriculum_scale));
-    _logIds[21] = _logserver->registerVar(
         rtcore::LOG_INT, 1, "MdlSimDriver", "external_force_ramp_level",
         reinterpret_cast<unsigned char*>(&_external_force_ramp_level));
   }
@@ -608,7 +601,6 @@ void MdlSimDriver::update() {
 
   _readJointStates();
   _readIMUData();
-  // usleep(1000);
 }
 
 void MdlSimDriver::getJointState(unsigned int ind, MotorHW::state_t& state) {
@@ -647,8 +639,6 @@ void MdlSimDriver::_reseedExternalForce() {
 }
 
 void MdlSimDriver::_createSimulation() {
-  DBGPRINT("MdlSimDriver::_createSimulation\n");
-
   // Load MuJoCo model
   char error[1000] = "Could not load binary model";
   std::string model_path = "/app/src/controller/models/go2/scene.xml";
@@ -656,7 +646,6 @@ void MdlSimDriver::_createSimulation() {
   // Read simulation configuration from TOML
   ConfigTable simConfig;
   bool hasSimConfig = _mgr->getConfigTable("simulation", simConfig);
-  DBGPRINT("MdlSimDriver: Simulation config %s\n", hasSimConfig ? "found" : "not found");
 
   double gravity[3] = {0.0, 0.0, -9.81};
   double initial_position[3] = {0.0, 0.0, 0.5};
@@ -672,9 +661,6 @@ void MdlSimDriver::_createSimulation() {
     std::string config_path = simConfig.getString("model_path");
     if (config_path.size() > 0) {
       model_path = config_path;
-      DBGPRINT("MdlSimDriver: Using configured model path: %s\n", model_path);
-    } else {
-      DBGPRINT("MdlSimDriver: Using default model path: %s\n", model_path);
     }
   }
 
@@ -710,11 +696,9 @@ void MdlSimDriver::_createSimulation() {
         gravity[0] = gravityArray.getDoubleAt(0, gravity[0]);
         gravity[1] = gravityArray.getDoubleAt(1, gravity[1]);
         gravity[2] = gravityArray.getDoubleAt(2, gravity[2]);
-        DBGPRINT("MdlSimDriver: Using configured gravity: [%.3f, %.3f, %.3f]\n",
-                 gravity[0], gravity[1], gravity[2]);
       } else {
-        DBGPRINT("MdlSimDriver: Warning - gravity array has %d elements, expected 3\n",
-                 gravityArray.size());
+        _mgr->warning("MdlSimDriver", "gravity has %d elements, expected 3",
+                      static_cast<int>(gravityArray.size()));
       }
     }
 
@@ -724,31 +708,19 @@ void MdlSimDriver::_createSimulation() {
         initial_position[0] = posArray.getDoubleAt(0, initial_position[0]);
         initial_position[1] = posArray.getDoubleAt(1, initial_position[1]);
         initial_position[2] = posArray.getDoubleAt(2, initial_position[2]);
-        DBGPRINT("MdlSimDriver: Using configured initial position: [%.3f, %.3f, %.3f]\n",
-                 initial_position[0], initial_position[1], initial_position[2]);
       } else {
-        DBGPRINT(
-            "MdlSimDriver: Warning - initial_position array has %d elements, expected "
-            "3\n",
-            posArray.size());
+        _mgr->warning("MdlSimDriver",
+                      "initial_position has %d elements, expected 3",
+                      static_cast<int>(posArray.size()));
       }
     }
-    // ConfigTable::getDouble returns the value; the result must be assigned
-    // (these calls previously discarded it, silently ignoring the configured
-    // initial orientation).
     initial_roll = simConfig.getDouble("initial_roll", initial_roll);
     initial_pitch = simConfig.getDouble("initial_pitch", initial_pitch);
     initial_yaw = simConfig.getDouble("initial_yaw", initial_yaw);
-    DBGPRINT(
-        "MdlSimDriver: Using configured initial orientation: roll=%.1f°, pitch=%.1f°, "
-        "yaw=%.1f°\n",
-        initial_roll, initial_pitch, initial_yaw);
 
     framerate = simConfig.getDouble("framerate", framerate);
-    DBGPRINT("MdlSimDriver: Using configured framerate: %.1f fps\n", framerate);
 
     _headless = simConfig.getBool("headless", _headless);
-    DBGPRINT("MdlSimDriver: Headless mode %s\n", _headless ? "enabled" : "disabled");
 
     _video_record = simConfig.getBool("video_record", _video_record);
     _video_path = simConfig.getString("video_path", _video_path);
@@ -757,11 +729,10 @@ void MdlSimDriver::_createSimulation() {
     _video_fps = simConfig.getDouble("video_fps", _video_fps);
     if (_video_width <= 0 || _video_height <= 0) {
       _video_record = false;
-      DBGPRINT("MdlSimDriver: Invalid video dimensions; disabling video\n");
+      _mgr->warning("MdlSimDriver", "invalid video dimensions; disabling video");
     }
     if (!_allow_video_record) {
       _video_record = false;
-      DBGPRINT("MdlSimDriver: Video recording disabled for this env instance\n");
     }
     if (_video_fps <= 0.0) {
       _video_fps = framerate;
@@ -773,7 +744,6 @@ void MdlSimDriver::_createSimulation() {
       if (_step_steps < 1) {
         _step_steps = 1;
       }
-      DBGPRINT("MdlSimDriver: Step mode enabled\n");
     }
 
     _camera_preset = simConfig.getBool("camera_use_preset", _camera_preset);
@@ -794,13 +764,9 @@ void MdlSimDriver::_createSimulation() {
     _viz_show_body = simConfig.getBool("viz_show_body", _viz_show_body);
     _viz_show_joints = simConfig.getBool("viz_show_joints", _viz_show_joints);
     _viz_show_contacts = simConfig.getBool("viz_show_contacts", _viz_show_contacts);
-    _viz_show_foot_cmd =
-        simConfig.getBool("viz_show_foot_cmd", _viz_show_foot_cmd);
     _viz_body_radius = simConfig.getDouble("viz_body_radius", _viz_body_radius);
     _viz_joint_radius = simConfig.getDouble("viz_joint_radius", _viz_joint_radius);
     _viz_contact_radius = simConfig.getDouble("viz_contact_radius", _viz_contact_radius);
-    _viz_foot_cmd_radius =
-        simConfig.getDouble("viz_foot_cmd_radius", _viz_foot_cmd_radius);
     _viz_force_scale = simConfig.getDouble("viz_force_scale", _viz_force_scale);
 
     auto read_rgba = [&](const char* key, float rgba[4]) {
@@ -814,7 +780,6 @@ void MdlSimDriver::_createSimulation() {
     read_rgba("viz_body_rgba", _viz_body_rgba);
     read_rgba("viz_joint_rgba", _viz_joint_rgba);
     read_rgba("viz_contact_rgba", _viz_contact_rgba);
-    read_rgba("viz_foot_cmd_rgba", _viz_foot_cmd_rgba);
     read_rgba("viz_force_rgba", _viz_force_rgba);
 
     _external_force_enable =
@@ -888,8 +853,8 @@ void MdlSimDriver::_createSimulation() {
         _external_force_impulses[i] = value;
       }
     }
-    // Ceiling ramp. Replaces the v4->v9 chain of one config per ceiling with a
-    // single run: the sampler's ceiling steps up at fixed fractions of training.
+    // Ceiling ramp: the sampler's ceiling steps up at fixed fractions of
+    // training.
     _external_force_ramp_enable =
         simConfig.getBool("external_force_ramp_enable", false);
     if (_external_force_ramp_enable) {
@@ -907,8 +872,7 @@ void MdlSimDriver::_createSimulation() {
           throw std::runtime_error(
               "external_force_ramp_ceilings must be finite and nonnegative");
         }
-        // Monotone by construction: a ramp that steps DOWN is a curriculum
-        // going backwards, and is far more likely to be a typo than intent.
+        // A ramp that steps down is far more likely a typo than intent.
         if (i > 0 && value < _external_force_ramp_ceilings.back()) {
           throw std::runtime_error(
               "external_force_ramp_ceilings must be non-decreasing");
@@ -955,8 +919,7 @@ void MdlSimDriver::_createSimulation() {
             "the driver cannot know how many environments the trainer built");
       }
       // The ramp IS the cardinal sampler's ceiling schedule; without cardinal
-      // it would silently do nothing, the same failure the curriculum guard
-      // below exists to prevent.
+      // it would silently do nothing.
       if (!_external_force_cardinal) {
         throw std::runtime_error(
             "external_force_ramp_enable requires external_force_cardinal: the "
@@ -971,22 +934,6 @@ void MdlSimDriver::_createSimulation() {
     }
     _external_force_interval = simConfig.getDouble("external_force_interval",
                                                    _external_force_interval);
-    _curriculum_enable = simConfig.getBool("external_force_curriculum_enable",
-                                           _curriculum_enable);
-    _curriculum_scale = simConfig.getDouble("external_force_curriculum_start",
-                                            _curriculum_scale);
-    _curriculum_scale_min = simConfig.getDouble(
-        "external_force_curriculum_min", _curriculum_scale_min);
-    // The cardinal sampler draws from its own per-direction ceilings and never
-    // reads _curriculum_scale. Accepting both would let a config advertise a
-    // curriculum that silently does nothing -- the mirror image of the bug in
-    // docs/force_curriculum_scale_bug.md. Refuse instead of training a lie.
-    if (_external_force_cardinal && _curriculum_enable) {
-      throw std::runtime_error(
-          "external_force_cardinal and external_force_curriculum_enable are "
-          "mutually exclusive: cardinal ceilings come from "
-          "external_force_impulses, which the curriculum scale does not touch");
-    }
     _external_force_on_duration = simConfig.getDouble(
         "external_force_on_duration", _external_force_on_duration);
     _external_force_off_duration = simConfig.getDouble(
@@ -1094,37 +1041,8 @@ void MdlSimDriver::_createSimulation() {
 
   _external_force_body_id = _resolveExternalForceBodyId();
   if (_external_force_enable && _external_force_body_id < 0) {
-    DBGPRINT("MdlSimDriver: Warning - external_force_body '%s' not found\n",
-             _external_force_body.c_str());
-  }
-
-  bool applied_keyframe = false;
-  bool override_keyframe_pose = false;
-  if (hasSimConfig) {
-    std::string keyframe_name = simConfig.getString("initial_keyframe", "");
-    int keyframe_id = static_cast<int>(simConfig.getInt("initial_keyframe_id", -1));
-    override_keyframe_pose = simConfig.getBool("override_keyframe_pose", false);
-
-    int resolved_id = -1;
-    if (!keyframe_name.empty()) {
-      resolved_id = mj_name2id(_model, mjOBJ_KEY, keyframe_name.c_str());
-      if (resolved_id < 0) {
-        DBGPRINT("MdlSimDriver: Warning - keyframe '%s' not found\n", keyframe_name);
-      }
-    } else if (keyframe_id >= 0) {
-      if (keyframe_id < _model->nkey) {
-        resolved_id = keyframe_id;
-      } else {
-        DBGPRINT("MdlSimDriver: Warning - keyframe_id %d out of range (nkey=%d)\n",
-                 keyframe_id, _model->nkey);
-      }
-    }
-
-    if (resolved_id >= 0) {
-      mj_resetDataKeyframe(_model, _data, resolved_id);
-      applied_keyframe = true;
-      DBGPRINT("MdlSimDriver: Applied keyframe %d\n", resolved_id);
-    }
+    _mgr->warning("MdlSimDriver", "external_force_body '%s' not found",
+                  _external_force_body.c_str());
   }
 
   // Store configured gravity values for use in _integrate()
@@ -1134,88 +1052,32 @@ void MdlSimDriver::_createSimulation() {
 
   // Calculate render interval in microseconds from framerate
   _render_interval_us = (CLOCK)(1000000.0 / framerate);
-  DBGPRINT("MdlSimDriver: Render interval set to %ld microseconds\n",
-           _render_interval_us);
   _video_interval_us = (CLOCK)(1000000.0 / _video_fps);
-  if (_model) {
-    const double step = _model->opt.timestep;
-    if (step > 0.0 && _video_fps > 0.0) {
-      int every = static_cast<int>(std::round(1.0 / (_video_fps * step)));
-      _video_every_steps = std::max(1, every);
-    } else {
-      _video_every_steps = 1;
-    }
-  }
 
-  bool apply_pose = !applied_keyframe || override_keyframe_pose;
-  if (apply_pose) {
-    _data->qpos[0] = initial_position[0];  // X pos
-    _data->qpos[1] = initial_position[1];  // Y pos
-    _data->qpos[2] = initial_position[2];  // Z pos
+  _data->qpos[0] = initial_position[0];  // X pos
+  _data->qpos[1] = initial_position[1];  // Y pos
+  _data->qpos[2] = initial_position[2];  // Z pos
 
-    // Convert angles from degrees to radians and calculate quaternion
-    double pitch_rad = initial_pitch * M_PI / 180.0;
-    double roll_rad = initial_roll * M_PI / 180.0;
-    double yaw_rad = initial_yaw * M_PI / 180.0;
+  // Convert angles from degrees to radians and calculate quaternion
+  double pitch_rad = initial_pitch * M_PI / 180.0;
+  double roll_rad = initial_roll * M_PI / 180.0;
+  double yaw_rad = initial_yaw * M_PI / 180.0;
 
-    // Calculate quaternion components for combined rotation
-    double cp = cos(pitch_rad / 2.0);
-    double sp = sin(pitch_rad / 2.0);
-    double cr = cos(roll_rad / 2.0);
-    double sr = sin(roll_rad / 2.0);
-    double cy = cos(yaw_rad / 2.0);
-    double sy = sin(yaw_rad / 2.0);
+  // Calculate quaternion components for combined rotation
+  double cp = cos(pitch_rad / 2.0);
+  double sp = sin(pitch_rad / 2.0);
+  double cr = cos(roll_rad / 2.0);
+  double sr = sin(roll_rad / 2.0);
+  double cy = cos(yaw_rad / 2.0);
+  double sy = sin(yaw_rad / 2.0);
 
-    // Combined quaternion: q = qz * qy * qx (yaw * pitch * roll)
-    _data->qpos[3] = cr * cp * cy + sr * sp * sy;  // w
-    _data->qpos[4] = sr * cp * cy - cr * sp * sy;  // x (roll component)
-    _data->qpos[5] = cr * sp * cy + sr * cp * sy;  // y (pitch component)
-    _data->qpos[6] = cr * cp * sy - sr * sp * cy;  // z (yaw component)
-  }
+  // Combined quaternion: q = qz * qy * qx (yaw * pitch * roll)
+  _data->qpos[3] = cr * cp * cy + sr * sp * sy;  // w
+  _data->qpos[4] = sr * cp * cy - cr * sp * sy;  // x (roll component)
+  _data->qpos[5] = cr * sp * cy + sr * cp * sy;  // y (pitch component)
+  _data->qpos[6] = cr * cp * sy - sr * sp * cy;  // z (yaw component)
 
   if (hasSimConfig) {
-    ConfigArray qposArray;
-    if (simConfig.getArray("initial_qpos", qposArray)) {
-      if (qposArray.size() == _model->nq) {
-        for (int i = 0; i < _model->nq; ++i) {
-          _data->qpos[i] = qposArray.getDoubleAt(i, _data->qpos[i]);
-        }
-        DBGPRINT("MdlSimDriver: Applied initial_qpos array\n");
-      } else if (qposArray.size() > 0) {
-        DBGPRINT(
-            "MdlSimDriver: Warning - initial_qpos has %d elements, expected %d\n",
-            qposArray.size(), _model->nq);
-      }
-    }
-
-    ConfigArray jointNames;
-    ConfigArray jointPositions;
-    if (simConfig.getArray("initial_joint_names", jointNames) &&
-        simConfig.getArray("initial_joint_positions", jointPositions)) {
-      int count = std::min(jointNames.size(), jointPositions.size());
-      for (int i = 0; i < count; ++i) {
-        std::string joint_name = jointNames.getStringAt(i, "");
-        double joint_pos = jointPositions.getDoubleAt(i, 0.0);
-        if (joint_name.empty()) continue;
-
-        int joint_id = mj_name2id(_model, mjOBJ_JOINT, joint_name.c_str());
-        if (joint_id < 0) {
-          DBGPRINT("MdlSimDriver: Warning - joint '%s' not found\n", joint_name);
-          continue;
-        }
-
-        int qpos_adr = _model->jnt_qposadr[joint_id];
-        int jnt_type = _model->jnt_type[joint_id];
-        if (jnt_type == mjJNT_HINGE || jnt_type == mjJNT_SLIDE) {
-          _data->qpos[qpos_adr] = joint_pos;
-        } else {
-          DBGPRINT(
-              "MdlSimDriver: Warning - joint '%s' is not hinge/slide, skipping\n",
-              joint_name);
-        }
-      }
-    }
-
     ConfigArray legJointDeg;
     if (simConfig.getArray("initial_leg_joint_deg", legJointDeg)) {
       if (legJointDeg.size() >= 3) {
@@ -1223,11 +1085,10 @@ void MdlSimDriver::_createSimulation() {
         initial_hip_deg = legJointDeg.getDoubleAt(1, 0.0);
         initial_knee_deg = legJointDeg.getDoubleAt(2, 0.0);
         have_initial_leg_joint_deg = true;
-        DBGPRINT("MdlSimDriver: Parsed initial_leg_joint_deg\n");
       } else {
-        DBGPRINT(
-            "MdlSimDriver: Warning - initial_leg_joint_deg has %d elements, expected 3\n",
-            legJointDeg.size());
+        _mgr->warning("MdlSimDriver",
+                      "initial_leg_joint_deg has %d elements, expected 3",
+                      static_cast<int>(legJointDeg.size()));
       }
     }
   }
@@ -1344,9 +1205,6 @@ void MdlSimDriver::_createSimulation() {
       glfwSetCursorPosCallback(_window, _cursorPosCallback);
       glfwSetScrollCallback(_window, _scrollCallback);
       glfwSetKeyCallback(_window, _keyCallback);
-      DBGPRINT("MdlSimDriver: Visualization window created successfully\n");
-    } else {
-      DBGPRINT("MdlSimDriver: Running in headless mode - no visualization window created\n");
     }
   } else {
     _window = nullptr;
@@ -1417,7 +1275,6 @@ void MdlSimDriver::_buildAxisMapping() {
   if (!_model) return;
 
   for (int axis = 0; axis < kNumAxes; ++axis) {
-    _axis_to_joint[axis] = -1;
     _axis_to_actuator[axis] = -1;
     _axis_qpos_adr[axis] = -1;
     _axis_dof_adr[axis] = -1;
@@ -1454,18 +1311,14 @@ void MdlSimDriver::_buildAxisMapping() {
           actuator_id, _actuator_to_axis[actuator_id], axis);
     }
 
-    _axis_to_joint[axis] = joint_id;
     _axis_to_actuator[axis] = actuator_id;
     _axis_qpos_adr[axis] = _model->jnt_qposadr[joint_id];
     _axis_dof_adr[axis] = _model->jnt_dofadr[joint_id];
     _actuator_to_axis[actuator_id] = axis;
   }
-
-  _joint_mapping_valid = true;
 }
 
 void MdlSimDriver::_destroySimulation() {
-  DBGPRINT("MdlSimDriver::_destroySimulation\n");
   if (_callback_registered) {
     if (g_cb_users.fetch_sub(1, std::memory_order_relaxed) == 1) {
       if (mjcb_control == _controllerCallback_static) {
@@ -1514,18 +1367,9 @@ void MdlSimDriver::_integrate(double dt) {
   // Forward integrate simulation for dt seconds (in simulation time)
   if (_model && _data) {
     CallbackDriverGuard guard(this);
-    // Apply gravity setting before integration
-    if (_gravityFlag) {
-      // Use configured gravity values from TOML
-      _model->opt.gravity[0] = _configured_gravity[0];
-      _model->opt.gravity[1] = _configured_gravity[1];
-      _model->opt.gravity[2] = _configured_gravity[2];
-    } else {
-      // Disable gravity by setting all components to zero
-      _model->opt.gravity[0] = 0.0;
-      _model->opt.gravity[1] = 0.0;
-      _model->opt.gravity[2] = 0.0;
-    }
+    _model->opt.gravity[0] = _configured_gravity[0];
+    _model->opt.gravity[1] = _configured_gravity[1];
+    _model->opt.gravity[2] = _configured_gravity[2];
 
     // Calculate how many simulation steps we need to advance by dt
     double current_time = _data->time;
@@ -1540,15 +1384,11 @@ void MdlSimDriver::_integrate(double dt) {
         double original_timestep = _model->opt.timestep;
         // Set smaller timestep for final step
         _model->opt.timestep = remaining_time;
-        // DBGPRINT("MdlSimDriver: Adjusting timestep to %.3f seconds for final step\n",
-        // remaining_time);
         mj_step(_model, _data);
         // Restore original timestep
         _model->opt.timestep = original_timestep;
         break;
       } else {
-        // DBGPRINT("MdlSimDriver: Stepping simulation by %.3f seconds\n",
-        // _model->opt.timestep);
         mj_step(_model, _data);
       }
     }
@@ -1579,111 +1419,56 @@ void MdlSimDriver::_controllerCallback(const mjModel* m, mjData* d) {
   }
 
   // Compute control torques using PD control in controller-axis convention.
-  if (_joint_mapping_valid) {
-    for (int axis = 0; axis < kNumAxes; ++axis) {
-      const int actuator = _axis_to_actuator[axis];
-      if (actuator < 0 || actuator >= m->nu) continue;
-
-      if (!_enabled[axis]) continue;
-
-      if (_cmd[axis].kp <= 0) _cmd[axis].kp = 0.0;
-      if (_cmd[axis].kd <= 0) _cmd[axis].kd = 5.0;
-
-      const double current_pos = d->actuator_length[actuator];
-      const double current_vel = d->actuator_velocity[actuator];
-      const double pos_error = current_pos - _cmd[axis].pos;
-      const double vel_error = current_vel - _cmd[axis].vel;
-      _tau[axis] =
-          -_cmd[axis].kp * pos_error - _cmd[axis].kd * vel_error + _cmd[axis].tau;
-
-      // Sanitize before writing to MuJoCo ctrl: a non-finite torque (e.g. from a
-      // degenerate WBIC/QP solve under tight torque limits during RL
-      // exploration) corrupts the simulator state and can crash the process.
-      // MuJoCo already clamps finite values to the actuator forcerange, so only
-      // NaN/Inf needs guarding — substitute zero torque for that step.
-      d->ctrl[actuator] = std::isfinite(_tau[axis]) ? _tau[axis] : 0.0;
-    }
-    return;
-  }
-
-  for (int axis = 0; axis < m->nu && axis < kNumAxes; ++axis) {
+  for (int axis = 0; axis < kNumAxes; ++axis) {
+    const int actuator = _axis_to_actuator[axis];
     if (!_enabled[axis]) continue;
 
     if (_cmd[axis].kp <= 0) _cmd[axis].kp = 0.0;
     if (_cmd[axis].kd <= 0) _cmd[axis].kd = 5.0;
-    const double current_pos = d->actuator_length[axis];
-    const double current_vel = d->actuator_velocity[axis];
+
+    const double current_pos = d->actuator_length[actuator];
+    const double current_vel = d->actuator_velocity[actuator];
     const double pos_error = current_pos - _cmd[axis].pos;
     const double vel_error = current_vel - _cmd[axis].vel;
     _tau[axis] =
         -_cmd[axis].kp * pos_error - _cmd[axis].kd * vel_error + _cmd[axis].tau;
-    // See NaN-sanitizing note above: never write non-finite ctrl to MuJoCo.
-    d->ctrl[axis] = std::isfinite(_tau[axis]) ? _tau[axis] : 0.0;
+
+    // Sanitize before writing to MuJoCo ctrl: a non-finite torque (e.g. from a
+    // degenerate WBIC/QP solve under tight torque limits during RL
+    // exploration) corrupts the simulator state and can crash the process.
+    // MuJoCo already clamps finite values to the actuator forcerange, so only
+    // NaN/Inf needs guarding — substitute zero torque for that step.
+    d->ctrl[actuator] = std::isfinite(_tau[axis]) ? _tau[axis] : 0.0;
   }
 }
 
 void MdlSimDriver::_readJointStates() {
   if (!_model || !_data) return;
 
-  if (_joint_mapping_valid) {
-    for (int axis = 0; axis < kNumAxes; ++axis) {
-      const int actuator = _axis_to_actuator[axis];
-      const int qpos_adr = _axis_qpos_adr[axis];
-      const int dof_adr = _axis_dof_adr[axis];
+  for (int axis = 0; axis < kNumAxes; ++axis) {
+    const int actuator = _axis_to_actuator[axis];
+    const int qpos_adr = _axis_qpos_adr[axis];
+    const int dof_adr = _axis_dof_adr[axis];
 
-      const double raw_act_pos =
-          (actuator >= 0 && actuator < _model->nu)
-              ? _data->actuator_length[actuator]
-              : 0.0;
-      const double raw_act_vel =
-          (actuator >= 0 && actuator < _model->nu)
-              ? _data->actuator_velocity[actuator]
-              : 0.0;
-      const double raw_act_tau =
-          (actuator >= 0 && actuator < _model->nu)
-              ? _data->actuator_force[actuator]
-              : 0.0;
-      const double raw_joint_pos =
-          (qpos_adr >= 0 && qpos_adr < _model->nq) ? _data->qpos[qpos_adr] : 0.0;
-      const double raw_joint_vel =
-          (dof_adr >= 0 && dof_adr < _model->nv) ? _data->qvel[dof_adr] : 0.0;
+    const double raw_act_pos = _data->actuator_length[actuator];
+    const double raw_act_vel = _data->actuator_velocity[actuator];
+    const double raw_act_tau = _data->actuator_force[actuator];
+    const double raw_joint_pos = _data->qpos[qpos_adr];
+    const double raw_joint_vel = _data->qvel[dof_adr];
 
-      _state[axis].t = _now;
-      _state[axis].pos = raw_act_pos + _sensorNoise(_joint_position_noise);
-      _state[axis].vel = raw_act_vel + _sensorNoise(_joint_velocity_noise);
-      _state[axis].tau = raw_act_tau;
-
-      _log_joint_pos_mapped[axis] = static_cast<float>(_state[axis].pos);
-      _log_joint_vel_mapped[axis] = static_cast<float>(_state[axis].vel);
-      _log_joint_tau_mapped[axis] = static_cast<float>(_state[axis].tau);
-      _log_joint_pos_raw_act[axis] = static_cast<float>(raw_act_pos);
-      _log_joint_vel_raw_act[axis] = static_cast<float>(raw_act_vel);
-      _log_joint_tau_raw_act[axis] = static_cast<float>(raw_act_tau);
-      _log_joint_pos_raw_joint[axis] = static_cast<float>(raw_joint_pos);
-      _log_joint_vel_raw_joint[axis] = static_cast<float>(raw_joint_vel);
-    }
-    return;
-  }
-
-  for (int axis = 0; axis < _model->nu && axis < kNumAxes; ++axis) {
     _state[axis].t = _now;
-    _state[axis].pos = _data->actuator_length[axis] +
-                       _sensorNoise(_joint_position_noise);
-    _state[axis].vel = _data->actuator_velocity[axis] +
-                       _sensorNoise(_joint_velocity_noise);
-    _state[axis].tau = _data->actuator_force[axis];
+    _state[axis].pos = raw_act_pos + _sensorNoise(_joint_position_noise);
+    _state[axis].vel = raw_act_vel + _sensorNoise(_joint_velocity_noise);
+    _state[axis].tau = raw_act_tau;
 
     _log_joint_pos_mapped[axis] = static_cast<float>(_state[axis].pos);
     _log_joint_vel_mapped[axis] = static_cast<float>(_state[axis].vel);
     _log_joint_tau_mapped[axis] = static_cast<float>(_state[axis].tau);
-    _log_joint_pos_raw_act[axis] =
-        static_cast<float>(_data->actuator_length[axis]);
-    _log_joint_vel_raw_act[axis] =
-        static_cast<float>(_data->actuator_velocity[axis]);
-    _log_joint_tau_raw_act[axis] =
-        static_cast<float>(_data->actuator_force[axis]);
-    _log_joint_pos_raw_joint[axis] = 0.f;
-    _log_joint_vel_raw_joint[axis] = 0.f;
+    _log_joint_pos_raw_act[axis] = static_cast<float>(raw_act_pos);
+    _log_joint_vel_raw_act[axis] = static_cast<float>(raw_act_vel);
+    _log_joint_tau_raw_act[axis] = static_cast<float>(raw_act_tau);
+    _log_joint_pos_raw_joint[axis] = static_cast<float>(raw_joint_pos);
+    _log_joint_vel_raw_joint[axis] = static_cast<float>(raw_joint_vel);
   }
 }
 
@@ -1708,8 +1493,6 @@ void MdlSimDriver::_readIMUData() {
       _imu.acc.v[1] = static_cast<double>(acc[1]);
       _imu.acc.v[2] = static_cast<double>(acc[2]);
     } else {
-      DBGPRINT("MdlSimDriver: Warning - IMU accelerometer sensor 'acc' not found, using fallback calculation\n");
-
       // Fallback: subtract gravity, then rotate to body frame.
       double acc_world[3] = {_data->qacc[0] - _model->opt.gravity[0],
                              _data->qacc[1] - _model->opt.gravity[1],
@@ -1765,47 +1548,6 @@ void MdlSimDriver::_reseedSensorNoise() {
   std::seed_seq seq{_sensor_noise_seed, _run_seed,
                     static_cast<unsigned int>(_env_id)};
   _sensor_noise_rng.seed(seq);
-}
-
-void MdlSimDriver::_updateForceCurriculum(mjtNum now) {
-  // Adaptive difficulty on the disturbance magnitude, in the training
-  // distribution only -- reward, survival band and the evaluation are all
-  // untouched.
-  //
-  // Uniform sampling over the full range leaves the policy stuck: pushes below
-  // its tolerance teach nothing and pushes above it end the episode in ~0.2 s,
-  // so it never experiences resisting a push AND surviving, which is the
-  // trajectory the reward would pay for. Measured survival sat in (16, 22] N*s
-  // from 5 M through 12 M steps without moving. Scaling toward whatever
-  // magnitude the robot survives ~60% of the time keeps every pulse near the
-  // boundary, where the outcome still depends on what the policy does.
-  //
-  // kUp/kDown set that equilibrium: the scale is stationary when
-  // p*log(kUp) + (1-p)*log(kDown) = 0, i.e. p ~ 0.6.
-  if (!_curriculum_enable || !_curriculum_pending || !_data) {
-    return;
-  }
-  if (_data->qpos == nullptr || _model == nullptr || _model->nq < 7) {
-    return;
-  }
-  constexpr mjtNum kUp = 1.02;
-  constexpr mjtNum kDown = 0.97;
-
-  const mjtNum z = _data->qpos[2];
-  const bool fell = (z < _curriculum_z_min || z > _curriculum_z_max);
-  if (fell) {
-    // Failed before the verdict was due: the pulse was too strong to answer.
-    _curriculum_scale *= kDown;
-    _curriculum_pending = false;
-  } else if (now >= _curriculum_verdict_time) {
-    _curriculum_scale *= kUp;
-    _curriculum_pending = false;
-  } else {
-    return;  // still inside the settling window
-  }
-  _curriculum_scale =
-      std::clamp(_curriculum_scale, _curriculum_scale_min, mjtNum(1.0));
-  _log_curriculum_scale = static_cast<float>(_curriculum_scale);
 }
 
 bool MdlSimDriver::getSimBaseState(SimBaseState& out) const {
@@ -2052,14 +1794,11 @@ void MdlSimDriver::_advanceExternalForceRamp(rtcore::CLOCK dt_us) {
 }
 
 double MdlSimDriver::_activeCardinalCeiling(int direction) const {
-  // Without a ramp the per-direction ceilings are the config's, unchanged --
-  // every pre-ramp config keeps its exact behaviour.
   if (!_external_force_ramp_enable) {
     return _external_force_impulses[direction];
   }
-  // One ceiling for all six directions: the ramp exists to state a schedule in
-  // one line ("1 -> 2 -> 3 m/s"), and per-direction ceilings are what made the
-  // v4 card_a/card_b stages impossible to justify in a paper.
+  // One ceiling for all six directions, so the schedule reads as one line
+  // ("1 -> 2 -> 3 m/s").
   return _external_force_ramp_ceilings[_external_force_ramp_level];
 }
 
@@ -2132,17 +1871,9 @@ void MdlSimDriver::_updateExternalForce(const mjModel* m, mjData* d) {
       const mjtNum elapsed = d->time - _external_force_onset_time;
       const mjtNum phase = std::fmod(elapsed, period);
       const long window = static_cast<long>(elapsed / period);
-      _updateForceCurriculum(d->time);
       if (phase < _external_force_on_duration) {
         // Draw once per window, not once per tick, so the force is held.
         if (window != _external_force_window_index) {
-          // The scale is a CURRICULUM output, so it only applies when the
-          // curriculum is running. Without this guard, turning the curriculum
-          // off froze the scale at external_force_curriculum_start and silently
-          // attenuated every disturbance -- Beta1 read [40, 40, 70] in its
-          // config and trained against [12, 12, 21].
-          // See docs/force_curriculum_scale_bug.md.
-          const mjtNum scale = _curriculum_enable ? _curriculum_scale : 1.0;
           if (_external_force_cardinal) {
             std::fill_n(_external_force_current, 3, 0.0);
             std::uniform_real_distribution<double> unit(0.0, 1.0);
@@ -2172,18 +1903,12 @@ void MdlSimDriver::_updateExternalForce(const mjModel* m, mjData* d) {
             _external_force_frame_latched = false;
           } else {
             for (int i = 0; i < 3; ++i) {
-              mjtNum max_abs = std::abs(_external_force_max[i]) * scale;
+              mjtNum max_abs = std::abs(_external_force_max[i]);
               std::uniform_real_distribution<mjtNum> dist(-max_abs, max_abs);
               _external_force_current[i] = dist(_external_force_rng);
             }
           }
           _external_force_window_index = window;
-          if (_curriculum_enable) {
-            // Judge this pulse once it has passed plus a settling margin.
-            _curriculum_verdict_time =
-                d->time + _external_force_on_duration + kCurriculumSettle;
-            _curriculum_pending = true;
-          }
         }
       } else {
         for (int i = 0; i < 3; ++i) {
@@ -2322,9 +2047,6 @@ void MdlSimDriver::resetSimulation() {
   // Same hazard for the velocity-kick path: a stale window index would swallow
   // the next episode's first kick entirely.
   _external_push_last_window = -1;
-  // Drop any in-flight curriculum verdict: the pulse it referred to belongs to
-  // the episode that just ended. _curriculum_scale deliberately carries over.
-  _curriculum_pending = false;
   resetCommandState_();
   // Repopulate sensor/state caches from the reset MuJoCo state immediately so
   // the first post-reset logs/observations are not transient zeros.
@@ -2340,7 +2062,6 @@ SimForceState MdlSimDriver::forceState() const {
   SimForceState out;
   out.time = _data ? _data->time : 0.0;
   out.onset = _external_force_onset_latched ? _external_force_onset_time : -1.0;
-  out.phase = _external_force_onset_phase_target;
   out.direction = _external_force_direction;
   out.requested_impulse = _external_force_requested_impulse;
   out.ramp_level = _external_force_ramp_level;
@@ -2371,16 +2092,10 @@ SimRobotState MdlSimDriver::robotState() const {
   mjtNum omega_world[3];
   mju_rotVecQuat(omega_world, _data->qvel + 3, _data->qpos + 3);
   for (int i = 0; i < 3; ++i) out.ang_vel_world[i] = omega_world[i];
-  if (_joint_mapping_valid) {
-    for (int axis = 0; axis < kNumAxes; ++axis) {
-      const int qadr = _axis_qpos_adr[axis];
-      const int dadr = _axis_dof_adr[axis];
-      const int act = _axis_to_actuator[axis];
-      out.q[axis] = (qadr >= 0) ? _data->qpos[qadr] : 0.0;
-      out.qd[axis] = (dadr >= 0) ? _data->qvel[dadr] : 0.0;
-      out.tau[axis] = (act >= 0 && act < _model->nu) ? _data->actuator_force[act]
-                                                      : 0.0;
-    }
+  for (int axis = 0; axis < kNumAxes; ++axis) {
+    out.q[axis] = _data->qpos[_axis_qpos_adr[axis]];
+    out.qd[axis] = _data->qvel[_axis_dof_adr[axis]];
+    out.tau[axis] = _data->actuator_force[_axis_to_actuator[axis]];
   }
   return out;
 }
@@ -2399,11 +2114,9 @@ void MdlSimDriver::setRobotState(const SimRobotState& state) {
   mjtNum omega_world[3] = {state.ang_vel_world[0], state.ang_vel_world[1],
                            state.ang_vel_world[2]};
   mju_rotVecQuat(_data->qvel + 3, omega_world, quat_inv);
-  if (_joint_mapping_valid) {
-    for (int axis = 0; axis < kNumAxes; ++axis) {
-      if (_axis_qpos_adr[axis] >= 0) _data->qpos[_axis_qpos_adr[axis]] = state.q[axis];
-      if (_axis_dof_adr[axis] >= 0) _data->qvel[_axis_dof_adr[axis]] = state.qd[axis];
-    }
+  for (int axis = 0; axis < kNumAxes; ++axis) {
+    _data->qpos[_axis_qpos_adr[axis]] = state.q[axis];
+    _data->qvel[_axis_dof_adr[axis]] = state.qd[axis];
   }
   mju_zero(_data->qacc_warmstart, _model->nv);
   mj_forward(_model, _data);
@@ -2465,11 +2178,6 @@ double MdlSimDriver::groundFriction() const {
   }
   return 0.0;
 }
-
-// setActuatorForceLimits was removed: the Go2 MJCF already declares
-// forcerange [-23.7,23.7] / [-23.7,23.7] / [-45.43,45.43], so clamping the
-// plant from code duplicated the model and risked silent divergence from it.
-// test_parameter_parity.py::test_mjcf_forcerange_matches_go2 guards the XML.
 
 double MdlSimDriver::baseContactForceNorm() const {
   if (!_model || !_data) return 0.0;
@@ -2618,36 +2326,6 @@ int MdlSimDriver::penalizedCollisionCount() const {
       std::count(colliding_body.begin(), colliding_body.end(), true));
 }
 
-void MdlSimDriver::setBaseHeight(mjtNum z) {
-  if (!_data) return;
-  _data->qpos[2] = z;
-  if (_model) {
-    mj_forward(_model, _data);
-  }
-}
-
-void MdlSimDriver::setBasePosition(mjtNum x, mjtNum y, mjtNum z) {
-  if (!_data) return;
-  _data->qpos[0] = x;
-  _data->qpos[1] = y;
-  _data->qpos[2] = z;
-  if (_model) {
-    mj_forward(_model, _data);
-  }
-}
-
-void MdlSimDriver::setBaseOrientationQuat(
-    mjtNum w, mjtNum x, mjtNum y, mjtNum z) {
-  if (!_data) return;
-  _data->qpos[3] = w;
-  _data->qpos[4] = x;
-  _data->qpos[5] = y;
-  _data->qpos[6] = z;
-  if (_model) {
-    mj_forward(_model, _data);
-  }
-}
-
 void MdlSimDriver::setLegJointAnglesDeg(mjtNum abad_deg, mjtNum hip_deg,
                                         mjtNum knee_deg) {
   if (!_model || !_data) return;
@@ -2655,36 +2333,14 @@ void MdlSimDriver::setLegJointAnglesDeg(mjtNum abad_deg, mjtNum hip_deg,
   const double kSideSign[4] = {-1.0, 1.0, -1.0, 1.0};
   const double leg_angles[3] = {abad_deg, hip_deg, knee_deg};
 
-  if (_joint_mapping_valid) {
-    for (int leg = 0; leg < 4; ++leg) {
-      for (int joint = 0; joint < 3; ++joint) {
-        const int axis = leg * 3 + joint;
-        const int qpos_adr = _axis_qpos_adr[axis];
-        if (qpos_adr < 0 || qpos_adr >= _model->nq) continue;
-        double controller_value = leg_angles[joint] * deg_to_rad;
-        if (joint == 0) {
-          controller_value *= kSideSign[leg];
-        }
-        _data->qpos[qpos_adr] = controller_value;
-      }
+  for (int leg = 0; leg < 4; ++leg) {
+    for (int joint = 0; joint < 3; ++joint) {
+      double value = leg_angles[joint] * deg_to_rad;
+      if (joint == 0) value *= kSideSign[leg];
+      _data->qpos[_axis_qpos_adr[leg * 3 + joint]] = value;
     }
-    mj_forward(_model, _data);
-    return;
   }
-
-  if (_model->nq >= 7 + 12) {
-    for (int leg = 0; leg < 4; ++leg) {
-      for (int joint = 0; joint < 3; ++joint) {
-        int base = 7 + leg * 3;
-        double value = leg_angles[joint] * deg_to_rad;
-        if (joint == 0) {
-          value *= kSideSign[leg];
-        }
-        _data->qpos[base + joint] = value;
-      }
-    }
-    mj_forward(_model, _data);
-  }
+  mj_forward(_model, _data);
 }
 
 void MdlSimDriver::resetCommandState_() {
@@ -2795,11 +2451,6 @@ void MdlSimDriver::_updateVisualization() {
     }
   }
 
-  if (_viz_show_foot_cmd) {
-    // Foot command visualization disabled in the sim driver to avoid
-    // pulling additional controller dependencies into mujocohw.
-  }
-
   if (_external_force_enable &&
       (_external_force_mode == "fixed" || _external_force_mode == "random") &&
       _external_force_body_id >= 0 &&
@@ -2818,14 +2469,6 @@ void MdlSimDriver::_updateVisualization() {
                   _viz_force_rgba);
     }
   }
-}
-
-// Helper: Quaternion conjugate
-void quat_conj(const double q[4], double q_conj[4]) {
-  q_conj[0] = q[0];
-  q_conj[1] = -q[1];
-  q_conj[2] = -q[2];
-  q_conj[3] = -q[3];
 }
 
 void MdlSimDriver::_initVideo() {
@@ -2967,12 +2610,9 @@ void MdlSimDriver::_renderFrame(bool capture_video, bool swap_window) {
       const size_t frame_bytes =
           static_cast<size_t>(_video_width) * static_cast<size_t>(_video_height) * 3;
       if (!write_all(_video_pipe, _video_rgb.data(), frame_bytes)) {
-        DBGPRINT("MdlSimDriver: video pipe write failed; disabling video\n");
         close_video_locked();
         _video_record = false;
       }
-    } else {
-      DBGPRINT("MdlSimDriver: offscreen buffer unavailable; skipping video frame\n");
     }
   }
 
@@ -2990,45 +2630,4 @@ void MdlSimDriver::_renderFrame(bool capture_video, bool swap_window) {
     glfwSwapBuffers(_window);
     glfwPollEvents();
   }
-}
-
-// Helper: Quaternion multiplication (a * b)
-void quat_mult(const double a[4], const double b[4], double out[4]) {
-  out[0] = a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3];
-  out[1] = a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2];
-  out[2] = a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1];
-  out[3] = a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0];
-}
-
-// Helper: Rotate vector v (length 3) by quaternion q (w,x,y,z), result in v_out
-void quat_rotate_inv(const double q[4], const double v[3], double v_out[3]) {
-  double q_conj[4];
-  quat_conj(q, q_conj);
-  double vq[4] = {0, v[0], v[1], v[2]};
-  double tmp[4], res[4];
-  quat_mult(q_conj, vq, tmp);
-  quat_mult(tmp, q, res);
-  v_out[0] = res[1];
-  v_out[1] = res[2];
-  v_out[2] = res[3];
-}
-
-// Helper: Quaternion to RPY (roll, pitch, yaw)
-void quat_to_rpy(const double q[4], double rpy[3]) {
-  // Assuming q = [w, x, y, z]
-  double w = q[0], x = q[1], y = q[2], z = q[3];
-  // Roll (x-axis rotation)
-  double sinr_cosp = 2.0 * (w * x + y * z);
-  double cosr_cosp = 1.0 - 2.0 * (x * x + y * y);
-  rpy[0] = std::atan2(sinr_cosp, cosr_cosp);
-  // Pitch (y-axis rotation)
-  double sinp = 2.0 * (w * y - z * x);
-  if (std::abs(sinp) >= 1)
-    rpy[1] = std::copysign(M_PI / 2, sinp);  // use 90 degrees if out of range
-  else
-    rpy[1] = std::asin(sinp);
-  // Yaw (z-axis rotation)
-  double siny_cosp = 2.0 * (w * z + x * y);
-  double cosy_cosp = 1.0 - 2.0 * (y * y + z * z);
-  rpy[2] = std::atan2(siny_cosp, cosy_cosp);
 }

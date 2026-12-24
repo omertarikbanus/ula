@@ -12,7 +12,6 @@
 #include "control/ControlMessages.hh"
 #include "control/LocomotionCtrlData.hh"
 #include "estimators/StateEstimatorTypes.hh"
-#include "parameters/MIT_UserParameters.h"
 #include "rtcore/ModuleManager.hh"
 
 namespace quadruped {
@@ -31,7 +30,6 @@ class MdlStateEstimator;
 class MdlLegController;
 class MdlConvexMPC;
 class MdlWBIC;
-class MdlStandUp;
 
 class SupervisorState {
  public:
@@ -60,8 +58,7 @@ class SupervisorState {
   void setModules(MdlControlParams* control_params, MdlDesiredState* desired_state,
                   MdlStateEstimator* state_estimator,
                   MdlLegController* leg_controller,
-                  MdlConvexMPC* convex_mpc, MdlWBIC* wbic,
-                  MdlStandUp* standup);
+                  MdlConvexMPC* convex_mpc, MdlWBIC* wbic);
   void setTiming(double time, bool auto_transitions, double auto_standup_time,
                  double auto_balance_time, double auto_locomotion_time);
   void refreshInputs();
@@ -82,7 +79,6 @@ class SupervisorState {
   MdlLegController* _leg_controller_module = nullptr;
   MdlConvexMPC* _convex_mpc_module = nullptr;
   MdlWBIC* _wbic_module = nullptr;
-  MdlStandUp* _standup_module = nullptr;
 
   ::LegController<float>* _leg_controller = nullptr;
   ::Quadruped<float>* _quadruped = nullptr;

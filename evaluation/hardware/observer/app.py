@@ -3,7 +3,7 @@
 Run it inside the dev container; the default source is the controller log of a
 Unitree MuJoCo loopback run.  The app only opens exported files for reading:
 it never talks to DDS, shared memory, a joystick, a motor or the driver, and it
-sends no commands.  See OBSERVER.md for the record contract and launch lines.
+sends no commands. See docs/go2.md for launch and record examples.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from typing import List, Optional, Sequence, Tuple
 
 from . import demo, records as R
 from .sources import CsvTelemetrySource, PollResult, StatusStreamSource
-from .x11 import COLORS, X11Canvas, tkinter_available
+from .x11 import COLORS, X11Canvas
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..",
                                     ".."))
@@ -622,10 +622,6 @@ def _parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = _parse_args(argv)
-    if not tkinter_available():
-        # Informational only: this image has no python3-tk; the app uses the
-        # stdlib ctypes X11 canvas instead.
-        pass
     csv_path = args.csv
     if not any((args.csv, args.status, args.probe, args.demo)):
         csv_path = DEFAULT_CSV

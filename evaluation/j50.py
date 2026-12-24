@@ -30,42 +30,35 @@ import math
 import os
 import random
 import re
+import sys
 from collections import defaultdict
 from pathlib import Path
 
 os.environ.setdefault("MPLCONFIGDIR", "/tmp/mplconfig")
 
-if __package__:
-    from .core import pubstyle as S
-    from .core import results as R
-else:
-    from core import pubstyle as S
-    from core import results as R
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repository root
+
+from evaluation.core import pubstyle as S  # noqa: E402
+from evaluation.core import results as R  # noqa: E402
+from evaluation.core.forces import DIR_LABEL  # noqa: E402
 
 RESULTS_DIR = R.RESULTS_DIR
 ANALYSIS_DIR = R.ANALYSIS_DIR
 
 DIRS = ["fwd", "back", "left", "right", "up", "down"]
-DIR_LABEL = {"fwd": "Forward (+X)", "back": "Backward (-X)",
-             "left": "Left (+Y)", "right": "Right (-Y)",
-             "up": "Up (+Z)", "down": "Down (-Z)"}
 
 # Colors/markers/dashes come from core/pubstyle.py (single source of truth,
-# shared with plot.py). Slots 1-3 (B, X, Y) are all-pairs CVD-validated; the
+# shared with plot.py) and are all-pairs CVD-validated; the
 # aqua slot sits below 3:1 against the surface, so every series also carries
 # a distinct marker and dash pattern: identity survives greyscale printing
 # and colour-vision deficiency without relying on hue alone.
-# The paper's three arms, in table order. Retired series (rl_X, rl_Y, rl_Z,
-# rl_Z2, rl_Beta*, rl_Gamma1) are deliberately absent: their checkpoints cannot
-# be evaluated on this build, so plotting them would mix live measurements with
-# historical record. pubstyle still carries their styles for re-rendering an
-# old figure on purpose.
+# The paper's three arms, in table order.
 SERIES_SPEC = [("wbic", "kim"), ("rl_rudin", "rudin"), ("rl_ours", "ours")]
 
 
 def build_series(thesis: bool = False):
     """[(tag, label, color, marker, dash), ...]; thesis=True swaps in the
-    msc-thesis Baseline/Proposed wording for B/X (see pubstyle.controller_style)."""
+    msc-thesis Baseline/Proposed wording (see pubstyle.controller_style)."""
     return [(tag, *S.controller_style(key, thesis=thesis)) for tag, key in SERIES_SPEC]
 
 
@@ -311,7 +304,7 @@ def fmt(row) -> str:
     return f"{row['j50']:.1f} [{row['ci_lo']:.1f}, {row['ci_hi']:.1f}]"
 
 
-def write_tables(rows, deltas, out_dir: Path = ANALYSIS_DIR):
+def write_tables(rows, out_dir: Path = ANALYSIS_DIR):
     out_dir.mkdir(parents=True, exist_ok=True)
     csv_path = out_dir / "j50_table.csv"
     with open(csv_path, "w", newline="") as f:
@@ -343,7 +336,7 @@ def write_tables(rows, deltas, out_dir: Path = ANALYSIS_DIR):
     return csv_path
 
 
-def make_figures(rows, test: str, series=SERIES, out_dir: Path = ANALYSIS_DIR,
+def make_figures(rows, series=SERIES, out_dir: Path = ANALYSIS_DIR,
                  width_scale: float = 1.0):
     import matplotlib
     matplotlib.use("Agg")
@@ -353,10 +346,9 @@ def make_figures(rows, test: str, series=SERIES, out_dir: Path = ANALYSIS_DIR,
     S.apply_style()
     by_key = {(r["controller"], r["direction"]): r for r in rows}
     # Legends are built from `series`, but a run only ever has data for
-    # whichever controllers were actually swept (e.g. just B/X in the
+    # whichever controllers were actually swept (e.g. just kim/ours in the
     # thesis's 2-way comparison) -- without this filter every legend would
-    # carry phantom entries (marker + label, no line) for the paper's other
-    # ablation slots (Y/Z/Z2) that this run never touched.
+    # carry phantom entries (marker + label, no line) for the others.
     present = {r["controller"] for r in rows}
     series = [s for s in series if s[0] in present]
 
@@ -509,7 +501,7 @@ def main(argv=None):
                          "width matched to the thesis's ~5.9in text width. "
                          "Written to $ULA_EVAL_ANALYSIS/thesis/ (default "
                          "data/evaluation/analysis/thesis; these tables/figures "
-                         "are not run-scoped even in paper mode -- see README).")
+                         "are not run-scoped even in paper mode; see docs/evaluation.md).")
     args = ap.parse_args(argv)
     series = build_series(args.thesis)
     out_dir = (ANALYSIS_DIR / "thesis") if args.thesis else ANALYSIS_DIR
@@ -534,11 +526,11 @@ def main(argv=None):
         if d:
             print(f"  {tag}: {d[0]:+.1f} N·s   95% CI [{d[1]:+.1f}, {d[2]:+.1f}]")
 
-    csv_path = write_tables(rows, deltas, out_dir)
+    csv_path = write_tables(rows, out_dir)
     print(f"\n-> {csv_path}")
     print(f"-> {out_dir / 'j50_table.tex'}")
     if not args.no_figures:
-        make_figures(rows, args.run, series, out_dir, width_scale)
+        make_figures(rows, series, out_dir, width_scale)
         print(f"-> {out_dir / 'fig_survival_curves.pdf'}")
         print(f"-> {out_dir / 'fig_j50.pdf'}")
     return 0

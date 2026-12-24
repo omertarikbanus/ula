@@ -1,9 +1,5 @@
 /*
- * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium, is
- * strictly prohibited.
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #ifndef MDLUNITREEDRIVER_HH
@@ -46,7 +42,7 @@ class LogServer;
  * and decoded into a mutex-guarded snapshot (joint states, IMU, wireless
  * remote) that the hardware wrappers serve to the module stack.
  *
- * Watchdogs (see docs/GO2_HARDWARE_MODE_PLAN.md §6.1) run inside update(),
+ * Driver-loop watchdogs (see docs/go2.md) run inside update(),
  * below the module stack's authority: stale state, non-finite commands,
  * remote L2+B and sustained loop overruns force a damping command. Because a
  * frozen update() cannot run its own watchdog, a separate monitor thread
@@ -126,7 +122,6 @@ class MdlUnitreeDriver : public rtcore::Module,
    * where any torque output would resist hand-moving the joints.
    */
   void setServoEnabled( bool enabled ) { _servo_enabled = enabled; }
-  bool servoEnabled() const { return _servo_enabled; }
 
   /** \brief Publishes `count` damping frames spaced by one control period.
    * Used on shutdown paths so the keep-alive stream never ends on a stale

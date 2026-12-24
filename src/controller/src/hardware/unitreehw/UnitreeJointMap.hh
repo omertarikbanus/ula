@@ -1,9 +1,5 @@
 /*
- * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium, is
- * strictly prohibited.
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #ifndef UNITREEJOINTMAP_HH
@@ -43,7 +39,7 @@ constexpr std::array<int, kNumAxes> kMotorIndex = {
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
 
 // Controller -> wire sign for position, velocity and torque. PD gains are
-// sign-invariant (see plan docs/GO2_HARDWARE_MODE_PLAN.md §5.2-5.3).
+// sign-invariant (see docs/go2.md).
 constexpr std::array<double, kNumAxes> kDefaultAxisSigns = {
     1.0, -1.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0, -1.0};
 

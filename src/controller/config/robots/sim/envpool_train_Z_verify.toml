@@ -1,6 +1,0 @@
-# Verification-only: Z training config with logging on, so the curriculum's
-# response to repeated pulses is observable in one episode.
-%include envpool_train_Z.toml
-
-[logserver]
-enabled = true

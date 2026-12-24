@@ -43,7 +43,6 @@ class MdlLegController : public rtcore::Module {
  private:
   void _updateLegData();
   void _registerLogs();
-  void _unregisterLogs();
   void _updateLogBuffers();
   void _applyLegCommand(const LegCommand& cmd);
 

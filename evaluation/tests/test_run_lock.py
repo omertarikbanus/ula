@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from evaluation import run as evaluation_run
+from evaluation.core.controllers import resolve_controllers
 from simulator_lock import DEFAULT_SIMULATOR_LOCK, LockBusyError, SimulatorLock
 
 
@@ -22,7 +23,7 @@ class _RecordingLock:
         self.events.append(("exit", exc_type))
 
 
-@pytest.mark.parametrize("command", ["sweep", "probe", "modest", "ablation", "inspect"])
+@pytest.mark.parametrize("command", ["sweep", "probe", "ablation", "inspect"])
 def test_simulator_commands_hold_one_outer_shared_lock(command, monkeypatch):
     events = []
     _RecordingLock.events = events
@@ -41,6 +42,17 @@ def test_simulator_commands_hold_one_outer_shared_lock(command, monkeypatch):
     assert [event[0] for event in events] == ["enter", "dispatch", "exit"]
     assert events[0][1] == f"final evaluation: {command}"
     assert events[0][2] == ("run.py", *argv)
+
+
+def test_inspect_defaults_to_a_registered_controller(monkeypatch):
+    dispatched = []
+    monkeypatch.setattr(evaluation_run, "SimulatorLock", _RecordingLock)
+    monkeypatch.setattr(_RecordingLock, "events", [])
+    monkeypatch.setattr(evaluation_run, "_dispatch", dispatched.append)
+
+    evaluation_run.main(["inspect", "--param", "on_duration", "--range", "0.1,0.2,2"])
+
+    assert [c.key for c in resolve_controllers(dispatched[0].controller)] == ["ours"]
 
 
 def test_plot_does_not_acquire_simulator_lock(monkeypatch):

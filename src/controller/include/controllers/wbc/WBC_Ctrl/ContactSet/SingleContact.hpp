@@ -11,7 +11,6 @@ class SingleContact : public ContactSpec<T> {
   SingleContact(const FloatingBaseModel<T>* robot, int contact_pt);
   virtual ~SingleContact();
 
-  void setMaxFz(T max_fz) { _max_Fz = max_fz; }
   void setMu(T mu);
 
  protected:

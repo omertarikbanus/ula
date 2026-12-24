@@ -34,7 +34,6 @@ class MdlStandUp : public rtcore::Module {
  private:
  void _captureInitialFootPos();
   void _registerLogs();
-  void _unregisterLogs();
   void _updateLogBuffers(float progress, bool active);
 
   std::array<Vec3<float>, 4> _iniFootPos{};

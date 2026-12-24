@@ -29,7 +29,6 @@ from .records import Frame, PlantView, body_velocity_from_positions
 PROBE_LINE = re.compile(
     r"rate=\s*([\d.]+) Hz tick=(\d+) q=\[([-\d. ]+)\] .*?"
     r"pos=\[([-\d. ]+)\]")
-PROBE_HEADER = re.compile(r"\[probe\] mode=(\w+) seconds=([\d.]+)")
 
 
 def scenario(t: float) -> dict:

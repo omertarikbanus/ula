@@ -9,8 +9,7 @@ template <typename T>
 class Task {
  public:
   Task(size_t dim)
-      : b_set_task_(false),
-        dim_task_(dim),
+      : dim_task_(dim),
         op_cmd_(DVec<T>::Zero(dim)),
         pos_err_(DVec<T>::Zero(dim)),
         vel_des_(DVec<T>::Zero(dim)),
@@ -28,17 +27,13 @@ class Task {
     _UpdateTaskJDotQdot();
     _UpdateCommand(pos_des, vel_des, acc_des);
     _AdditionalUpdate();
-    b_set_task_ = true;
     return true;
   }
 
-  bool IsTaskSet() { return b_set_task_; }
   size_t getDim() { return dim_task_; }
-  void UnsetTask() { b_set_task_ = false; }
 
   const DVec<T>& getPosError() { return pos_err_; }
   const DVec<T>& getDesVel() { return vel_des_; }
-  const DVec<T>& getDesAcc() { return acc_des_; }
 
  protected:
   // Update op_cmd_
@@ -51,7 +46,6 @@ class Task {
   // Additional Update (defined in child classes)
   virtual bool _AdditionalUpdate() = 0;
 
-  bool b_set_task_;
   size_t dim_task_;
 
   DVec<T> op_cmd_;

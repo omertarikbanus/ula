@@ -1,6 +1,6 @@
 # envpool_train_ramp123.toml on the height-field scene, for training on bumps
-# (policy family 02, experiments/POLICIES.md). The bump levels need
-# train.py --terrain-max-height; without it the field stays level.
+# (policy family 02, docs/policies.md). The env option
+# terrain_max_height sets the bump height; at its default the field is level.
 %include envpool_train_ramp123.toml
 
 [simulation]

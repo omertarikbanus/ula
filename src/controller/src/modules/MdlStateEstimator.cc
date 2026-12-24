@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "modules/LoadRobotModel.hh"
 #include "modules/MdlControlParams.hh"
 #include "control/ControlMessages.hh"
 #include "core/LogVars.hh"
@@ -42,40 +43,8 @@ void MdlStateEstimator::init() {
   _motorhw = MotorHW::instance();
   _imuhw = IMUHW::instance();
 
-  std::string urdf_path = "/app/src/controller/models/go2/go2.urdf";
-  bool sphere_foot = false;
-  rtcore::ConfigTable simConfig;
-  if (_mgr && _mgr->getConfigTable("simulation", simConfig)) {
-    std::string config_path = simConfig.getString("urdf_path");
-    if (!config_path.empty()) {
-      urdf_path = config_path;
-    }
-    sphere_foot = simConfig.getBool("sphere_foot", false);
-  }
-  // B4: a failed URDF parse is fatal. The parser's fallback model is empty
-  // (and uninitialized) -- continuing would mean controlling the robot with
-  // garbage kinematics, which is exactly how the 2026-10-21 loopback runs
-  // "passed" with the URDF silently missing.
-  bool urdf_ok = false;
-  try {
-    _quadruped_storage = std::make_unique<Quadruped<float>>(
-        ParseURDFtoQuadruped<float>(urdf_path, RobotType::MINI_CHEETAH,
-                                    &urdf_ok, sphere_foot));
-  } catch ( const std::exception& e ) {
-    // The parser's number reads throw on unparsable values; fail cleanly
-    // like every other parse error instead of terminating during init.
-    _mgr->fatalError(STATEESTIMATOR_NAME,
-                     "URDF parse threw for '%s': %s",
-                     urdf_path.c_str(), e.what());
-    return;
-  }
-  if (!urdf_ok) {
-    _mgr->fatalError(STATEESTIMATOR_NAME,
-                     "URDF parse failed for '%s' -- refusing to run with an "
-                     "empty robot model",
-                     urdf_path.c_str());
-    return;
-  }
+  _quadruped_storage = loadRobotModel<float>(_mgr, STATEESTIMATOR_NAME);
+  if (!_quadruped_storage) return;
   _quadruped = _quadruped_storage.get();
 
   _initializeModel();
@@ -84,17 +53,10 @@ void MdlStateEstimator::init() {
   ConfigTable se_config;
   if (_mgr->getConfigTable("state_estimator", se_config) &&
       se_config.getBool("contact_observer_enable", false)) {
-    bool ok = false;
-    Quadruped<double> quad =
-        ParseURDFtoQuadruped<double>(urdf_path, RobotType::MINI_CHEETAH, &ok,
-                                     sphere_foot);
-    if (!ok) {
-      _mgr->fatalError(STATEESTIMATOR_NAME,
-                       "URDF parse failed for the contact observer: '%s'",
-                       urdf_path.c_str());
-      return;
-    }
-    _contactObserver = std::make_unique<MomentumContactObserver>(quad.buildModel());
+    const auto quad = loadRobotModel<double>(_mgr, STATEESTIMATOR_NAME);
+    if (!quad) return;
+    _contactObserver =
+        std::make_unique<MomentumContactObserver>(quad->buildModel());
     if (se_config.getBool("kf_use_contact_probability", false)) {
       _stateData.contactProbability = &_contactProb;
     }
@@ -501,34 +463,6 @@ void MdlStateEstimator::_updateLegKinematics() {
     computeLegJacobianAndPosition<float>(*_quadruped, qf, &J, &footpos, leg, down);
     _legData[leg].p = footpos.cast<double>();
     _legData[leg].v = (J * qdf).cast<double>();
-  }
-}
-
-void MdlStateEstimator::_estimateContactPhase() {
-  // z_touchdown should be slightly less than standing height
-  // z_lift should be when foot starts lifting
-  const double z_touchdown = 0.30;  // foot considered in contact when z > this
-  const double z_lift = 0.15;       // foot considered lifting when z < this
-
-  for (int leg = 0; leg < kNumLegs; ++leg) {
-    double z = -_legData[leg].p(2);  // positive when foot is below hip
-    // Compute phase: 0.5 when in stable contact (z > z_touchdown)
-    // Goes to 0 when z approaches z_lift
-    double phase;
-    if (z > z_touchdown) {
-      phase = 0.5;  // Stable contact - middle of swing phase = full trust
-    } else if (z < z_lift) {
-      phase = 0.0;  // Foot is lifted
-    } else {
-      // Linear interpolation between z_lift and z_touchdown
-      phase = 0.5 * (z - z_lift) / (z_touchdown - z_lift);
-    }
-    // Blend with velocity magnitude to soften trust near liftoff
-    double vel = _legData[leg].v.norm();
-    if (vel > 1.0) {
-      phase *= std::exp(-(vel - 1.0));
-    }
-    _contactPhase(leg) = phase;
   }
 }
 

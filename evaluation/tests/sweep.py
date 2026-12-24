@@ -13,18 +13,11 @@ from __future__ import annotations
 import datetime as _dt
 import re
 
-if __package__ and __package__.startswith("evaluation."):
-    from ..core import results as R
-    from ..core import runner
-    from ..core.controllers import Controller, resolve_controllers
-    from ..core.forces import (DEFAULT_FRAME, DIR_ORDER, FORCE_FRAMES,
-                               impulse, noforce)
-else:
-    from core import results as R
-    from core import runner
-    from core.controllers import Controller, resolve_controllers
-    from core.forces import (DEFAULT_FRAME, DIR_ORDER, FORCE_FRAMES,
-                             impulse, noforce, velocity_kick)
+from evaluation.core import results as R
+from evaluation.core import runner
+from evaluation.core.controllers import Controller, resolve_controllers
+from evaluation.core.forces import (DEFAULT_FRAME, DIR_ORDER, FORCE_FRAMES,
+                                   impulse, noforce, velocity_kick)
 
 
 # Force ladder, unchanged.
@@ -87,16 +80,10 @@ def add_args(p):
                    help="override the RL+WBIC model path (container); also the generic slot for ad hoc checkpoints")
     p.add_argument("--candidate", action="append", default=None, metavar="NAME=PATH",
                    help="add an arbitrary RL checkpoint as NAME (repeatable); "
-                        "results land in rl_<NAME>/. Mirrors checkpoint_screen's "
-                        "flag, so a model needs no entry in controllers.py to be "
-                        "put on a ladder.")
+                        "results land in rl_<NAME>/, and the model needs no entry "
+                        "in controllers.py.")
     p.add_argument("--no-noforce", action="store_true",
                    help="skip the noforce baseline cell")
-    p.add_argument("--run-past-unhealthy", action="store_true",
-                   help="RL cells only, diagnostic: do not end the episode when "
-                        "z leaves the health band, so traces show whether the "
-                        "robot recovered or kept falling (WBIC logs always run "
-                        "the full window). Survival scoring is unchanged.")
     p.add_argument("--survival-only", action="store_true",
                    help="RL cells only: run all --runs episodes at once in one "
                         "vectorised env and record survival alone. Much faster; "
@@ -231,7 +218,6 @@ def run(args):
                 trace_runs=args.trace_runs,
                 randomize_init=not args.no_randomize_init,
                 survival_only=getattr(args, "survival_only", False),
-                run_past_unhealthy=getattr(args, "run_past_unhealthy", False),
                 action_ablation=getattr(args, "action_ablation", "none"),
                 wbic_workers=args.wbic_workers,
                 wbic_port_base=args.wbic_port_base,

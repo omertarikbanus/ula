@@ -9,7 +9,7 @@ as the pinned git submodule `third-party/rsl_rl`. The train config below is
 The official paper recipe is staged: 1500 source-recipe iterations, followed
 by a 500-iteration warm start from the matching seed with
 `--base-height-scale -30 --base-height-target 0.30`. All arms use the shared
-Go2 MJCF actuator limits. See docs/ICRA_PAPER_REFERENCE.md.
+Go2 MJCF actuator limits. See docs/paper.md.
 
 Every run directory is self-describing: the manifest records the repository's
 HEAD, its uncommitted diff (saved beside it), the ula_envs and envpool

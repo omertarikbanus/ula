@@ -1,9 +1,5 @@
 /*
- * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium, is
- * strictly prohibited.
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #ifndef QUADRUPED_MDLRLPOLICY_HH
@@ -58,7 +54,7 @@ void registerRLPolicyBackendFactory(
  * and feeds MdlRLJointPD (joint_pd line; the residual_wbc line dispatches
  * to MdlRLCommandSource instead). The observation layout, scales and
  * clipping replicate quadruped_pd.h::ComputeObservation exactly -- that
- * parity is the contract (see docs/GO2_HARDWARE_MODE_PLAN.md §7).
+ * parity is the contract (see docs/go2.md).
  *
  * Engage sequence (the reference deployment pattern): HOLD the measured
  * pose, RAMP the joint targets to the default pose over engage_ramp_s,
@@ -80,7 +76,6 @@ class MdlRLPolicy : public rtcore::Module {
   void update() override;
 
   bool enabled() const { return _enabled; }
-  bool policyRunning() const { return _phase == Phase::kPolicy; }
 
  private:
   enum class Phase { kHold, kRamp, kPolicy };

@@ -29,7 +29,7 @@ TASK_ID = "QuadrupedPD-v1"
 EPISODE_LENGTH_S = 20.0
 MAX_EPISODE_LENGTH = 1000
 
-# Order of info["reward_terms"], fixed by ComputeJointPDReward().
+# Order of info["reward_terms"], fixed by ComputeReward().
 REWARD_TERMS = (
     "tracking_lin_vel", "tracking_ang_vel", "lin_vel_z", "ang_vel_xy",
     "torques", "dof_acc", "feet_air_time", "collision", "action_rate",

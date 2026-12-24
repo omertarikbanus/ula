@@ -38,12 +38,6 @@ using Mat18 = Eigen::Matrix<T, 18, 18>;
 template <typename T>
 using Mat28 = Eigen::Matrix<T, 28, 28>;
 
-template <typename T>
-using Mat86 = Eigen::Matrix<T, 18, 3>;
-
-template <typename T>
-using Mat283 = Eigen::Matrix<T, 28, 18>;
-
 /**
  * @brief Lightweight kinematic model providing hip locations for the estimator.
  */
@@ -110,14 +104,8 @@ struct StateEstimate {
 struct RobotControlParameters {
   double controller_dt = 0.002;
   double control_mode = 0.0;
-  double myValue = 0.0;
-  double testValue = 0.0;
   Vec3<double> stand_kp_cartesian = Vec3<double>(50.0, 50.0, 50.0);
   Vec3<double> stand_kd_cartesian = Vec3<double>(2.5, 2.5, 2.5);
-  Vec3<double> kpCOM = Vec3<double>(50.0, 50.0, 50.0);
-  Vec3<double> kdCOM = Vec3<double>(10.0, 10.0, 10.0);
-  Vec3<double> kpBase = Vec3<double>(300.0, 200.0, 100.0);
-  Vec3<double> kdBase = Vec3<double>(20.0, 10.0, 10.0);
   Vec3<double> max_torque = Vec3<double>(23.7, 23.7, 45.43);
   // Stand-up foot target depth (m); MdlStandUp ramps the commanded foot z
   // from the captured initial pose to -stand_height.
@@ -185,11 +173,6 @@ class GenericEstimator {
  */
 namespace ori {
 
-template <typename T>
-Eigen::Quaternion<T> toEigenQuat(const Vec4<T>& q) {
-  return Eigen::Quaternion<T>(q(0), q(1), q(2), q(3));
-}
-
 // Rotation matrix of a body->world quaternion q (v_world = R v_body),
 // returned in the MIT Cheetah convention as the WORLD->BODY transform
 // (v_body = R v_world). This mirrors ori::quaternionToRotationMatrix in
@@ -237,13 +220,6 @@ Vec4<T> rpyToQuat(const Vec3<T>& rpy) {
   return quaternionToVector(q);
 }
 
-template <typename T>
-Vec4<T> quatProduct(const Vec4<T>& lhs, const Vec4<T>& rhs) {
-  Eigen::Quaternion<T> ql(lhs(0), lhs(1), lhs(2), lhs(3));
-  Eigen::Quaternion<T> qr(rhs(0), rhs(1), rhs(2), rhs(3));
-  return quaternionToVector(ql * qr);
-}
-
 }  // namespace ori
 
 /**
@@ -268,14 +244,6 @@ class StateEstimatorContainer {
       estimator->run();
     }
   }
-
-  void setContactPhase(const Vec4<T>& phase) {
-    if (_data.contactPhase) {
-      *_data.contactPhase = phase;
-    }
-  }
-
-  StateEstimate<T>* getResultHandle() { return _data.result; }
 
   ~StateEstimatorContainer() {
     for (auto* estimator : _estimators) {

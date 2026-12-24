@@ -1,6 +1,6 @@
 # Controller: libraries, the `simulation` executable and the tests.
 #
-#   headers, utilities, dynamics, input, parameters, estimators, controllers
+#   headers, dynamics, input, parameters, estimators, controllers
 #                    model, state estimation, leg and whole-body control
 #   mpc              convex MPC (qpOASES)
 #   rl_modules       rtcore modules the RL pipeline runs (WBIC path)
@@ -50,12 +50,6 @@ cc_library(
 )
 
 cc_library(
-    name = "utilities",
-    srcs = glob(["src/utilities/*.cpp"]),
-    deps = [":headers"],
-)
-
-cc_library(
     name = "dynamics",
     srcs = glob([
         "src/dynamics/*.cc",
@@ -63,7 +57,6 @@ cc_library(
     ]),
     deps = [
         ":headers",
-        ":utilities",
         "@tinyxml2",
     ],
 )
@@ -107,7 +100,6 @@ cc_library(
     deps = [
         ":dynamics",
         ":headers",
-        ":utilities",
         "//third-party/Goldfarb_Optimizer:goldfarb",
     ],
 )
@@ -120,7 +112,6 @@ cc_library(
         ":core_support",
         ":dynamics",
         ":headers",
-        ":utilities",
         "//third-party/qpOASES:qpoases",
     ],
 )
@@ -146,7 +137,6 @@ cc_library(
         ":dynamics",
         ":estimators",
         ":headers",
-        ":utilities",
     ],
 )
 
@@ -185,7 +175,6 @@ cc_library(
         ":input",
         ":mpc",
         ":operator_input",
-        ":utilities",
         "@rtrobot//:rtcore",
     ],
 )

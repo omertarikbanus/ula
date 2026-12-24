@@ -163,20 +163,10 @@ def empty_metrics() -> Dict[str, float]:
     return m
 
 
-def nonfinite_required_journal_metrics(
-        metrics: Dict[str, float], require_tracking: bool = True) -> List[str]:
-    """Required journal fields that are absent, non-numeric, or non-finite.
-
-    ``require_tracking=False`` drops the TRACKING_KEYS half of the check: RL
-    episodes never run MdlConvexMPC, so `_tracking()` is all-NaN by
-    construction (no command channel to diff against), not a missed-telemetry
-    bug. WBIC always runs it and should keep the full check.
-    """
-    keys = JOURNAL_REQUIRED_FINITE_KEYS if require_tracking else [
-        key for key in JOURNAL_REQUIRED_FINITE_KEYS if key not in TRACKING_KEYS
-    ]
+def nonfinite_required_journal_metrics(metrics: Dict[str, float]) -> List[str]:
+    """Required journal fields that are absent, non-numeric, or non-finite."""
     bad = []
-    for key in keys:
+    for key in JOURNAL_REQUIRED_FINITE_KEYS:
         try:
             finite = math.isfinite(float(metrics[key]))
         except (KeyError, TypeError, ValueError):
@@ -748,10 +738,3 @@ def action_metrics(rows: List[dict], onset: float) -> Dict[str, float]:
 
 def _round(x: float) -> float:
     return round(x, 6) if x == x else x
-
-
-def metrics_from_log(path: Path) -> Dict[str, float]:
-    """Load a logs.csv and compute metrics (WBIC host path convenience)."""
-    if not path.exists():
-        return empty_metrics()
-    return compute_metrics(_load_rows(path))

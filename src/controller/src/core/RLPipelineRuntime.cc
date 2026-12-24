@@ -43,7 +43,6 @@ constexpr int kOrderWBIC = 300;
 constexpr int kOrderJointPD = 300;
 constexpr int kOrderLegController = 400;
 constexpr int kOrderStateEstimator = 32000;
-constexpr bool kEnableLocalLoggingWithModuleRebuild = true;
 std::mutex g_runtime_exec_mutex;
 }  // namespace
 
@@ -91,14 +90,8 @@ void RLPipelineRuntime::shutdown() {
 
   // Stop the log job before deleting any log variable.
   //
-  // rtrobot now synchronizes LogEntry ownership itself (branch
-  // fix/logentry-refcount-race), so this ordering is a second line of defence,
-  // not the only one. Before that fix LogEntry::_count/_deleted were not
-  // synchronized with the log server thread: LogJob::kill() calls release()
-  // (and deletes an entry whose count reaches zero) while deleteVar() reads
-  // inUse() under _dict_lock only. Disconnecting first left the job running
-  // concurrently with the deleteVar() calls below and was an intermittent
-  // double free at teardown.
+  // rtrobot synchronizes LogEntry ownership with the log server thread itself;
+  // this ordering is a second line of defence against a double free.
   // A RESET makes the listener thread delete the job and acknowledge it before
   // returning (LogClient::reset() waits for the ACK), so every later
   // deleteVar() stays sequential with it. If the reset fails the job may still
@@ -196,22 +189,6 @@ void RLPipelineRuntime::stepFrame() {
   drainLocalLogging();
 }
 
-void RLPipelineRuntime::stepFrames(int count) {
-  if (count <= 0) {
-    return;
-  }
-  for (int idx = 0; idx < count; ++idx) {
-    stepFrame();
-  }
-}
-
-void RLPipelineRuntime::setDesiredVelocity(
-    const quadruped::RlDesiredVelocity& desired) {
-  if (rl_command_source_) {
-    rl_command_source_->setPolicyDesiredVelocity(desired);
-  }
-}
-
 void RLPipelineRuntime::setPolicyBaseVelocity(
     const quadruped::RlDesiredVelocity& base) {
   if (rl_command_source_) {
@@ -222,29 +199,6 @@ void RLPipelineRuntime::setPolicyBaseVelocity(
 quadruped::RlDesiredVelocity RLPipelineRuntime::baseVelocity() const {
   return rl_command_source_ ? rl_command_source_->baseVelocity()
                             : quadruped::RlDesiredVelocity{};
-}
-
-void RLPipelineRuntime::setFootForces(
-    const quadruped::FootForceTargets& forces) {
-  if (rl_command_source_) {
-    rl_command_source_->setPolicyFootForces(forces);
-  }
-}
-
-void RLPipelineRuntime::setFootstepResiduals(
-    const quadruped::FootstepResiduals& residuals) {
-  if (rl_command_source_) {
-    rl_command_source_->setPolicyFootstepResiduals(residuals);
-  }
-}
-
-void RLPipelineRuntime::setPhaseDelta(float delta) {
-  if (rl_command_source_) {
-    rl_command_source_->setPolicyPhaseDelta(delta);
-  }
-  if (control_params_) {
-    control_params_->setControlMode(quadruped::ControlMode::kRlLocomotion);
-  }
 }
 
 void RLPipelineRuntime::setPolicyAction(const mjtNum* action,
@@ -299,7 +253,6 @@ void RLPipelineRuntime::setEnvDebugFrame(const EnvDebugFrame& frame) {
   env_dbg_is_healthy_ = frame.is_healthy;
   env_dbg_reward_total_ = frame.reward_total;
   env_dbg_ctrl_cost_ = frame.ctrl_cost;
-  env_dbg_contact_cost_ = frame.contact_cost;
   env_dbg_healthy_reward_ = frame.healthy_reward;
   env_dbg_action_ = frame.action;
   env_dbg_obs_ = frame.observation;
@@ -307,25 +260,6 @@ void RLPipelineRuntime::setEnvDebugFrame(const EnvDebugFrame& frame) {
   env_dbg_reward_penalties_ = frame.reward_penalties;
   env_dbg_base_pos_ = frame.base_pos;
   env_dbg_base_vel_world_ = frame.base_vel_world;
-}
-
-bool RLPipelineRuntime::usesPolicyCommands() const {
-  if (!rl_command_source_) {
-    return true;
-  }
-  return rl_command_source_->usesPolicyInputs();
-}
-
-const quadruped::RlDesiredVelocity& RLPipelineRuntime::desiredVelocity() const {
-  if (rl_command_source_) {
-    return rl_command_source_->desiredVelocity();
-  }
-  static const quadruped::RlDesiredVelocity kZeroDesired = [] {
-    quadruped::RlDesiredVelocity d;
-    d.body_velocity.setZero();
-    return d;
-  }();
-  return kZeroDesired;
 }
 
 double RLPipelineRuntime::computeControlCost(double weight) const {
@@ -416,8 +350,6 @@ void RLPipelineRuntime::initializeQuadcontrol() {
   } else {
     local_logging_enabled_ = false;
   }
-  local_logging_enabled_ =
-      local_logging_enabled_ && kEnableLocalLoggingWithModuleRebuild;
 
   if (local_logging_enabled_) {
     static constexpr int kOrderLogServer = 0;
@@ -456,9 +388,7 @@ void RLPipelineRuntime::initializeQuadcontrol() {
   // Period comes from [control_parameters] controller_dt, matching
   // supervisor/main.cc: control rate must not be coupled to the MuJoCo
   // timestep, or physics cannot be refined without changing the control rate.
-  // The model timestep remains the fallback when the key is absent, exactly
-  // as before. (The old simHWSetPeriod() call wrote a driver field that
-  // nothing reads; integration uses getStepPeriod() every update.)
+  // The model timestep is the fallback when the key is absent.
   const rtcore::CLOCK step_period = quadruped::applyControllerPeriod(
       &module_manager_, simHWGetStepPeriod(sim_driver_));
   step_period_s_ = static_cast<double>(step_period) * 1e-6;
@@ -704,9 +634,6 @@ void RLPipelineRuntime::registerEnvDebugLogs_() {
   env_dbg_log_ids_[i++] = logserver_->registerVar(
       rtcore::LOG_FLOAT, 1, module, "rl_dbg_ctrl_cost",
       reinterpret_cast<unsigned char*>(&env_dbg_ctrl_cost_));
-  env_dbg_log_ids_[i++] = logserver_->registerVar(
-      rtcore::LOG_FLOAT, 1, module, "rl_dbg_contact_cost",
-      reinterpret_cast<unsigned char*>(&env_dbg_contact_cost_));
   env_dbg_log_ids_[i++] = logserver_->registerVar(
       rtcore::LOG_FLOAT, 1, module, "rl_dbg_healthy_reward",
       reinterpret_cast<unsigned char*>(&env_dbg_healthy_reward_));

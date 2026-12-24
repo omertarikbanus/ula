@@ -21,22 +21,21 @@ import json
 import math
 import random
 import re
+import sys
 import statistics
 from collections import Counter, defaultdict
 from pathlib import Path
 
-if __package__:
-    from .core import metrics as M
-    from .core import results as R
-else:
-    from core import metrics as M
-    from core import results as R
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repository root
+
+from evaluation.core import metrics as M  # noqa: E402
+from evaluation.core import results as R  # noqa: E402
 
 
 ANALYSIS_DIR = R.ANALYSIS_DIR
 # Two disturbance protocols share this harness and their magnitudes are NOT
 # interchangeable: `Ns` is an impulse from the legacy 0.2 s force pulse, `mps`
-# is an instantaneous base-velocity change. ICRA_PAPER_REFERENCE forbids mixing
+# is an instantaneous base-velocity change. The protocol in docs/paper.md forbids mixing
 # them, so the unit is captured and carried through to the output rather than
 # both landing in one column.
 CELL_RE = re.compile(

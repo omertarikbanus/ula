@@ -38,6 +38,9 @@ DIRS: Dict[str, Tuple[float, float, float]] = {
     "down":  (0.0, 0.0, -1.0),
 }
 DIR_ORDER: List[str] = ["fwd", "back", "left", "right", "up", "down"]
+DIR_LABEL = {"fwd": "Forward (+X)", "back": "Backward (-X)",
+             "left": "Left (+Y)", "right": "Right (-Y)",
+             "up": "Up (+Z)", "down": "Down (-Z)"}
 
 # Onset is a gait PHASE, latched by the simulator when its scheduler's
 # normalised phase crosses the drawn target. Nothing here is in seconds and no
@@ -196,15 +199,6 @@ class ForceSpec:
         return self.impulse / self.on_duration if self.on_duration > 0 else 0.0
 
     @property
-    def magnitude(self) -> float:
-        """The swept quantity, in whichever unit this disturbance uses."""
-        return self.push_velocity if self.disturbance == "velocity" else self.impulse
-
-    @property
-    def magnitude_unit(self) -> str:
-        return "m/s" if self.disturbance == "velocity" else "N·s"
-
-    @property
     def force_vector(self) -> Tuple[float, float, float]:
         dx, dy, dz = DIRS[self.direction]
         f = self.force_magnitude
@@ -311,11 +305,6 @@ class ForceSpec:
         lines = [f"%include {base_config}", "", "[simulation]"] + self._simulation_body()
         return "\n".join(lines) + "\n"
 
-    def with_seed(self, seed: int) -> "ForceSpec":
-        """Return a copy with a different per-run seed (independent onset draw)."""
-        from dataclasses import replace
-        return replace(self, seed=seed)
-
 
 # --- Cell-name parsing ----------------------------------------------------
 
@@ -325,7 +314,6 @@ class ForceSpec:
 CELL_RE = re.compile(
     r"^(?P<dir>fwd|back|left|right|up|down)_(?P<mag>\d+(?:p\d+)?)(?P<unit>Ns|mps)$")
 
-UNIT_LABEL = {"Ns": "N\u00b7s", "mps": "m/s"}
 UNIT_AXIS_LABEL = {"Ns": "Impulse magnitude (N\u00b7s)",
                    "mps": "Velocity kick magnitude (m/s)"}
 
@@ -369,7 +357,7 @@ def impulse(J: float, direction: str, seed: int = 42,
 
 def velocity_kick(v: float, direction: str, seed: int = 42,
                   onset_phase: "float | None" = None,
-                  semantics: str = "set",
+                  semantics: str = "add",
                   frame: str = DEFAULT_FRAME) -> ForceSpec:
     """A single instantaneous base-velocity kick of `v` m/s in `direction`.
 

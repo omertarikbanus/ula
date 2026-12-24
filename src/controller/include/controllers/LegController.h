@@ -57,21 +57,10 @@ class LegController {
   }
 
   void zeroCommand();
-  void edampCommand(RobotType robot, T gain);
-  void setEnabled(bool enabled) { _legsEnabled = enabled; };
-
-  /*!
-   * Set the maximum torque.  This only works on cheetah 3!
-   */
-  void setMaxTorqueCheetah3(T tau) { _maxTorque = tau; }
 
   LegControllerCommand<T> commands[4];
   LegControllerData<T> datas[4];
   Quadruped<T>& _quadruped;
-  bool _legsEnabled = false;
-  T _maxTorque = 0;
-  bool _zeroEncoders = false;
-  u32 _calibrateEncoders = 0;
 };
 
 template <typename T>

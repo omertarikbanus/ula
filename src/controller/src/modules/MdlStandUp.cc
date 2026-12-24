@@ -4,8 +4,11 @@
 
 #include "modules/MdlStandUp.hh"
 
+#include <iterator>
+
 #include "modules/MdlControlParams.hh"
 #include "modules/MdlLegController.hh"
+#include "core/LogVars.hh"
 #include "rtcore/ModuleManager.hh"
 #include "rtcore/LogMsg.hh"
 
@@ -20,8 +23,7 @@ void MdlStandUp::init() {
 }
 
 void MdlStandUp::uninit() {
-  _unregisterLogs();
-  _logserver = nullptr;
+  unregisterLogVars(_mgr, _logserver, _logIds, std::size(_logIds));
 }
 
 void MdlStandUp::activate() {
@@ -105,9 +107,8 @@ void MdlStandUp::update() {
       leg_cmd.commands[i].pDes[2] =
           progress * (-hMax) + (1.0f - progress) * _iniFootPos[i][2];
     }
-    ModeCommand mode_cmd{};
-    mode_cmd.mode = toControlMode(_control_params_cache.control_mode);
-    leg_cmd.source_mode = mode_cmd.mode;
+    leg_cmd.source_mode =
+        toControlMode(_control_params_cache.control_mode);
     leg_cmd.timestamp = _mgr ? _mgr->readTime() : 0.0;
     _leg_controller_module->setLegCommand(leg_cmd);
     _last_command = leg_cmd;
@@ -140,28 +141,9 @@ void MdlStandUp::_registerLogs() {
                                        reinterpret_cast<unsigned char*>(_log_foot_z_des));
 }
 
-void MdlStandUp::_unregisterLogs() {
-  if (!_mgr || _mgr->findModule(LOGSERVER_NAME, 0) != _logserver) {
-    _logserver = nullptr;
-  }
-  if (!_logserver) {
-    for (auto& id : _logIds) {
-      id = 0;
-    }
-    return;
-  }
-  for (auto& id : _logIds) {
-    if (id) {
-      _logserver->deleteVar(id);
-      id = 0;
-    }
-  }
-}
-
 void MdlStandUp::_updateLogBuffers(float progress, bool active) {
   _log_active = active ? 1 : 0;
   _log_iter = active ? _iter : 0;
-  _log_control_mode = -1;
   _log_control_mode = static_cast<int>(_control_params_cache.control_mode);
   _log_progress = progress;
   if (!active) {

@@ -25,8 +25,6 @@
 
 namespace ori {
 
-static constexpr double quaternionDerviativeStabilization = 0.1;
-
 enum class CoordinateAxis { X, Y, Z };
 
 /*!
@@ -217,55 +215,6 @@ Quat<typename T::Scalar> rpyToQuat(const Eigen::MatrixBase<T>& rpy) {
 }
 
 /*!
- * Convert a quaternion to so3.
- */
-template <typename T>
-Vec3<typename T::Scalar> quatToso3(const Eigen::MatrixBase<T>& q) {
-  static_assert(T::ColsAtCompileTime == 1 && T::RowsAtCompileTime == 4,
-                "Must have 4x1 quat");
-  Vec3<typename T::Scalar> so3;
-  typename T::Scalar theta = 2. * std::acos(q[0]);
-  so3[0] = theta * q[1] / std::sin(theta / 2.);
-  so3[1] = theta * q[2] / std::sin(theta / 2.);
-  so3[2] = theta * q[3] / std::sin(theta / 2.);
-  return so3;
-}
-
-template <typename T>
-Vec3<typename T::Scalar> rotationMatrixToRPY(const Eigen::MatrixBase<T>& R) {
-  static_assert(T::ColsAtCompileTime == 3 && T::RowsAtCompileTime == 3,
-                "Must have 3x3 matrix");
-  Quat<typename T::Scalar> q = rotationMatrixToQuaternion(R);
-  Vec3<typename T::Scalar> rpy = quatToRPY(q);
-  return rpy;
-}
-/*!
- * Quaternion derivative calculation, like rqd(q, omega) in MATLAB.
- * the omega is expressed in body frame
- * @param q
- * @param omega
- * @return
- */
-template <typename T, typename T2>
-Quat<typename T::Scalar> quatDerivative(const Eigen::MatrixBase<T>& q,
-                                        const Eigen::MatrixBase<T2>& omega) {
-  static_assert(T::ColsAtCompileTime == 1 && T::RowsAtCompileTime == 4,
-                "Must have 4x1 quat");
-  static_assert(T2::ColsAtCompileTime == 1 && T2::RowsAtCompileTime == 3,
-                "Must have 3x1 omega");
-  // first case in rqd
-  Mat4<typename T::Scalar> Q;
-  Q << q[0], -q[1], -q[2], -q[3], q[1], q[0], -q[3], q[2], q[2], q[3], q[0],
-      -q[1], q[3], -q[2], q[1], q[0];
-
-  Quat<typename T::Scalar> qq(
-      quaternionDerviativeStabilization * omega.norm() * (1 - q.norm()),
-      omega[0], omega[1], omega[2]);
-  Quat<typename T::Scalar> dq = 0.5 * Q * qq;
-  return dq;
-}
-
-/*!
  * Take the product of two quaternions
  */
 template <typename T>
@@ -280,70 +229,6 @@ Quat<typename T::Scalar> quatProduct(const Eigen::MatrixBase<T>& q1,
   Vec3<typename T::Scalar> v = r1 * v2 + r2 * v1 + v1.cross(v2);
   Quat<typename T::Scalar> q(r, v[0], v[1], v[2]);
   return q;
-}
-
-/*!
- * Compute new quaternion given:
- * @param quat The old quaternion
- * @param omega The angular velocity (IN INERTIAL COORDINATES!)
- * @param dt The timestep
- * @return
- */
-template <typename T, typename T2, typename T3>
-Quat<typename T::Scalar> integrateQuat(const Eigen::MatrixBase<T>& quat,
-                                       const Eigen::MatrixBase<T2>& omega,
-                                       T3 dt) {
-  static_assert(T::ColsAtCompileTime == 1 && T::RowsAtCompileTime == 4,
-                "Must have 4x1 quat");
-  static_assert(T2::ColsAtCompileTime == 1 && T2::RowsAtCompileTime == 3,
-                "Must have 3x1 omega");
-  Vec3<typename T::Scalar> axis;
-  typename T::Scalar ang = omega.norm();
-  if (ang > 0) {
-    axis = omega / ang;
-  } else {
-    axis = Vec3<typename T::Scalar>(1, 0, 0);
-  }
-
-  ang *= dt;
-  Vec3<typename T::Scalar> ee = std::sin(ang / 2) * axis;
-  Quat<typename T::Scalar> quatD(std::cos(ang / 2), ee[0], ee[1], ee[2]);
-
-  Quat<typename T::Scalar> quatNew = quatProduct(quatD, quat);
-  quatNew = quatNew / quatNew.norm();
-  return quatNew;
-}
-
-/*!
- * Compute new quaternion given:
- * @param quat The old quaternion
- * @param omega The angular velocity (IN INERTIAL COORDINATES!)
- * @param dt The timestep
- * @return
- */
-template <typename T, typename T2, typename T3>
-Quat<typename T::Scalar> integrateQuatImplicit(
-    const Eigen::MatrixBase<T>& quat, const Eigen::MatrixBase<T2>& omega,
-    T3 dt) {
-  static_assert(T::ColsAtCompileTime == 1 && T::RowsAtCompileTime == 4,
-                "Must have 4x1 quat");
-  static_assert(T2::ColsAtCompileTime == 1 && T2::RowsAtCompileTime == 3,
-                "Must have 3x1 omega");
-  Vec3<typename T::Scalar> axis;
-  typename T::Scalar ang = omega.norm();
-  if (ang > 0) {
-    axis = omega / ang;
-  } else {
-    axis = Vec3<typename T::Scalar>(1, 0, 0);
-  }
-
-  ang *= dt;
-  Vec3<typename T::Scalar> ee = std::sin(ang / 2) * axis;
-  Quat<typename T::Scalar> quatD(std::cos(ang / 2), ee[0], ee[1], ee[2]);
-
-  Quat<typename T::Scalar> quatNew = quatProduct(quat, quatD);
-  quatNew = quatNew / quatNew.norm();
-  return quatNew;
 }
 
 template <typename T>
@@ -362,23 +247,7 @@ void quaternionToso3(const Quat<T> quat, Vec3<T>& so3) {
   so3 /= sin(theta / 2.0);
   so3 *= theta;
 }
-template <typename T>
-Quat<T> so3ToQuat(Vec3<T>& so3) {
-  Quat<T> quat;
 
-  T theta = sqrt(so3[0] * so3[0] + so3[1] * so3[1] + so3[2] * so3[2]);
-
-  if (fabs(theta) < 1.e-6) {
-    quat.setZero();
-    quat[0] = 1.;
-    return quat;
-  }
-  quat[0] = cos(theta / 2.);
-  quat[1] = so3[0] / theta * sin(theta / 2.);
-  quat[2] = so3[1] / theta * sin(theta / 2.);
-  quat[3] = so3[2] / theta * sin(theta / 2.);
-  return quat;
-}
 }  // namespace ori
 
 #endif  // LIBBIOMIMETICS_ORIENTATION_TOOLS_H

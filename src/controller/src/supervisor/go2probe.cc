@@ -1,15 +1,11 @@
 /*
- * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium, is
- * strictly prohibited.
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 /** \file go2probe.cc
  *
  * Independent DDS observer for the Go2 testing pipeline
- * (docs/GO2_TESTING_PIPELINE.md). Deliberately shares no code with the
+ * (docs/go2.md). Deliberately shares no code with the
  * controller: it validates the DDS plant itself, not our driver.
  *
  * Modes:

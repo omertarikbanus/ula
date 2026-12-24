@@ -2,8 +2,6 @@
 #define _convexmpc_interface
 #define K_MAX_GAIT_SEGMENTS 36
 
-//#include "controllers/mpc/convex/common_types.h"
-
 #ifdef __cplusplus
 #define EXTERNC extern "C"
 #else
@@ -30,16 +28,14 @@ struct update_data_t
   float traj[12*K_MAX_GAIT_SEGMENTS];
   float alpha;
   unsigned char gait[4 * K_MAX_GAIT_SEGMENTS];
-  unsigned char hack_pad[1000];
   float x_drag;
-  // Robot parameters travel with the update: the async worker must not
-  // read the RobotState globals the control thread refreshes every tick.
+  // Robot parameters travel with the update, so the async worker solves one
+  // consistent snapshot.
   float mass;
   float inertia_diag[3];
 };
 
 EXTERNC void setup_problem(double dt, int horizon, double mu, double f_max);
-EXTERNC void update_problem_data(double* p, double* v, double* q, double* w, double* r, double yaw, double* weights, double* state_trajectory, double alpha, int* gait);
 EXTERNC double get_solution(int index);
 EXTERNC void update_problem_data_floats(const float* p, const float* v,
                                         const float* q, const float* w,

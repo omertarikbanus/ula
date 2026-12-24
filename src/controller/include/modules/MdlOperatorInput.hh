@@ -1,9 +1,5 @@
 /*
- * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium, is
- * strictly prohibited.
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #ifndef QUADRUPED_MDLOPERATORINPUT_HH
@@ -71,7 +67,6 @@ class MdlOperatorInput : public rtcore::Module,
   void _loadConfig();
   void _tryAttach(double now);
   void _registerLogs();
-  void _unregisterLogs();
   void _updateLogBuffers();
 
   bool _enabled = false;       // explicit [operator_input] enabled = true

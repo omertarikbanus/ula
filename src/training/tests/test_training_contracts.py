@@ -16,13 +16,11 @@ from common import vec_adapter
 from common.asymmetric_policy import AsymmetricActorCriticPolicy
 from common.utils import (
     create_or_load_model,
-    create_policy_kwargs,
-    create_ppo_model,
     save_model_and_stats,
     find_vecnormalize_wrapper,
 )
 import train
-from train import AdaptiveLRCallback, LogStdClampCallback
+from train import LogStdClampCallback
 
 
 class ToyEnv(gym.Env):
@@ -40,38 +38,24 @@ class ToyEnv(gym.Env):
 
 
 class TrainingContracts(unittest.TestCase):
-    def test_unitree_recipe_matches_network_and_ppo_geometry(self):
-        env = DummyVecEnv([ToyEnv for _ in range(4)])
-        kwargs = create_policy_kwargs(actor_obs_dim=2, recipe="unitree")
-        model = create_ppo_model(env, kwargs, seed=7, recipe="unitree")
-
-        self.assertIs(kwargs["activation_fn"], torch.nn.ELU)
-        self.assertEqual(kwargs["net_arch"], [dict(
-            pi=[512, 256, 128], vf=[512, 256, 128])])
-        self.assertEqual(kwargs["log_std_init"], 0.0)
-        self.assertFalse(kwargs["ortho_init"])
-        self.assertEqual(model.n_steps, 384)
-        self.assertEqual(model.batch_size, 384)
-        self.assertEqual(model.n_epochs, 5)
-        self.assertEqual(model.gamma, 0.99)
-        self.assertEqual(model.gae_lambda, 0.95)
-        self.assertEqual(model.clip_range(1.0), 0.2)
-        self.assertEqual(model.clip_range_vf(1.0), 0.2)
-        self.assertEqual(model.ent_coef, 0.01)
-        self.assertEqual(model.vf_coef, 1.0)
-        self.assertEqual(model.max_grad_norm, 1.0)
-        env.close()
-
     def test_parallel_mode_is_the_default(self):
         for argv, expected in (([], True), (["--parallel-mode"], True),
                                (["--no-parallel-mode"], False)):
-            with mock.patch.object(sys, "argv", ["train.py", *argv]):
+            with mock.patch.object(sys, "argv", [
+                    "train.py", "--sim-config-path", "c.toml", "--tb-log-dir", "tb",
+                    "--model-save-path", "m", *argv]):
                 self.assertIs(train.parse_args().parallel_mode, expected)
 
-    def test_adaptive_lr_accepts_unitree_bounds(self):
-        callback = AdaptiveLRCallback(0.01, min_lr=1e-5, max_lr=1e-2)
-        self.assertEqual(callback.min_lr, 1e-5)
-        self.assertEqual(callback.max_lr, 1e-2)
+    def test_existing_model_needs_an_explicit_choice(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model = Path(directory) / "model.zip"
+            model.touch()
+            argv = ["train.py", "--sim-config-path", "c.toml", "--tb-log-dir", f"{directory}/tb",
+                    "--model-save-path", f"{directory}/model"]
+            with mock.patch.object(sys, "argv", argv):
+                with self.assertRaisesRegex(SystemExit, "--continue-training.*--force-new"):
+                    train.main()
+            self.assertEqual(list(Path(directory).iterdir()), [model])
 
     def test_timeout_and_terminal_observation_survive_reset(self):
         class Pool:

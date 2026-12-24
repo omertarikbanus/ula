@@ -1,9 +1,5 @@
 /*
- * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium, is
- * strictly prohibited.
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #include "supervisor/OperatorSnapshotInput.hh"
@@ -15,7 +11,6 @@ namespace quadruped {
 OperatorSample OperatorSnapshotInput::poll(double now) {
   OperatorSnapshotRead read;
   const bool copied = _reader.read(read);
-  _last_read = read;
 
   if (!copied || !read.readable) {
     // Missing/torn/malformed: repeat the cached sample as a non-new, expired

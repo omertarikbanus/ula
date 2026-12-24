@@ -7,15 +7,12 @@ PLATFORM       ?=
 DOCKER_PLATFORM = $(if $(PLATFORM),--platform $(PLATFORM))
 DOCKER_GPU_FLAGS ?= #--gpus all -e NVIDIA_VISIBLE_DEVICES=all -e NVIDIA_DRIVER_CAPABILITIES=all
 EXTRA_DOCKER_RUN_ARGS ?=
-NOTEBOOK_PORT  ?= 8888
-JUPYTER_CMD    ?= jupyter lab
-JUPYTER_ARGS   ?= --ip=0.0.0.0 --port=$(NOTEBOOK_PORT) --no-browser --allow-root --ServerApp.allow_remote_access=1 --ServerApp.token= --ServerApp.password=
 EXEC_CMD       ?= /bin/bash
 RUN_CMD        ?=
 TTY_FLAGS      := $(shell [ -t 0 ] && echo -it || echo -i)
 XAUTH_FILE     := $(shell test -n "$$XAUTHORITY" && echo "$$XAUTHORITY" || echo "/tmp/.Xauthority")
 
-# ~/ula is mounted at /app.
+# The repository is mounted at /app.
 DOCKER_RUN_FLAGS = $(DOCKER_PLATFORM) --network=host \
 	-v $(ROOT):$(APP) \
 	-v $(HOME)/.cache:/root/.cache \
@@ -49,7 +46,7 @@ help: ## Show common Make targets
 # Docker
 # ---------------------------------------------------------------------------
 
-.PHONY: docker-build docker-run docker-up docker-exec docker-exec-run docker-stop docker-rm docker-logs docker-run-jupyter docker-up-jupyter
+.PHONY: docker-build docker-run docker-up docker-exec docker-exec-run docker-stop docker-rm docker-logs
 
 docker-build: ## Build the dev image $(IMAGE) from docker/Dockerfile
 	docker build $(DOCKER_PLATFORM) --network=host -t $(IMAGE) -f docker/Dockerfile docker
@@ -57,7 +54,9 @@ docker-build: ## Build the dev image $(IMAGE) from docker/Dockerfile
 docker-run: ## Interactive disposable dev container (bash), repo mounted at /app
 	docker run $(DOCKER_RUN_FLAGS) -it --rm $(IMAGE)
 
+# data/ is created here so that it belongs to you: the container runs as root.
 docker-up: ## Start the dev container detached (for docker-exec and the build targets)
+	@mkdir -p $(ROOT)/data
 	-docker rm -f $(CONTAINER_NAME) >/dev/null 2>&1 || true
 	docker run $(DOCKER_RUN_FLAGS) -d --rm $(IMAGE) sleep infinity
 
@@ -70,13 +69,6 @@ docker-exec-run: ## Run RUN_CMD (bash -lc, from /app) inside the running contain
 		exit 1; \
 	fi
 	docker exec $(TTY_FLAGS) $(CONTAINER_NAME) bash -lc "cd $(APP) && $(RUN_CMD)"
-
-docker-run-jupyter: ## Disposable container running Jupyter Lab on NOTEBOOK_PORT
-	docker run $(DOCKER_RUN_FLAGS) -it --rm $(IMAGE) bash -lc "cd $(APP) && $(JUPYTER_CMD) $(JUPYTER_ARGS)"
-
-docker-up-jupyter: ## Detached container running Jupyter Lab on NOTEBOOK_PORT
-	-docker rm -f $(CONTAINER_NAME) >/dev/null 2>&1 || true
-	docker run $(DOCKER_RUN_FLAGS) -d --rm $(IMAGE) bash -lc "cd $(APP) && $(JUPYTER_CMD) $(JUPYTER_ARGS)"
 
 docker-stop: ## Stop the dev container
 	docker stop $(CONTAINER_NAME)

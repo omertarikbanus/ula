@@ -64,7 +64,6 @@ class RLPipelineRuntime {
     int is_healthy = 1;
     float reward_total = 0.0f;
     float ctrl_cost = 0.0f;
-    float contact_cost = 0.0f;
     float healthy_reward = 0.0f;
     std::array<float, kActionDim> action{};
     std::array<float, kObsDim> observation{};
@@ -98,25 +97,17 @@ class RLPipelineRuntime {
   void shutdown();
 
   bool initialized() const { return initialized_; }
-  bool disabled() const { return disabled_; }
 
   void resetEpisode();
   void stepFrame();
-  void stepFrames(int count);
 
-  void setDesiredVelocity(const quadruped::RlDesiredVelocity& desired);
   // Commanded base velocity the policy residual rides on. Set per env by
   // the evaluation harness so one vectorised pool samples several limit
   // cycles instead of replaying one; a no-op when left alone.
   void setPolicyBaseVelocity(const quadruped::RlDesiredVelocity& base);
   quadruped::RlDesiredVelocity baseVelocity() const;
-  void setFootForces(const quadruped::FootForceTargets& forces);
-  void setFootstepResiduals(const quadruped::FootstepResiduals& residuals);
-  void setPhaseDelta(float delta);
   void setPolicyAction(const mjtNum* action, std::size_t action_count);
   void setEnvDebugFrame(const EnvDebugFrame& frame);
-  bool usesPolicyCommands() const;
-  const quadruped::RlDesiredVelocity& desiredVelocity() const;
 
   double computeControlCost(double weight) const;
 
@@ -202,7 +193,7 @@ class RLPipelineRuntime {
   rtclient::LogClient* logclient_{nullptr};
   rtclient::LogTask* logtask_{nullptr};
   std::unique_ptr<rtclient::WriteCSV> logwriter_;
-  std::array<uintptr_t, 15> env_dbg_log_ids_{};
+  std::array<uintptr_t, 14> env_dbg_log_ids_{};
   bool env_dbg_logs_registered_{false};
 
   int env_dbg_env_id_{0};
@@ -212,7 +203,6 @@ class RLPipelineRuntime {
   int env_dbg_is_healthy_{1};
   float env_dbg_reward_total_{0.0f};
   float env_dbg_ctrl_cost_{0.0f};
-  float env_dbg_contact_cost_{0.0f};
   float env_dbg_healthy_reward_{0.0f};
   std::array<float, EnvDebugFrame::kActionDim> env_dbg_action_{};
   std::array<float, EnvDebugFrame::kObsDim> env_dbg_obs_{};

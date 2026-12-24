@@ -1,25 +1,13 @@
 #!/usr/bin/env python3
 """Reconcile a checkpoint's observation width with the environment's.
 
-The Delta line added an asymmetric critic: seven simulator-truth values
-(applied world force x3, MuJoCo foot contacts x4) appended at indices 54-60,
-raising the env's `kObservationDim` from 54 to 61. The actor never sees them --
-`AsymmetricMlpExtractor.forward_actor` is literally
-`policy_net(features[..., :54])` -- so a Delta policy's *actions* are a function
-of dimensions 0-53 alone. Verified, not assumed: perturbing only 54-60 moves the
-action by exactly 0.0.
+For checkpoints whose width no task id serves. The case this is exact for is a
+61-dim checkpoint with an asymmetric critic: dimensions 54-60 are simulator
+truth (applied world force x3, foot contacts x4) that only the critic reads.
+The actor is `policy_net(features[..., :54])`, so padding the 54-dim env's
+observation gives it the same input, and the same action, as a 61-dim env would.
 
-That makes the widths reconcilable in either direction:
-
-  * a 61-dim checkpoint on a 54-dim env -> pad. The padding is normalised along
-    with everything else and then sliced away by the actor, so the actor's input
-    is bit-identical to what it would see on a real 61-dim env.
-  * a 54-dim checkpoint on a 61-dim env -> slice, before VecNormalize, so the
-    normaliser sees the width its statistics were fitted on.
-
-Padding is preferred where there is a choice, because it leaves the simulator
-binary untouched: every controller is then measured on the same build, and no
-cross-build equivalence has to be argued.
+A checkpoint narrower than the env gets the leading dimensions.
 """
 
 from __future__ import annotations

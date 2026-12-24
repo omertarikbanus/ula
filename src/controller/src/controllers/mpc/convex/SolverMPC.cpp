@@ -5,21 +5,15 @@
 #include <Eigen/Dense>
 #include <cmath>
 #include <unsupported/Eigen/MatrixFunctions>
-//#include <unsupported/Eigen/MatrixFunctions>
 #include <qpOASES.hpp>
 #include <stdio.h>
 #include <sys/time.h>
 
-//#define K_PRINT_EVERYTHING
 #define BIG_NUMBER 5e10
 //big enough to act like infinity, small enough to avoid numerical weirdness.
 
 RobotState rs;
-using std::cout;
-using std::endl;
 using Eigen::Dynamic;
-
-//qpOASES::real_t a;
 
 Matrix<fpt,Dynamic,13> A_qp;
 Matrix<fpt,Dynamic,Dynamic> B_qp;
@@ -90,9 +84,7 @@ void c2qp(Matrix<fpt,13,13> Ac, Matrix<fpt,13,12> Bc,fpt dt,s16 horizon)
   expmm = ABc.exp();
   Adt = expmm.block(0,0,13,13);
   Bdt = expmm.block(0,13,13,12);
-#ifdef K_PRINT_EVERYTHING
-  cout<<"Adt: \n"<<Adt<<"\nBdt:\n"<<Bdt<<endl;
-#endif
+
   if(horizon > 19) {
     throw std::runtime_error("horizon is too long!");
   }
@@ -115,43 +107,25 @@ void c2qp(Matrix<fpt,13,13> Ac, Matrix<fpt,13,12> Bc,fpt dt,s16 horizon)
       }
     }
   }
-
-#ifdef K_PRINT_EVERYTHING
-  cout<<"AQP:\n"<<A_qp<<"\nBQP:\n"<<B_qp<<endl;
-#endif
 }
 
 void resize_qp_mats(s16 horizon)
 {
-  int mcount = 0;
-  int h2 = horizon*horizon;
-
   A_qp.resize(13*horizon, Eigen::NoChange);
-  mcount += 13*horizon*1;
 
   B_qp.resize(13*horizon, 12*horizon);
-  mcount += 13*h2*12;
 
   s_diag.resize(13*horizon);
-  mcount += 13*horizon;
 
   X_d.resize(13*horizon, Eigen::NoChange);
-  mcount += 13*horizon;
 
   U_b.resize(20*horizon, Eigen::NoChange);
-  mcount += 20*horizon;
 
   fmat.resize(20*horizon, 12*horizon);
-  mcount += 20*12*h2;
 
   qH.resize(12*horizon, 12*horizon);
-  mcount += 12*12*h2;
 
   qg.resize(12*horizon, Eigen::NoChange);
-  mcount += 12*horizon;
-
-  //printf("realloc'd %d floating point numbers.\n",mcount);
-  mcount = 0;
 
   A_qp.setZero();
   B_qp.setZero();
@@ -181,39 +155,19 @@ void resize_qp_mats(s16 horizon)
   }
 
   H_qpoases = (qpOASES::real_t*)malloc(12*12*horizon*horizon*sizeof(qpOASES::real_t));
-  mcount += 12*12*h2;
   g_qpoases = (qpOASES::real_t*)malloc(12*1*horizon*sizeof(qpOASES::real_t));
-  mcount += 12*horizon;
   A_qpoases = (qpOASES::real_t*)malloc(12*20*horizon*horizon*sizeof(qpOASES::real_t));
-  mcount += 12*20*h2;
   lb_qpoases = (qpOASES::real_t*)malloc(20*1*horizon*sizeof(qpOASES::real_t));
-  mcount += 20*horizon;
   ub_qpoases = (qpOASES::real_t*)malloc(20*1*horizon*sizeof(qpOASES::real_t));
-  mcount += 20*horizon;
   q_soln = (qpOASES::real_t*)malloc(12*horizon*sizeof(qpOASES::real_t));
-  mcount += 12*horizon;
 
   H_red = (qpOASES::real_t*)malloc(12*12*horizon*horizon*sizeof(qpOASES::real_t));
-  mcount += 12*12*h2;
   g_red = (qpOASES::real_t*)malloc(12*1*horizon*sizeof(qpOASES::real_t));
-  mcount += 12*horizon;
   A_red = (qpOASES::real_t*)malloc(12*20*horizon*horizon*sizeof(qpOASES::real_t));
-  mcount += 12*20*h2;
   lb_red = (qpOASES::real_t*)malloc(20*1*horizon*sizeof(qpOASES::real_t));
-  mcount += 20*horizon;
   ub_red = (qpOASES::real_t*)malloc(20*1*horizon*sizeof(qpOASES::real_t));
-  mcount += 20*horizon;
   q_red = (qpOASES::real_t*)malloc(12*horizon*sizeof(qpOASES::real_t));
-  mcount += 12*horizon;
   real_allocated = 1;
-
-  //printf("malloc'd %d floating point numbers.\n",mcount);
-
-
-
-#ifdef K_DEBUG
-  printf("RESIZED MATRICES FOR HORIZON: %d\n",horizon);
-#endif
 }
 
 inline Matrix<fpt,3,3> cross_mat(Matrix<fpt,3,3> I_inv, Matrix<fpt,3,1> r)
@@ -258,26 +212,6 @@ void quat_to_rpy(Quaternionf q, Matrix<fpt,3,1>& rpy)
   rpy(2) = atan2(2.f*(q.y()*q.z()+q.w()*q.x()),sq(q.w()) - sq(q.x()) - sq(q.y()) + sq(q.z()));
 
 }
-void print_problem_setup(problem_setup* setup)
-{
-  printf("DT: %.3f\n",setup->dt);
-  printf("Mu: %.3f\n",setup->mu);
-  printf("F_Max: %.3f\n",setup->f_max);
-  printf("Horizon: %d\n",setup->horizon);
-}
-
-void print_update_data(update_data_t* update, s16 horizon)
-{
-  print_named_array("p",update->p,1,3);
-  print_named_array("v",update->v,1,3);
-  print_named_array("q",update->q,1,4);
-  print_named_array("w",update->r,3,4);
-  pnv("Yaw",update->yaw);
-  print_named_array("weights",update->weights,1,12);
-  print_named_array("trajectory",update->traj,horizon,12);
-  pnv("Alpha",update->alpha);
-  print_named_array("gait",update->gait,horizon,4);
-}
 
 
 Matrix<fpt,13,1> x_0;
@@ -290,19 +224,6 @@ void solve_mpc(update_data_t* update, problem_setup* setup)
 {
   rs.set(update->p, update->v, update->q, update->w, update->r, update->yaw,
          update->mass, update->inertia_diag);
-#ifdef K_PRINT_EVERYTHING
-
-  printf("-----------------\n");
-    printf("   PROBLEM DATA  \n");
-    printf("-----------------\n");
-    print_problem_setup(setup);
-
-    printf("-----------------\n");
-    printf("    ROBOT DATA   \n");
-    printf("-----------------\n");
-    rs.print();
-    print_update_data(update,setup->horizon);
-#endif
 
   //roll pitch yaw
   Matrix<fpt,3,1> rpy;
@@ -311,17 +232,8 @@ void solve_mpc(update_data_t* update, problem_setup* setup)
   //initial state (13 state representation)
   x_0 << rpy(2), rpy(1), rpy(0), rs.p , rs.w, rs.v, -9.8f;
   I_world = rs.R_yaw * rs.I_body * rs.R_yaw.transpose(); //original
-  //I_world = rs.R_yaw.transpose() * rs.I_body * rs.R_yaw;
-  //cout<<rs.R_yaw<<endl;
   ct_ss_mats(I_world,rs.m,rs.r_feet,rs.R_yaw,A_ct,B_ct_r, update->x_drag);
 
-
-#ifdef K_PRINT_EVERYTHING
-  cout<<"Initial state: \n"<<x_0<<endl;
-    cout<<"World Inertia: \n"<<I_world<<endl;
-    cout<<"A CT: \n"<<A_ct<<endl;
-    cout<<"B CT (simplified): \n"<<B_ct_r<<endl;
-#endif
   //QP matrices
   c2qp(A_ct,B_ct_r,setup->dt,setup->horizon);
 
@@ -338,9 +250,6 @@ void solve_mpc(update_data_t* update, problem_setup* setup)
     for(s16 j = 0; j < 12; j++)
       X_d(13*i+j,0) = update->traj[12*i+j];
   }
-  //cout<<"XD:\n"<<X_d<<endl;
-
-
 
   //note - I'm not doing the shifting here.
   s16 k = 0;
@@ -373,24 +282,15 @@ void solve_mpc(update_data_t* update, problem_setup* setup)
     fmat.block(i*5,i*3,5,3) = f_block;
   }
 
-
-
-
   // S is diagonal, so it only scales rows of B_qp^T (and columns of B_qp):
   // fold it in as a diagonal instead of running two dense 13h x 13h triple
-  // products. Bit-identical result (validated against the dense form on the
-  // trot workload) and ~2.5x faster; the dense products were ~87% of the
-  // MPC solve time and stalled the 500 Hz loop. See
-  // docs/GO2_HARDWARE_READINESS_AUDIT.md, stage-4 diagnosis.
+  // products, which would dominate the solve time.
   Matrix<fpt,Dynamic,Dynamic> BtS = B_qp.transpose()*s_diag.asDiagonal();
   qH.noalias() = 2*(BtS*B_qp);
   qH.diagonal().array() += 2*update->alpha;
   qg.noalias() = 2*BtS*(A_qp*x_0 - X_d);
 
   {
-
-
-
     matrix_to_real(H_qpoases,qH,setup->horizon*12, setup->horizon*12);
     matrix_to_real(g_qpoases,qg,setup->horizon*12, 1);
     matrix_to_real(A_qpoases,fmat,setup->horizon*20, setup->horizon*12);
@@ -438,109 +338,86 @@ void solve_mpc(update_data_t* update, problem_setup* setup)
         }
       }
     }
-    //if(new_vars != num_variables)
-    if(1==1)
+
+    int var_ind[new_vars];
+    int con_ind[new_cons];
+    int vc = 0;
+    for(int i = 0; i < num_variables; i++)
     {
-      int var_ind[new_vars];
-      int con_ind[new_cons];
-      int vc = 0;
+      if(!var_elim[i])
+      {
+        if(!(vc<new_vars))
+        {
+          printf("BAD ERROR 1\n");
+        }
+        var_ind[vc] = i;
+        vc++;
+      }
+    }
+    vc = 0;
+    for(int i = 0; i < num_constraints; i++)
+    {
+      if(!con_elim[i])
+      {
+        if(!(vc<new_cons))
+        {
+          printf("BAD ERROR 1\n");
+        }
+        con_ind[vc] = i;
+        vc++;
+      }
+    }
+    for(int i = 0; i < new_vars; i++)
+    {
+      int olda = var_ind[i];
+      g_red[i] = g_qpoases[olda];
+      for(int j = 0; j < new_vars; j++)
+      {
+        int oldb = var_ind[j];
+        H_red[i*new_vars + j] = H_qpoases[olda*num_variables + oldb];
+      }
+    }
+
+    for (int con = 0; con < new_cons; con++)
+    {
+      for(int st = 0; st < new_vars; st++)
+      {
+        float cval = A_qpoases[(num_variables*con_ind[con]) + var_ind[st] ];
+        A_red[con*new_vars + st] = cval;
+      }
+    }
+    for(int i = 0; i < new_cons; i++)
+    {
+      int old = con_ind[i];
+      ub_red[i] = ub_qpoases[old];
+      lb_red[i] = lb_qpoases[old];
+    }
+
+    {
+      qpOASES::QProblem problem_red (new_vars, new_cons);
+      qpOASES::Options op;
+      op.setToMPC();
+      op.printLevel = qpOASES::PL_NONE;
+      problem_red.setOptions(op);
+
+      int rval = problem_red.init(H_red, g_red, A_red, NULL, NULL, lb_red, ub_red, nWSR);
+      (void)rval;
+      int rval2 = problem_red.getPrimalSolution(q_red);
+      if(rval2 != qpOASES::SUCCESSFUL_RETURN)
+        printf("failed to solve!\n");
+      vc = 0;
       for(int i = 0; i < num_variables; i++)
       {
-        if(!var_elim[i])
+        if(var_elim[i])
         {
-          if(!(vc<new_vars))
-          {
-            printf("BAD ERROR 1\n");
-          }
-          var_ind[vc] = i;
+          q_soln[i] = 0.0f;
+        }
+        else
+        {
+          q_soln[i] = q_red[vc];
           vc++;
         }
       }
-      vc = 0;
-      for(int i = 0; i < num_constraints; i++)
-      {
-        if(!con_elim[i])
-        {
-          if(!(vc<new_cons))
-          {
-            printf("BAD ERROR 1\n");
-          }
-          con_ind[vc] = i;
-          vc++;
-        }
-      }
-      for(int i = 0; i < new_vars; i++)
-      {
-        int olda = var_ind[i];
-        g_red[i] = g_qpoases[olda];
-        for(int j = 0; j < new_vars; j++)
-        {
-          int oldb = var_ind[j];
-          H_red[i*new_vars + j] = H_qpoases[olda*num_variables + oldb];
-        }
-      }
-
-      for (int con = 0; con < new_cons; con++)
-      {
-        for(int st = 0; st < new_vars; st++)
-        {
-          float cval = A_qpoases[(num_variables*con_ind[con]) + var_ind[st] ];
-          A_red[con*new_vars + st] = cval;
-        }
-      }
-      for(int i = 0; i < new_cons; i++)
-      {
-        int old = con_ind[i];
-        ub_red[i] = ub_qpoases[old];
-        lb_red[i] = lb_qpoases[old];
-      }
-
-      {
-        qpOASES::QProblem problem_red (new_vars, new_cons);
-        qpOASES::Options op;
-        op.setToMPC();
-        op.printLevel = qpOASES::PL_NONE;
-        problem_red.setOptions(op);
-        //int_t nWSR = 50000;
-
-
-        int rval = problem_red.init(H_red, g_red, A_red, NULL, NULL, lb_red, ub_red, nWSR);
-        (void)rval;
-        int rval2 = problem_red.getPrimalSolution(q_red);
-        if(rval2 != qpOASES::SUCCESSFUL_RETURN)
-          printf("failed to solve!\n");
-
-        // printf("solve time: size %d, %d\n", new_vars, new_cons);
-
-
-        vc = 0;
-        for(int i = 0; i < num_variables; i++)
-        {
-          if(var_elim[i])
-          {
-            q_soln[i] = 0.0f;
-          }
-          else
-          {
-            q_soln[i] = q_red[vc];
-            vc++;
-          }
-        }
-      }
-
     }
   }
-
-
-
-
-
-
-
-#ifdef K_PRINT_EVERYTHING
-  //cout<<"fmat:\n"<<fmat<<endl;
-#endif
-
-
-
 }

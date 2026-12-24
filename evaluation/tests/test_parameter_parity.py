@@ -239,8 +239,8 @@ def test_controller_paths_do_not_read_unperturbed_truth():
     invariant is unchanged, so "truth" is what must not appear. "estimator"
     and "noisy_truth" both give the controller a degraded state.
     """
+    # envpool.toml resolves simulation.toml too, so an override there shows up.
     for rel in ("config/default/control_params.toml",
-                "config/robots/sim/simulation.toml",
                 "config/robots/sim/envpool.toml"):
         config = configscan.read_config(REPO / rel, search_dirs=[DEFAULT_DIR])
         estimator = config["state_estimator"]
@@ -293,12 +293,10 @@ def test_evaluator_truth_is_logged_but_not_used_as_controller_state():
 # The RL interface dimensions are declared independently in three places and
 # there is no build-time coupling between them: envpool sizes the gym spaces,
 # MdlRLCommandSource sizes the action buffer it decodes, and RLPipelineRuntime
-# sizes the actor/debug-log arrays. EnvPool appends simulator-only values for
-# Delta's critic. A silent disagreement truncates data, so pin both widths.
+# sizes the actor/debug-log arrays. A silent disagreement truncates data, so pin
+# the widths.
 ACTION_DIM = 25
 ACTOR_OBS_DIM = 54
-PRIVILEGED_OBS_DIM = 7
-OBS_DIM = 61
 REWARD_TERMS = 9
 PD_ACTION_DIM = 12
 PD_OBS_DIM = 48
@@ -362,13 +360,10 @@ def test_rl_action_and_obs_dims_agree_across_the_interface():
 
     env = _constants(
         _envpool_env_header(),
-        ["kActionDim", "kActorObservationDim", "kPrivilegedObservationDim",
-         "kObservationDim", "kNumTerms"],
+        ["kActionDim", "kActorObservationDim", "kNumTerms"],
     )
     assert env["kActionDim"] == ACTION_DIM
     assert env["kActorObservationDim"] == ACTOR_OBS_DIM
-    assert env["kPrivilegedObservationDim"] == PRIVILEGED_OBS_DIM
-    assert env["kObservationDim"] == OBS_DIM
     assert env["kNumTerms"] == REWARD_TERMS
 
 

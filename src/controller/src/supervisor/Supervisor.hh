@@ -1,5 +1,11 @@
 /*
- * Copyright (C) 2026 Ömer Tarık Banuş
+ * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
+ *
+ * This file is part of the RoboMETU robot control software library
+ * collection. Unauthorized copying of this file, via any medium is
+ * strictly prohibited.
+ *
+ * Changes: Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #ifndef _SUPERVISOR_HH
@@ -108,7 +114,6 @@ private:
   bool _operatorConfigError = false; // enabled but unusable config
   uint64_t _operatorPlantSeq = 0;
   bool _operatorRequestRejected = false;
-  bool _autoTransitionsRequested = true;
   bool _rlEnabled = false;
   bool _rlJointPdLine = true;
 
@@ -128,7 +133,6 @@ private:
   bool _grab_rlpolicy = false;
   bool _grab_rljointpd = false;
 
-  double _last_print = 0; // Track last time we printed the current time
   double _exitTime = 0;   // Exit ModuleManager main loop after this much time
   bool _autoTransitions = true;
   double _autoStandupTime = 2.0;

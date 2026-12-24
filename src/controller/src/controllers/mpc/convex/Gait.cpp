@@ -36,42 +36,6 @@ MixedFrequncyGait::~MixedFrequncyGait() {
   delete[] _mpc_table;
 }
 
-Vec4<float> OffsetDurationGait::getContactState() {
-  Array4f progress = _phase - _offsetsFloat;
-
-  for(int i = 0; i < 4; i++)
-  {
-    if(progress[i] < 0) progress[i] += 1.;
-    if(progress[i] > _durationsFloat[i])
-    {
-      progress[i] = 0.;
-    }
-    else
-    {
-      progress[i] = progress[i] / _durationsFloat[i];
-    }
-  }
-
-  //printf("contact state: %.3f %.3f %.3f %.3f\n", progress[0], progress[1], progress[2], progress[3]);
-  return progress.matrix();
-}
-
-Vec4<float> MixedFrequncyGait::getContactState() {
-  Array4f progress = _phase;
-
-  for(int i = 0; i < 4; i++) {
-    if(progress[i] < 0) progress[i] += 1.;
-    if(progress[i] > _duty_cycle) {
-      progress[i] = 0.;
-    } else {
-      progress[i] = progress[i] / _duty_cycle;
-    }
-  }
-
-  //printf("contact state: %.3f %.3f %.3f %.3f\n", progress[0], progress[1], progress[2], progress[3]);
-  return progress.matrix();
-}
-
 Vec4<float> OffsetDurationGait::getSwingState()
 {
   Array4f swing_offset = _offsetsFloat + _durationsFloat;
@@ -93,8 +57,6 @@ Vec4<float> OffsetDurationGait::getSwingState()
       progress[i] = progress[i] / swing_duration[i];
     }
   }
-
-  //printf("swing state: %.3f %.3f %.3f %.3f\n", progress[0], progress[1], progress[2], progress[3]);
   return progress.matrix();
 }
 
@@ -109,16 +71,12 @@ Vec4<float> MixedFrequncyGait::getSwingState() {
       progress[i] = progress[i] / swing_duration;
     }
   }
-
-  //printf("swing state: %.3f %.3f %.3f %.3f\n", progress[0], progress[1], progress[2], progress[3]);
   return progress.matrix();
 }
 
 
 int* OffsetDurationGait::getMpcTable()
 {
-
-  //printf("MPC table:\n");
   for(int i = 0; i < _nIterations; i++)
   {
     int iter = (i + _iteration + 1) % _nIterations;
@@ -130,19 +88,12 @@ int* OffsetDurationGait::getMpcTable()
         _mpc_table[i*4 + j] = 1;
       else
         _mpc_table[i*4 + j] = 0;
-
-      //printf("%d ", _mpc_table[i*4 + j]);
     }
-    //printf("\n");
   }
-
-
-
   return _mpc_table;
 }
 
 int* MixedFrequncyGait::getMpcTable() {
-  //printf("MPC table (%d):\n", _iteration);
   for(int i = 0; i < _nIterations; i++) {
     for(int j = 0; j < 4; j++) {
       int progress = (i + _iteration + 1) % _periods[j];  // progress
@@ -151,11 +102,7 @@ int* MixedFrequncyGait::getMpcTable() {
       } else {
         _mpc_table[i*4 + j] = 0;
       }
-      //printf("%d %d (%d %d) | ", _mpc_table[i*4 + j], progress, _periods[j], (int)(_periods[j] * _duty_cycle));
     }
-
-    //printf("%d %d %d %d (%.3f %.3f %.3f %.3f)\n", _mpc_table[i*4], _mpc_table[i*4 + 1], _mpc_table[i*4 + ])
-    //printf("\n");
   }
   return _mpc_table;
 }
@@ -171,10 +118,7 @@ void MixedFrequncyGait::setIterations(int iterationsBetweenMPC, int currentItera
   for(int i = 0; i < 4; i++) {
     int progress_mult = currentIteration % (iterationsBetweenMPC * _periods[i]);
     _phase[i] = ((float)progress_mult) / ((float) iterationsBetweenMPC * _periods[i]);
-    //_phase[i] = (float)(currentIteration % (iterationsBetweenMPC * _periods[i])) / (float) (iterationsBetweenMPC * _periods[i]);
   }
-
-  //printf("phase: %.3f %.3f %.3f %.3f\n", _phase[0], _phase[1], _phase[2], _phase[3]);
 
 }
 
@@ -202,12 +146,4 @@ float OffsetDurationGait::getCurrentStanceTime(float dtMPC, int leg) {
 
 float MixedFrequncyGait::getCurrentStanceTime(float dtMPC, int leg) {
   return dtMPC * _duty_cycle * _periods[leg];
-}
-
-void OffsetDurationGait::debugPrint() {
-
-}
-
-void MixedFrequncyGait::debugPrint() {
-
 }

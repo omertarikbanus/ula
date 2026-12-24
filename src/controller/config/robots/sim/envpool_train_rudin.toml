@@ -7,8 +7,8 @@
 # in the env: src/rl_env/quadruped_pd.h.
 # This file configures only what the simulator and control stack need.
 #
-# First trial: this project's own impulse sampler is OFF. The recipe's only
-# external disturbance is legged_gym's push_robots, implemented in the env.
+# This project's own push sampler is off: the recipe's only external disturbance
+# is legged_gym's push_robots, implemented in the env.
 %include envpool.toml
 
 [simulation]

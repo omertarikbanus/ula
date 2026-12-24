@@ -5,7 +5,7 @@ runner.py — Execute one evaluation cell for a controller and write summary.csv
 Two backends, one interface (`run_cell`):
   * WBIC (controller "kim") runs on the HOST native binary via `sim.sh -c <toml>`.
     Config is injected as a -c override string (no per-cell file).
-  * RL (controllers "X"/"Y") runs INSIDE the container via `docker exec`, calling
+  * RL (controllers "rudin"/"ours") runs INSIDE the container via `docker exec`, calling
     the in-container evaluator `_rl_eval.py`. Force config is injected through a
     temporary %include stub beside the sim configs (EnvPool has no -c mechanism).
 
@@ -71,11 +71,7 @@ def _host_path_for_container(path: str) -> Optional[Path]:
     return R.REPO_ROOT / relative
 
 
-# The WBIC arm's canonical key. This used to be compared against the bare
-# literal "B", which resolve_controllers never produces -- it always returns
-# "kim" -- so the baseline was silently routed down the RL branch and failed
-# with "RL controller requires model_path". Dispatch through the shared
-# spelling test instead, so this file and run.py cannot drift apart.
+# The shared spelling test, so this file and run.py cannot drift apart.
 def _is_wbic(controller: str) -> bool:
     return C.is_wbic_spec(controller)
 
@@ -373,7 +369,6 @@ def run_rl(spec: ForceSpec, runs: int, out_dir_container: str,
            model_path: str, timeout: int = 90, trace_runs: int = 3,
            randomize_init: bool = True, host_summary: Optional[Path] = None,
            retries: int = 3, survival_only: bool = False,
-           run_past_unhealthy: bool = False,
            action_ablation: str = "none",
            nominal_speed: Optional[float] = None) -> bool:
     """Run the RL policy `runs` times for one cell inside the container.
@@ -398,7 +393,6 @@ def run_rl(spec: ForceSpec, runs: int, out_dir_container: str,
                        or _checkpoint_obs_dim(model_path) == 48)
                    else "envpool.toml")
     stub_text = spec.to_rl_stub(base_config=base_config)
-    import base64
     stub_b64 = base64.b64encode(stub_text.encode()).decode()
     seed = spec.seed
 
@@ -410,7 +404,6 @@ def run_rl(spec: ForceSpec, runs: int, out_dir_container: str,
             f"--stub-b64 {stub_b64} --runs {n_runs} --seed {seed} "
             f"--trace-runs {trace_runs} --episode-offset {offset} "
             f"{'--randomize-init ' if randomize_init else ''}"
-            f"{'--run-past-unhealthy ' if run_past_unhealthy else ''}"
             f"--action-ablation {action_ablation} "
             f"{'' if nominal_speed is None else f'--nominal-speed {float(nominal_speed)} '}"
             f"{extra}"
@@ -474,7 +467,6 @@ def run_cell(controller: str, spec: ForceSpec, runs: int, test: str,
              controller_tag: str, model_path: Optional[str] = None,
              retries: int = 3, skip_existing: bool = False,
              trace_runs: int = 3, randomize_init: bool = True,
-             run_past_unhealthy: bool = False,
              survival_only: bool = False,
              action_ablation: str = "none", wbic_workers: int = 1,
              wbic_port_base: int = 5600,
@@ -503,30 +495,21 @@ def run_cell(controller: str, spec: ForceSpec, runs: int, test: str,
         # must never be pooled by --skip-existing.
         "nominal_speed_mps": (None if nominal_speed is None
                               else float(nominal_speed)),
-        # What randomize_init actually perturbs, now that state and command
-        # are separate knobs in the env.
-        #
-        # Recorded ONLY for the pooled RL path, because that is the only path
-        # whose meaning changed: it used to apply commanded-speed jitter alone
-        # and now also perturbs base pose and joint angles. WBIC does not use
-        # this env at all, and the RL serial path still rebuilds per episode
-        # from initstate.lines_for()'s TOML -- both already perturbed pose and
-        # speed together, so tagging them here would invalidate existing cells
-        # over a change that did not touch them.
+        # What randomize_init perturbs on the pooled RL path, where state and
+        # command are separate env knobs. Not an identity key: older pooled
+        # cells jittered the speed only, and the pose jitter does not survive
+        # to push time (see initstate.py).
         "init_perturbation": ("pose+joints+speed"
                               if (randomize_init and survival_only
                                   and not _is_wbic(controller))
                               else None),
         "scoring_version": M.COMMON_FALL_VERSION,
         "survival_only": bool(survival_only),
-        # Recorded so a diagnostic cell can never be mistaken for a protocol
-        # cell by --skip-existing: the episodes run past the health-band exit.
-        "run_past_unhealthy": bool(run_past_unhealthy and not _is_wbic(controller)),
         "action_ablation": action_ablation,
         "wbic_workers": int(wbic_workers) if _is_wbic(controller) else 1,
         "wbic_port_base": int(wbic_port_base) if _is_wbic(controller) else None,
         # The observation width this checkpoint was trained against. Recorded
-        # because the Delta merge changed it (54 -> 61) and nothing in the
+        # because env and checkpoint widths can differ and nothing else in the
         # metadata would have shown that a cell's env and its policy had
         # diverged. Kept OUT of identity_keys, and out of controller_artifact
         # which is itself an identity key: either would make all 158 existing
@@ -597,7 +580,6 @@ def run_cell(controller: str, spec: ForceSpec, runs: int, test: str,
             cont_out = R.container_cell_dir(test, controller_tag, cell)
             run_rl(spec, runs, cont_out, model_path, trace_runs=trace_runs,
                    randomize_init=randomize_init, host_summary=summary,
-                   run_past_unhealthy=run_past_unhealthy,
                    retries=retries, survival_only=survival_only,
                    action_ablation=action_ablation,
                    nominal_speed=nominal_speed)

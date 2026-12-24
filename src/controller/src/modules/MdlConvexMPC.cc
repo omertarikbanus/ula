@@ -5,11 +5,13 @@
 #include "modules/MdlConvexMPC.hh"
 
 #include <algorithm>
+#include <iterator>
 
 #include "modules/MdlControlParams.hh"
 #include "modules/MdlDesiredState.hh"
 #include "modules/MdlLegController.hh"
 #include "modules/MdlStateEstimator.hh"
+#include "core/LogVars.hh"
 #include "rtcore/ClockHW.hh"
 #include "rtcore/ModuleManager.hh"
 #include "rtcore/LogMsg.hh"
@@ -26,8 +28,7 @@ void MdlConvexMPC::init() {
 }
 
 void MdlConvexMPC::uninit() {
-  _unregisterLogs();
-  _logserver = nullptr;
+  unregisterLogVars(_mgr, _logserver, _logIds, std::size(_logIds));
   _convexMPC.reset();
 }
 
@@ -60,8 +61,6 @@ void MdlConvexMPC::activate() {
 void MdlConvexMPC::deactivate() {}
 
 void MdlConvexMPC::update() {
-  _health = HealthStatus{};
-  _health.timestamp = _mgr ? _mgr->readTime() : 0.0;
   _has_output = false;
 
   if (_mgr) {
@@ -122,15 +121,12 @@ void MdlConvexMPC::update() {
     return;
   }
 
-  // NOTE: initialize() is now called in activate(), not here!
-  // Calling it every update() was resetting firstRun=true every cycle,
-  // which broke trajectory tracking.
+  // initialize() belongs in activate(): it restarts the trajectory.
   _convexMPC->run(state, leg, quad, &_control_params_cache, &_user_params_cache,
                   &desired);
   _copyOutput();
   _has_output = true;
   _updateLogBuffers(mode, true);
-  _health.ok = true;
 }
 
 void MdlConvexMPC::_ensureConvexMPC(
@@ -144,12 +140,6 @@ void MdlConvexMPC::_ensureConvexMPC(
   }
 
   int iterations = static_cast<int>(27.0f / (1000.0f * dt));
-  if (_leg_controller_module) {
-    auto* quad = _leg_controller_module->quadruped();
-    if (quad && quad->_robotType == RobotType::CHEETAH_3) {
-      iterations = static_cast<int>(33.0f / (1000.0f * dt));
-    }
-  }
   iterations = std::max(1, iterations);
 
   _convexMPC = std::make_unique<ConvexMPCLocomotion>(
@@ -157,19 +147,7 @@ void MdlConvexMPC::_ensureConvexMPC(
 }
 
 void MdlConvexMPC::_clearOutput() {
-  _mpcOutput.pBody_des.setZero();
-  _mpcOutput.vBody_des.setZero();
-  _mpcOutput.aBody_des.setZero();
-  _mpcOutput.pBody_RPY_des.setZero();
-  _mpcOutput.vBody_Ori_des.setZero();
-  for (int i = 0; i < 4; ++i) {
-    _mpcOutput.pFoot_des[i].setZero();
-    _mpcOutput.vFoot_des[i].setZero();
-    _mpcOutput.aFoot_des[i].setZero();
-    _mpcOutput.Fr_des[i].setZero();
-    _mpcOutput.Fr_se[i].setZero();
-    _mpcOutput.contact_state[i] = 0.0f;
-  }
+  _mpcOutput.setZero();
 }
 
 void MdlConvexMPC::_copyOutput() {
@@ -184,7 +162,6 @@ void MdlConvexMPC::_copyOutput() {
     _mpcOutput.vFoot_des[i] = _convexMPC->vFoot_des[i];
     _mpcOutput.aFoot_des[i] = _convexMPC->aFoot_des[i];
     _mpcOutput.Fr_des[i] = _convexMPC->Fr_des[i];
-    _mpcOutput.Fr_se[i].setZero();
     _mpcOutput.contact_state[i] = _convexMPC->contact_state[i] ;
   }
 }
@@ -239,24 +216,6 @@ void MdlConvexMPC::_registerLogs() {
   _logIds[14] = _logserver->registerVar(
       rtcore::LOG_FLOAT, 1, module_name, "mpc_solution_age_ms",
       reinterpret_cast<unsigned char*>(&_log_solution_age_ms));
-}
-
-void MdlConvexMPC::_unregisterLogs() {
-  if (!_mgr || _mgr->findModule(LOGSERVER_NAME, 0) != _logserver) {
-    _logserver = nullptr;
-  }
-  if (!_logserver) {
-    for (auto& id : _logIds) {
-      id = 0;
-    }
-    return;
-  }
-  for (auto& id : _logIds) {
-    if (id) {
-      _logserver->deleteVar(id);
-      id = 0;
-    }
-  }
 }
 
 void MdlConvexMPC::_updateLogBuffers(int mode, bool ran_mpc) {

@@ -1,9 +1,5 @@
-#include <iostream>
-#include <utilities/Utilities_print.h>
-
-#include <chrono>
-
 #include <algorithm>
+#include <chrono>
 
 #include "controllers/mpc/convex/ConvexMPCLocomotion.h"
 #include "controllers/mpc/convex/convexMPC_interface.h"
@@ -11,8 +7,6 @@
 #include "controllers/mpc/convex/RobotState.h"
 #include "core/ThreadScheduling.hh"
 
-//#define DRAW_DEBUG_SWINGS
-//#define DRAW_DEBUG_PATH
 #define GAIT_LENGTH 20
 
 namespace {
@@ -40,17 +34,10 @@ ConvexMPCLocomotion::ConvexMPCLocomotion(float _dt, int _iterations_between_mpc,
   dt(_dt),
   trotting(GAIT_LENGTH, Vec4<int>(0,GAIT_LENGTH/2,GAIT_LENGTH/2,0), Vec4<int>(GAIT_LENGTH/2,GAIT_LENGTH/2,GAIT_LENGTH/2,GAIT_LENGTH/2),"Trotting"),
   bounding(horizonLength, Vec4<int>(5,5,0,0),Vec4<int>(4,4,4,4),"Bounding"),
-  //bounding(horizonLength, Vec4<int>(5,5,0,0),Vec4<int>(3,3,3,3),"Bounding"),
   pronking(horizonLength, Vec4<int>(0,0,0,0),Vec4<int>(4,4,4,4),"Pronking"),
   jumping(horizonLength, Vec4<int>(0,0,0,0), Vec4<int>(2,2,2,2), "Jumping"),
-  //galloping(horizonLength, Vec4<int>(0,2,7,9),Vec4<int>(6,6,6,6),"Galloping"),
-  //galloping(horizonLength, Vec4<int>(0,2,7,9),Vec4<int>(3,3,3,3),"Galloping"),
-  galloping(horizonLength, Vec4<int>(0,2,7,9),Vec4<int>(4,4,4,4),"Galloping"),
   standing(horizonLength, Vec4<int>(0,0,0,0),Vec4<int>(10,10,10,10),"Standing"),
-  //trotRunning(horizonLength, Vec4<int>(0,5,5,0),Vec4<int>(3,3,3,3),"Trot Running"),
   trotRunning(horizonLength, Vec4<int>(0,5,5,0),Vec4<int>(4,4,4,4),"Trot Running"),
-  walking(horizonLength, Vec4<int>(0,3,5,8), Vec4<int>(5,5,5,5), "Walking"),
-  walking2(horizonLength, Vec4<int>(0,5,5,0), Vec4<int>(7,7,7,7), "Walking2"),
   pacing(horizonLength, Vec4<int>(5,0,5,0),Vec4<int>(5,5,5,5),"Pacing"),
   random(horizonLength, Vec4<int>(9,13,13,9), 0.4, "Flying nine thirteenths trot"),
   random2(horizonLength, Vec4<int>(8,16,16,8), 0.5, "Double Trot")
@@ -76,7 +63,6 @@ ConvexMPCLocomotion::ConvexMPCLocomotion(float _dt, int _iterations_between_mpc,
 
   for(int i = 0; i < 4; i++)
     firstSwing[i] = true;
-
 
   pBody_des.setZero();
   vBody_des.setZero();
@@ -122,7 +108,6 @@ void ConvexMPCLocomotion::_updateRobotParams(::Quadruped<float>* quad) {
   _dense_inertia[0] = inertia_diag(0);
   _dense_inertia[1] = inertia_diag(1);
   _dense_inertia[2] = inertia_diag(2);
-
 }
 
 void ConvexMPCLocomotion::initialize(){
@@ -198,15 +183,13 @@ void ConvexMPCLocomotion::_SetupCommand(
   _x_vel_des = _x_vel_des*(1-filter) + x_vel_cmd*filter;
   _y_vel_des = _y_vel_des*(1-filter) + y_vel_cmd*filter;
 
-  // TODO Fix yaw des update. GPT Add this to TODO.md
-  _yaw_des = 0;// state_est.rpy[2] + dt * _yaw_turn_rate;
+  // The yaw reference stays at 0; only the yaw rate follows the command.
+  _yaw_des = 0;
 
   _roll_des = 0.;
   _pitch_des = 0.;
-
 }
 
-template<>
 void ConvexMPCLocomotion::run(
     const quadruped::StateEstimate<float>& state_est,
     ::LegController<float>* leg_controller,
@@ -261,28 +244,17 @@ void ConvexMPCLocomotion::run(
   current_gait = gaitNumber;
 
   gait->setIterations(iterationsBetweenMPC, iterationCounter);
-  jumping.setIterations(iterationsBetweenMPC, iterationCounter);
-
-
   jumping.setIterations(27/2, iterationCounter);
 
-  //printf("[%d] [%d]\n", jumping.get_current_gait_phase(), gait->get_current_gait_phase());
-  // check jump trigger
   jump_state.trigger_pressed(jump_state.should_jump(jumping.getCurrentGaitPhase()),
       desired->trigger_pressed);
 
-
-  // bool too_high = seResult.position[2] > 0.29;
-  // check jump action
   if(jump_state.should_jump(jumping.getCurrentGaitPhase())) {
     gait = &jumping;
     recompute_timing(27/2);
     _body_height = _body_height_jumping;
-    currently_jumping = true;
-
   } else {
     recompute_timing(default_iterations_between_mpc);
-    currently_jumping = false;
   }
 
   if(_body_height < 0.02) {
@@ -294,8 +266,6 @@ void ConvexMPCLocomotion::run(
   Vec3<float> v_des_world = 
     omniMode ? v_des_robot : seResult.rBody.transpose() * v_des_robot;
   Vec3<float> v_robot = seResult.vWorld;
-
-  //pretty_print(v_des_world, std::cout, "v des world");
 
   //Integral-esque pitche and roll compensation
   if(fabs(v_robot[0]) > .2)   //avoid dividing by zero
@@ -317,11 +287,6 @@ void ConvexMPCLocomotion::run(
     pFoot[i] = seResult.position +
       seResult.rBody.transpose() * (quadruped->getHipLocation(i) +
           leg_controller->datas[i].p);
-    // print all terms in the above equation for debugging
-    // std::cout << "Hip location leg " << i << ": " << quadruped->getHipLocation(i).transpose() << "\n";
-    // std::cout << "Leg " << i << " foot pos robot frame: " << leg_controller->datas[i].p.transpose() << "\n";
-    // std::cout << "Leg " << i << " foot pos world frame: " << pFoot[i].transpose() << "\n";
-    
   }
 
   if(gait != &standing) {
@@ -337,12 +302,10 @@ void ConvexMPCLocomotion::run(
 
     for(int i = 0; i < 4; i++)
     {
-
       footSwingTrajectories[i].setHeight(0.1);
       footSwingTrajectories[i].setInitialPosition(pFoot[i]);
       footSwingTrajectories[i].setFinalPosition(pFoot[i]);
       pFoot_final[i] = pFoot[i];
-
     }
     firstRun = false;
   }
@@ -352,11 +315,6 @@ void ConvexMPCLocomotion::run(
     swingTimes[l] = gait->getCurrentSwingTime(dtMPC, l);
 
   float side_sign[4] = {-1, 1, -1, 1};
-  float interleave_y[4] = {-0.08, 0.08, 0.02, -0.02};
-  //float interleave_gain = -0.13;
-  float interleave_gain = 0;
-  //float v_abs = std::fabs(seResult.vBody[0]);
-  float v_abs = std::fabs(v_des_robot[0]);
   for(int i = 0; i < 4; i++)
   {
 
@@ -365,18 +323,14 @@ void ConvexMPCLocomotion::run(
     } else {
       swingTimeRemaining[i] -= dt;
     }
-    //if(firstSwing[i]) {
-    //footSwingTrajectories[i].setHeight(.05);
     footSwingTrajectories[i].setHeight(.1);
     Vec3<float> offset(0, side_sign[i] * .03, 0);
 
     Vec3<float> pRobotFrame = (quadruped->getHipLocation(i) + offset);
 
-    pRobotFrame[1] += interleave_y[i] * v_abs * interleave_gain;
     float stance_time = gait->getCurrentStanceTime(dtMPC, i);
     Vec3<float> pYawCorrected = 
       coordinateRotation(CoordinateAxis::Z, -_yaw_turn_rate* stance_time / 2) * pRobotFrame;
-
 
     Vec3<float> des_vel;
     des_vel[0] = _x_vel_des;
@@ -386,13 +340,8 @@ void ConvexMPCLocomotion::run(
     Vec3<float> Pf = seResult.position + seResult.rBody.transpose() * (pYawCorrected
           + des_vel * swingTimeRemaining[i]);
 
-    //+ seResult.vWorld * swingTimeRemaining[i];
-
-    //float p_rel_max = 0.35f;
     float p_rel_max = 0.3f;
 
-    // Using the estimated velocity is correct
-    //Vec3<float> des_vel_world = seResult.rBody.transpose() * des_vel;
     float pfx_rel = seResult.vWorld[0] * (.5 + _parameters->cmpc_bonus_swing) * stance_time +
       .03f*(seResult.vWorld[0]-v_des_world[0]) +
       (0.5f*seResult.position[2]/9.81f) * (seResult.vWorld[1]*_yaw_turn_rate);
@@ -405,7 +354,6 @@ void ConvexMPCLocomotion::run(
     Pf[0] +=  pfx_rel;
     Pf[1] +=  pfy_rel;
     Pf[2] = -0.003;
-    //Pf[2] = 0.0;
     footSwingTrajectories[i].setFinalPosition(Pf);
     pFoot_final[i] = Pf;
 
@@ -419,7 +367,6 @@ void ConvexMPCLocomotion::run(
      0, 700, 0,
      0, 0, 150;
   Kp_stance = 0*Kp;
-
 
   Kd << 7, 0, 0,
      0, 7, 0,
@@ -454,11 +401,6 @@ void ConvexMPCLocomotion::run(
 
       footSwingTrajectories[foot].computeSwingTrajectoryBezier(swingPhaseForTraj, swingTimes[foot]);
 
-
-      //      footSwingTrajectories[foot]->updateFF(hw_i->leg_controller->leg_datas[foot].q,
-      //                                          hw_i->leg_controller->leg_datas[foot].qd, 0); // velocity dependent friction compensation todo removed
-      //hw_i->leg_controller->leg_datas[foot].qd, fsm->main_control_settings.variable[2]);
-
       Vec3<float> pDesFootWorld = footSwingTrajectories[foot].getPosition();
       Vec3<float> vDesFootWorld = footSwingTrajectories[foot].getVelocity();
       Vec3<float> pDesLeg = seResult.rBody * (pDesFootWorld - seResult.position) 
@@ -487,7 +429,6 @@ void ConvexMPCLocomotion::run(
       Vec3<float> vDesFootWorld = Vec3<float>::Zero();
       Vec3<float> pDesLeg = seResult.rBody * (pDesFootWorld - seResult.position) - quadruped->getHipLocation(foot);
       Vec3<float> vDesLeg = seResult.rBody * (vDesFootWorld - seResult.vWorld);
-      //cout << "Foot " << foot << " relative velocity desired: " << vDesLeg.transpose() << "\n";
 
       // Keep exported desired foot trajectories coherent across stance/swing.
       pFoot_des[foot] = pDesFootWorld;
@@ -502,22 +443,14 @@ void ConvexMPCLocomotion::run(
 
         leg_controller->commands[foot].forceFeedForward = f_ff[foot];
         leg_controller->commands[foot].kdJoint = Mat3<float>::Identity() * 0.2;
-
-        //      footSwingTrajectories[foot]->updateFF(hw_i->leg_controller->leg_datas[foot].q,
-        //                                          hw_i->leg_controller->leg_datas[foot].qd, 0); todo removed
-        // hw_i->leg_controller->leg_commands[foot].tau_ff += 0*footSwingController[foot]->getTauFF();
       }else{ // Stance foot damping
         leg_controller->commands[foot].pDes = pDesLeg;
         leg_controller->commands[foot].vDes = vDesLeg;
         leg_controller->commands[foot].kpCartesian = 0.*Kp_stance;
         leg_controller->commands[foot].kdCartesian = Kd_stance;
       }
-      //            cout << "Foot " << foot << " force: " << f_ff[foot].transpose() << "\n";
     }
   }
-
-  // se->set_contact_state(se_contactState); todo removed
-  // Contact estimate is handled by the estimator; no direct update here.
 
   // Update For WBC
   pBody_des[0] = world_position_desired[0];
@@ -537,33 +470,10 @@ void ConvexMPCLocomotion::run(
   vBody_Ori_des[0] = 0.;
   vBody_Ori_des[1] = 0.;
   vBody_Ori_des[2] = _yaw_turn_rate;
-
-  // END of WBC Update
-
-
-}
-
-template<>
-void ConvexMPCLocomotion::run(
-    const quadruped::StateEstimate<double>& state_est,
-    ::LegController<double>* leg_controller,
-    ::Quadruped<double>* quadruped,
-    const quadruped::RobotControlParameters* control_params,
-    quadruped::MIT_UserParameters* user_params,
-    const quadruped::DesiredCommand* desired) {
-  (void)state_est;
-  (void)leg_controller;
-  (void)quadruped;
-  (void)control_params;
-  (void)user_params;
-  (void)desired;
-  printf("call to old CMPC with double!\n");
-
 }
 
 void ConvexMPCLocomotion::updateMPCIfNeeded(
     int* mpcTable, const quadruped::StateEstimate<float>& state_est, bool omniMode) {
-  //iterationsBetweenMPC = 30;
   if((iterationCounter % iterationsBetweenMPC) == 0)
   {
     const auto& seResult = state_est;
@@ -571,20 +481,16 @@ void ConvexMPCLocomotion::updateMPCIfNeeded(
 
     Vec3<float> v_des_robot(_x_vel_des, _y_vel_des,0);
     Vec3<float> v_des_world = omniMode ? v_des_robot : seResult.rBody.transpose() * v_des_robot;
-    //float trajInitial[12] = {0,0,0, 0,0,.25, 0,0,0,0,0,0};
-
-
-    //printf("Position error: %.3f, integral %.3f\n", pxy_err[0], x_comp_integral);
 
     if(current_gait == 4)
     {
       float trajInitial[12] = {
         _roll_des,
-        _pitch_des /*-hw_i->state_estimator->se_ground_pitch*/,
-        (float)stand_traj[5]/*+(float)stateCommand->data.stateDes[11]*/,
-        (float)stand_traj[0]/*+(float)fsm->main_control_settings.p_des[0]*/,
-        (float)stand_traj[1]/*+(float)fsm->main_control_settings.p_des[1]*/,
-        (float)_body_height/*fsm->main_control_settings.p_des[2]*/,
+        _pitch_des,
+        (float)stand_traj[5],
+        (float)stand_traj[0],
+        (float)stand_traj[1],
+        (float)_body_height,
         0,0,0,0,0,0};
 
       for(int i = 0; i < horizonLength; i++)
@@ -610,7 +516,6 @@ void ConvexMPCLocomotion::updateMPCIfNeeded(
       float trajInitial[12] = {(float)rpy_comp[0],  // 0
         (float)rpy_comp[1],    // 1
         _yaw_des,    // 2
-        //yawStart,    // 2
         xStart,                                   // 3
         yStart,                                   // 4
         (float)_body_height,      // 5
@@ -628,8 +533,6 @@ void ConvexMPCLocomotion::updateMPCIfNeeded(
 
         if(i == 0) // start at current position  TODO consider not doing this
         {
-          //trajAll[3] = hw_i->state_estimator->se_pBody[0];
-          //trajAll[4] = hw_i->state_estimator->se_pBody[1];
           trajAll[2] = seResult.rpy[2];
         }
         else
@@ -647,7 +550,6 @@ void ConvexMPCLocomotion::updateMPCIfNeeded(
     } else {
       _solveDenseInto(in, f_ff, Fr_des);
     }
-    //printf("TOTAL SOLVE TIME: %.3f\n", solveTimer.getMs());
   }
 
   // Async mode: apply the freshest published solution every tick. Until the
@@ -684,13 +586,8 @@ void ConvexMPCLocomotion::_buildDenseInput(
     const quadruped::StateEstimate<float>& state_est) {
   const auto& seResult = state_est;
 
-  //float Q[12] = {0.25, 0.25, 10, 2, 2, 20, 0, 0, 0.3, 0.2, 0.2, 0.2};
-
   float Q[12] = {0.25, 0.25, 10, 2, 2, 50, 0, 0, 0.3, 0.2, 0.2, 0.1};
-
-  //float Q[12] = {0.25, 0.25, 10, 2, 2, 40, 0, 0, 0.3, 0.2, 0.2, 0.2};
-  float alpha = 4e-7; // make setting eventually
-  //float alpha = 4e-7; // make setting eventually: DH
+  float alpha = 4e-7;
   const float* p = seResult.position.data();
   const float* v = seResult.vWorld.data();
   const float* w = seResult.omegaWorld.data();
@@ -699,27 +596,16 @@ void ConvexMPCLocomotion::_buildDenseInput(
   for(int i = 0; i < 12; i++)
     in.r[i] = pFoot[i%4][i/4]  - seResult.position[i/4];
 
-  //printf("current posistion: %3.f %.3f %.3f\n", p[0], p[1], p[2]);
-
-  if(alpha > 1e-4) {
-    std::cout << "Alpha was set too high (" << alpha << ") adjust to 1e-5\n";
-    alpha = 1e-5;
-  }
-
   float pz_err = p[2] - _body_height;
   Vec3<float> vxy(seResult.vWorld[0], seResult.vWorld[1], 0);
 
   dtMPC = dt * iterationsBetweenMPC;
   // The solve consumes the integral accumulated so far; today's increment
-  // (which needs dtMPC) applies after the snapshot, preserving the old
-  // inline ordering (update_x_drag ran before the integral update).
+  // (which needs dtMPC) applies after the snapshot.
   const float x_drag_now = x_comp_integral;
   if(vxy[0] > 0.3 || vxy[0] < -0.3) {
-    //x_comp_integral += _parameters->cmpc_x_drag * pxy_err[0] * dtMPC / vxy[0];
     x_comp_integral += _parameters->cmpc_x_drag * pz_err * dtMPC / vxy[0];
   }
-
-  //printf("pz err: %.3f, pz int: %.3f\n", pz_err, x_comp_integral);
 
   for(int i = 0; i < 3; i++) {
     in.p[i] = p[i];
@@ -754,22 +640,15 @@ void ConvexMPCLocomotion::_solveDenseInto(const DenseSolveInput& in,
 
   setup_problem(in.dt_mpc,horizonLength,in.contact_mu,650);
   update_x_drag(in.x_drag);
-  //t1.stopPrint("Setup MPC");
-
-  //cout << "dtMPC: " << dtMPC << "\n";
   update_problem_data_floats(in.p,in.v,in.q,in.w,in.r,in.yaw,in.weights,
                              in.traj,in.alpha,in.gait,in.mass,
                              in.inertia_diag);
-  //t2.stopPrint("Run MPC");
-  //printf("MPC Solve time %f ms\n", t2.getMs());
 
   for(int leg = 0; leg < 4; leg++)
   {
     Vec3<float> f;
     for(int axis = 0; axis < 3; axis++)
       f[axis] = get_solution(leg*3 + axis);
-
-    //printf("[%d] %7.3f %7.3f %7.3f\n", leg, f[0], f[1], f[2]);
 
     f_out[leg] = -in.rBody * f;
     // Update for WBC
@@ -815,9 +694,8 @@ void ConvexMPCLocomotion::_pollDenseAsync() {
 void ConvexMPCLocomotion::_asyncWorkerMain() {
   // Demote the inherited FIFO-98/control-cpuset scheduling (see
   // core/ThreadScheduling.hh): co-resident with the loop, this thread's
-  // multi-ms solve would stall the 500 Hz tick -- the exact stall the
-  // async split was built to remove. No manager pointer here: the result
-  // is intentionally unused.
+  // multi-ms solve would stall the 500 Hz tick. No manager pointer here: the
+  // result is intentionally unused.
   quadruped::unpinCurrentThreadToAllCpus();
   quadruped::setCurrentThreadNormalScheduler();
 

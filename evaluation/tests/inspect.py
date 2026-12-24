@@ -3,12 +3,12 @@
 inspect.py — Scan ONE force parameter over a range for one controller.
 
 Generic single-parameter study: hold direction + impulse fixed, vary one
-external_force_* field (e.g. onset window, on_duration) across a range, and log
+external_force_* field (e.g. onset_phase, on_duration) across a range, and log
 a survival curve. Each scanned value gets its own results subdir so cell names
 stay clean.
 
 Example:
-  run.py inspect --controller X --param on_duration --range 0.05,0.4,8 \
+  run.py inspect --controller ours --param on_duration --range 0.05,0.4,8 \
                  --dir fwd --impulse 6
 """
 
@@ -16,21 +16,16 @@ from __future__ import annotations
 
 import numpy as np
 
-if __package__ and __package__.startswith("evaluation."):
-    from ..core import runner
-    from ..core.controllers import resolve_controllers
-    from ..core.forces import FORCE_FRAMES, impulse
-else:
-    from core import runner
-    from core.controllers import resolve_controllers
-    from core.forces import FORCE_FRAMES, impulse
+from evaluation.core import runner
+from evaluation.core.controllers import resolve_controllers
+from evaluation.core.forces import FORCE_FRAMES, impulse
 
 # Fields that are safe to scan (they map to real ForceSpec attributes).
 SCANNABLE = {"on_duration", "off_duration", "onset_phase", "onset_cycle", "seed", "impulse"}
 
 
 def add_args(p):
-    p.add_argument("--controller", default="X", help="single controller B/X/Y")
+    p.add_argument("--controller", default="ours", help="single controller key: kim, rudin or ours")
     p.add_argument("--param", required=True, choices=sorted(SCANNABLE),
                    help="ForceSpec field to scan")
     p.add_argument("--range", required=True, help="start,stop,n (inclusive linspace)")
@@ -58,10 +53,7 @@ def run(args):
     print(f"  inspect {args.param} over {values.tolist()} — {c.label}")
     print("=" * 72)
     for v in values:
-        # The onset window and the left/right mirror offset are both derived
-        # from the gait period, which differs per controller.
-        spec = impulse(args.impulse, args.dir, frame=args.force_frame,
-                       )
+        spec = impulse(args.impulse, args.dir, frame=args.force_frame)
         cur = getattr(spec, args.param)
         setattr(spec, args.param, type(cur)(v) if cur is not None else float(v))
         # Distinct results subdir per scanned value keeps the standard cell name.

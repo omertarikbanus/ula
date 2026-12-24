@@ -28,14 +28,6 @@ using Vec3 = typename Eigen::Matrix<T, 3, 1>;
 template <typename T>
 using Vec4 = typename Eigen::Matrix<T, 4, 1>;
 
-// 6x1 Vector
-template <typename T>
-using Vec6 = Eigen::Matrix<T, 6, 1>;
-
-// 10x1 Vector
-template <typename T>
-using Vec10 = Eigen::Matrix<T, 10, 1>;
-
 // 12x1 Vector
 template <typename T>
 using Vec12 = Eigen::Matrix<T, 12, 1>;
@@ -68,10 +60,6 @@ using SXform = typename Eigen::Matrix<T, 6, 6>;
 template <typename T>
 using Mat6 = typename Eigen::Matrix<T, 6, 6>;
 
-// 12x12 Matrix
-template <typename T>
-using Mat12 = typename Eigen::Matrix<T, 12, 12>;
-
 // 18x18 Matrix
 template <typename T>
 using Mat18 = Eigen::Matrix<T, 18, 18>;
@@ -79,14 +67,6 @@ using Mat18 = Eigen::Matrix<T, 18, 18>;
 // 28x28 Matrix
 template <typename T>
 using Mat28 = Eigen::Matrix<T, 28, 28>;
-
-// 3x4 Matrix
-template <typename T>
-using Mat34 = Eigen::Matrix<T, 3, 4>;
-
-// 3x4 Matrix
-template <typename T>
-using Mat23 = Eigen::Matrix<T, 2, 3>;
 
 // 4x4 Matrix
 template <typename T>

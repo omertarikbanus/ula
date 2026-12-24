@@ -56,9 +56,9 @@ RESIDUAL_WBC_DECIMATION = 5
 RESIDUAL_WBC_CONTROLLER_DT = 0.002
 
 # The 54-dim actor observation written by
-# src/rl_env/quadruped_wbc.h::FillObservation (indices 0-53). The 61-dim
-# QuadrupedWBC-v1 task appends simulator-only values at 54-60; the actor never
-# consumes them, and this exporter refuses a source that needs them.
+# src/rl_env/quadruped_wbc.h::FillObservation (indices 0-53). A 61-dim
+# policy adds simulator-only values at 54-60; its actor never consumes them, and
+# this exporter refuses a source that needs them.
 RESIDUAL_WBC_OBS_LAYOUT = [
     {"indices": [0], "name": "cmd_vx",
      "note": "the user's body-frame forward velocity command; policy families "
@@ -94,7 +94,7 @@ RESIDUAL_WBC_OBS_LAYOUT = [
 RESIDUAL_WBC_EXCLUDED_PRIVILEGED = {
     "source_indices": [54, 60],
     "values": ["applied_world_force (3)", "simulator_foot_contact (4)"],
-    "note": "critic-only in QuadrupedWBC-v1; never part of the actor input",
+    "note": "critic-only; never part of the actor input",
 }
 
 # Decode of the 25 normalized outputs. The ranges are controller config; the
@@ -415,7 +415,7 @@ def export_residual_wbc(args):
         seen = mean.shape[0] if mean.ndim else "scalar"
         hint = ""
         if seen == 61:
-            hint = (" A 61-dim (QuadrupedWBC-v1) normalizer would require the "
+            hint = (" A 61-dim normalizer would require the "
                     "privileged critic tail; the actor interface is 54 dims.")
         _residual_fail(
             f"VecNormalize obs_rms has shape {mean.shape}, expected "
@@ -447,7 +447,7 @@ def export_residual_wbc(args):
     if obs_space.shape[0] != RESIDUAL_WBC_OBS_DIM:
         hint = ""
         if obs_space.shape[0] == 61:
-            hint = (" (privileged QuadrupedWBC-v1 observation; the actor tail "
+            hint = (" (privileged observation; the actor tail "
                     "must not be an exported input)")
         _residual_fail(
             f"checkpoint observation width is {obs_space.shape[0]}, expected "

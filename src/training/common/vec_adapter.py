@@ -53,16 +53,12 @@ class VecAdapter(VecEnvWrapper):
         )
 
         # Convert the observation space to float32 as well
-        if isinstance(venv.observation_space, Box):
-            self.observation_space = Box(
-                low=venv.observation_space.low.astype(np.float32),
-                high=venv.observation_space.high.astype(np.float32),
-                shape=venv.observation_space.shape,
-                dtype=np.float32,
-            )
-        else:
-            # If not a Box space, keep the original (but this might cause issues)
-            self.observation_space = venv.observation_space
+        self.observation_space = Box(
+            low=venv.observation_space.low.astype(np.float32),
+            high=venv.observation_space.high.astype(np.float32),
+            shape=venv.observation_space.shape,
+            dtype=np.float32,
+        )
 
     def step_async(self, actions: np.ndarray) -> None:
         self.actions = actions
@@ -79,7 +75,7 @@ class VecAdapter(VecEnvWrapper):
     def step_wait(self):
         obs, rewards, terms, truncs, info_dict = self.venv.step(self.actions)
         dones = np.logical_or(terms, truncs)
-        time_out = info_dict.get("time_out")
+        time_out = info_dict["time_out"]
 
         # Ensure observations are float32
         obs = np.asarray(obs, dtype=np.float32)
@@ -87,10 +83,7 @@ class VecAdapter(VecEnvWrapper):
         infos = []
         for i in range(self.num_envs):
             info_i = _per_env_info(info_dict, i)
-            if time_out is not None:
-                is_timeout = bool(dones[i] and time_out[i])
-            else:
-                is_timeout = bool(truncs[i] and not terms[i])
+            is_timeout = bool(dones[i] and time_out[i])
             info_i["TimeLimit.truncated"] = is_timeout
             info_i["is_timeout"] = is_timeout
             info_i["is_fall"] = bool(dones[i] and not is_timeout)

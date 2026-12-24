@@ -1,7 +1,6 @@
 #ifndef WHOLE_BODY_CONTROLLER
 #define WHOLE_BODY_CONTROLLER
 
-#include <utilities/Utilities_print.h>
 #include <utilities/pseudoInverse.h>
 #include <types/cppTypes.h>
 #include <vector>
@@ -53,7 +52,6 @@ class WBC {
   DVec<T> grav_;
 
   bool b_updatesetting_;
-  bool b_internal_constraint_;
 };
 
 #endif

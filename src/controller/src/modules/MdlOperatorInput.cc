@@ -1,15 +1,13 @@
 /*
- * Copyright (C) 2005-2025 Uluç Saranlı. All Rights Reserved
- *
- * This file is part of the RoboMETU robot control software library
- * collection. Unauthorized copying of this file, via any medium, is
- * strictly prohibited.
+ * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
 #include "modules/MdlOperatorInput.hh"
 
 #include <cmath>
+#include <iterator>
 
+#include "core/LogVars.hh"
 #include "rtcore/ConfigTable.hh"
 #include "rtcore/ModuleManager.hh"
 
@@ -34,8 +32,7 @@ void MdlOperatorInput::init() {
 }
 
 void MdlOperatorInput::uninit() {
-  _unregisterLogs();
-  _logserver = nullptr;
+  unregisterLogVars(_mgr, _logserver, _logIds, std::size(_logIds));
   _input.close();
 }
 
@@ -191,22 +188,6 @@ void MdlOperatorInput::_registerLogs() {
   _logIds[8] = _logserver->registerVar(
       rtcore::LOG_INT, 1, module_name, "torn_reads",
       reinterpret_cast<unsigned char*>(&_log_torn_reads));
-}
-
-void MdlOperatorInput::_unregisterLogs() {
-  if (!_mgr || _mgr->findModule(LOGSERVER_NAME, 0) != _logserver) {
-    _logserver = nullptr;
-  }
-  if (!_logserver) {
-    for (auto& id : _logIds) id = 0;
-    return;
-  }
-  for (auto& id : _logIds) {
-    if (id) {
-      _logserver->deleteVar(id);
-      id = 0;
-    }
-  }
 }
 
 void MdlOperatorInput::_updateLogBuffers() {
