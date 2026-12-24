@@ -138,6 +138,8 @@ paired PDF/PNG output; keep the archive rather than citing an overwritten summar
 
 - **Velocity probe aborts:** the default coarse grid includes 32, above the 20 m/s guard.
   Pass a velocity ladder explicitly.
+- **Permission denied:** the simulator ran in the container before, as root; see
+  [Getting started](getting-started.md#common-errors).
 - **The port is in use:** stop the other simulator or use one of the isolated modes above.
 - **A plot lacks tracking or effort:** collect traced results with the required channels.
   Trace-free survival and archives with missing channels cannot supply those figures.

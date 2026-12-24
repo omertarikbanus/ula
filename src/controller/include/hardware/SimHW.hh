@@ -19,7 +19,6 @@ class MdlSimDriver;
 struct SimForceState {
   double time = 0.0;
   double onset = -1.0;
-  double phase = 0.0;
   double applied[3] = {0.0, 0.0, 0.0};
   int direction = -1;
   double requested_impulse = 0.0;

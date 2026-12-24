@@ -253,7 +253,6 @@ void RLPipelineRuntime::setEnvDebugFrame(const EnvDebugFrame& frame) {
   env_dbg_is_healthy_ = frame.is_healthy;
   env_dbg_reward_total_ = frame.reward_total;
   env_dbg_ctrl_cost_ = frame.ctrl_cost;
-  env_dbg_contact_cost_ = frame.contact_cost;
   env_dbg_healthy_reward_ = frame.healthy_reward;
   env_dbg_action_ = frame.action;
   env_dbg_obs_ = frame.observation;
@@ -635,9 +634,6 @@ void RLPipelineRuntime::registerEnvDebugLogs_() {
   env_dbg_log_ids_[i++] = logserver_->registerVar(
       rtcore::LOG_FLOAT, 1, module, "rl_dbg_ctrl_cost",
       reinterpret_cast<unsigned char*>(&env_dbg_ctrl_cost_));
-  env_dbg_log_ids_[i++] = logserver_->registerVar(
-      rtcore::LOG_FLOAT, 1, module, "rl_dbg_contact_cost",
-      reinterpret_cast<unsigned char*>(&env_dbg_contact_cost_));
   env_dbg_log_ids_[i++] = logserver_->registerVar(
       rtcore::LOG_FLOAT, 1, module, "rl_dbg_healthy_reward",
       reinterpret_cast<unsigned char*>(&env_dbg_healthy_reward_));

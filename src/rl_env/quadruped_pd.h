@@ -8,8 +8,7 @@
 //
 // This task shares the simulator and the runtime wrapper with QuadrupedWBC-*,
 // and nothing else: different observation space, action space, reward,
-// termination rule and reset distribution. It was previously a branch inside
-// quadruped_wbc.h and is a separate environment now.
+// termination rule and reset distribution.
 //
 // Source-recipe constants and deliberate comparison-level changes are called
 // out at their definitions below.
@@ -74,10 +73,6 @@ class QuadrupedPDEnvFns {
   static decltype(auto) DefaultConfig() {
     return MakeDict(
         "frame_skip"_.Bind(10), "terminate_when_unhealthy"_.Bind(true),
-        // Accepted for interface symmetry with QuadrupedWBC-*: the training
-        // code passes `verbose` to every task. This env prints no reset or
-        // fall diagnostics, so the value is never read.
-        "verbose"_.Bind(false),
         "sim_config_path"_.Bind(
             std::string("/app/src/controller/config/robots/sim/envpool.toml")),
         // TOML text layered over sim_config_path, so a caller can override
@@ -226,11 +221,9 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
 
     done_ = false;
     elapsed_step_ = 0;
-    // One frame is stepped here before Init and before the first Reset. This
-    // is inherited from the shared constructor this task used to live in, and
-    // it is load-bearing: every measured result was produced with it. Removing
-    // it shifts the initial state and must be verified by re-measurement, not
-    // assumed safe.
+    // One frame is stepped here before Init and before the first Reset. Every
+    // measured result was produced with it; removing it shifts the initial
+    // state and needs a new measurement.
     if (runtime_) {
       runtime_->stepFrame();
     }

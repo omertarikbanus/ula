@@ -12,7 +12,7 @@ RUN_CMD        ?=
 TTY_FLAGS      := $(shell [ -t 0 ] && echo -it || echo -i)
 XAUTH_FILE     := $(shell test -n "$$XAUTHORITY" && echo "$$XAUTHORITY" || echo "/tmp/.Xauthority")
 
-# ~/ula is mounted at /app.
+# The repository is mounted at /app.
 DOCKER_RUN_FLAGS = $(DOCKER_PLATFORM) --network=host \
 	-v $(ROOT):$(APP) \
 	-v $(HOME)/.cache:/root/.cache \
@@ -54,7 +54,9 @@ docker-build: ## Build the dev image $(IMAGE) from docker/Dockerfile
 docker-run: ## Interactive disposable dev container (bash), repo mounted at /app
 	docker run $(DOCKER_RUN_FLAGS) -it --rm $(IMAGE)
 
+# data/ is created here so that it belongs to you: the container runs as root.
 docker-up: ## Start the dev container detached (for docker-exec and the build targets)
+	@mkdir -p $(ROOT)/data
 	-docker rm -f $(CONTAINER_NAME) >/dev/null 2>&1 || true
 	docker run $(DOCKER_RUN_FLAGS) -d --rm $(IMAGE) sleep infinity
 

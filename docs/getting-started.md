@@ -27,6 +27,7 @@ make controller
 `make run` builds and installs the Python package with the environments and tries it out. It prints
 observation `(105,)`, action `(25,)` and an `OK` line after 1,000 steps in each of four environments.
 `make controller` puts the simulator, `simulation` and `sim.sh`, into `src/controller/bin`.
+On a 12-core machine the whole block takes about 7 minutes the first time.
 
 `MODULE.bazel` pins every dependency. MuJoCo 3.11.0 is shared by the controller and the environments,
 which build against the unmodified EnvPool 1.2.8 sources.
@@ -100,8 +101,8 @@ env = envpool.make("QuadrupedWBC-v3", env_type="gymnasium", num_envs=4,
 - **No window:** check `DISPLAY`, the X socket and Xauthority, or stay headless.
 - **Env import fails:** reinstall the built wheel inside `ula-dev`, then import `ula_envs`
   before creating a task. The wheel links system graphics libraries, including GLFW.
-- **Permission denied on generated files:** the container runs as root; restore ownership
-  of generated files on the mount before syncing or analyzing them.
+- **Permission denied on the host:** the container runs as root, so the files it creates belong to
+  root. Take them back with `sudo chown -R $USER: data src/controller/data`.
 - **Port in use:** see [evaluation concurrency](evaluation.md#commands-and-outputs).
 - **Same training seed, different commands:** set `policy_random_seed` under
   `[rl_command_source]`. Its default `-1` uses `std::random_device`; a fixed seed is

@@ -96,8 +96,8 @@ by 0.02 s and the total is clipped at zero. PD resamples commands every 500 poli
 its own training pushes add up to ±1 m/s per horizontal axis at 750-step intervals.
 
 Both tasks end on a fall: trunk contact >1 N, |roll| >0.8 rad, |pitch| >1.0 rad, or invalid
-state. WBC checks estimator position/attitude and has an optional `terminate_on_height_band`
-backstop (off by default); PD checks simulator-truth state. Timeouts are separate from falls.
+state. WBC checks the estimated position and attitude; PD checks simulator truth. Timeouts are
+separate from falls.
 
 For bumps, use `envpool_train_ramp123_rough.toml` and `--terrain-max-height 0.16` for levels
 0–8 (flat to 16 cm by 2 cm). A heightfield is required. Each environment starts flat and

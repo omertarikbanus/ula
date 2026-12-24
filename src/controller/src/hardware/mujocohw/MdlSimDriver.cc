@@ -2062,7 +2062,6 @@ SimForceState MdlSimDriver::forceState() const {
   SimForceState out;
   out.time = _data ? _data->time : 0.0;
   out.onset = _external_force_onset_latched ? _external_force_onset_time : -1.0;
-  out.phase = _external_force_onset_phase_target;
   out.direction = _external_force_direction;
   out.requested_impulse = _external_force_requested_impulse;
   out.ramp_level = _external_force_ramp_level;

@@ -6,12 +6,13 @@
  *
  * Scripted low-level exercises of the Go2 hardware backend for the testing
  * pipeline (docs/go2.md, stages 2–3) and the hardware
- * bring-up gates H1-H3. Runs the hardware layer plus one command-generator
+ * bring-up gates H2-H3. Runs the hardware layer plus one command-generator
  * module: no supervisor, no control stack.
  *
  * Modes:
- *   listen       H1: servo off, print joint states (hand-move and verify
- *                signs/order with zero torque output)
+ *   listen       servo off, print joint states. Starts the driver, which
+ *                takes over from the robot's motion service, so gate H1 uses
+ *                go2probe instead
  *   damping      all axes damped for the given duration
  *   probe-signs  Stage 2/H2: per-axis position steps; verifies the joint
  *                sign map end-to-end (command +0.2 rad in controller
@@ -411,7 +412,8 @@ void print_usage( const char* program ) {
   printf( "Usage: %s <mode> [duration_s]\n", program );
   printf( "Modes: listen | damping | probe-signs | probe-sat | stand\n" );
   printf(
-      "  listen       servo off, print joint states (gate H1)\n"
+      "  listen       servo off, print joint states; starts the driver, so "
+      "gate H1 uses go2probe\n"
       "  damping      all axes damped (default 5 s)\n"
       "  probe-signs  per-axis position steps, verifies the sign map "
       "(Stage 2)\n"
