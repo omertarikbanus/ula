@@ -92,11 +92,6 @@ def add_args(p):
                         "put on a ladder.")
     p.add_argument("--no-noforce", action="store_true",
                    help="skip the noforce baseline cell")
-    p.add_argument("--run-past-unhealthy", action="store_true",
-                   help="RL cells only, diagnostic: do not end the episode when "
-                        "z leaves the health band, so traces show whether the "
-                        "robot recovered or kept falling (WBIC logs always run "
-                        "the full window). Survival scoring is unchanged.")
     p.add_argument("--survival-only", action="store_true",
                    help="RL cells only: run all --runs episodes at once in one "
                         "vectorised env and record survival alone. Much faster; "
@@ -231,7 +226,6 @@ def run(args):
                 trace_runs=args.trace_runs,
                 randomize_init=not args.no_randomize_init,
                 survival_only=getattr(args, "survival_only", False),
-                run_past_unhealthy=getattr(args, "run_past_unhealthy", False),
                 action_ablation=getattr(args, "action_ablation", "none"),
                 wbic_workers=args.wbic_workers,
                 wbic_port_base=args.wbic_port_base,

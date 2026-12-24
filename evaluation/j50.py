@@ -311,7 +311,7 @@ def fmt(row) -> str:
     return f"{row['j50']:.1f} [{row['ci_lo']:.1f}, {row['ci_hi']:.1f}]"
 
 
-def write_tables(rows, deltas, out_dir: Path = ANALYSIS_DIR):
+def write_tables(rows, out_dir: Path = ANALYSIS_DIR):
     out_dir.mkdir(parents=True, exist_ok=True)
     csv_path = out_dir / "j50_table.csv"
     with open(csv_path, "w", newline="") as f:
@@ -343,7 +343,7 @@ def write_tables(rows, deltas, out_dir: Path = ANALYSIS_DIR):
     return csv_path
 
 
-def make_figures(rows, test: str, series=SERIES, out_dir: Path = ANALYSIS_DIR,
+def make_figures(rows, series=SERIES, out_dir: Path = ANALYSIS_DIR,
                  width_scale: float = 1.0):
     import matplotlib
     matplotlib.use("Agg")
@@ -534,11 +534,11 @@ def main(argv=None):
         if d:
             print(f"  {tag}: {d[0]:+.1f} N·s   95% CI [{d[1]:+.1f}, {d[2]:+.1f}]")
 
-    csv_path = write_tables(rows, deltas, out_dir)
+    csv_path = write_tables(rows, out_dir)
     print(f"\n-> {csv_path}")
     print(f"-> {out_dir / 'j50_table.tex'}")
     if not args.no_figures:
-        make_figures(rows, args.run, series, out_dir, width_scale)
+        make_figures(rows, series, out_dir, width_scale)
         print(f"-> {out_dir / 'fig_survival_curves.pdf'}")
         print(f"-> {out_dir / 'fig_j50.pdf'}")
     return 0

@@ -118,7 +118,6 @@ def is_wbic_spec(spec: str) -> bool:
 
 
 def resolve_controllers(spec: str,
-                        kim_model: Optional[str] = None,
                         rudin_model: Optional[str] = None,
                         ours_model: Optional[str] = None) -> List[Controller]:
     """Parse a 'kim,ours' spec into Controller objects (order preserved).
@@ -136,8 +135,7 @@ def resolve_controllers(spec: str,
         if key == "kim":
             # tag stays "wbic": the saved baseline and every existing sweep
             # directory are named that, and j50.py finds them by it.
-            out.append(Controller("kim", "wbic", "wbic", LABELS["kim"],
-                                  kim_model))
+            out.append(Controller("kim", "wbic", "wbic", LABELS["kim"]))
         elif key == "rudin":
             model = rudin_model or DEFAULT_RUDIN_MODEL
             if model is None:

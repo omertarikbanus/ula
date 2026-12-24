@@ -49,10 +49,7 @@ RL_LOG_SRC = Path("/app/data/current/logs.csv")
 # late-onset episode as a fall purely because the log ends early. Onset is
 # gated to ONSET_CYCLE whole gait cycles, which lands near 7.5 s and needs
 # 7.5 + 5.5 + margin.
-EVALUATION_MAX_STEPS = 1550
-# Policy rate: controller_dt = 0.002 s with decimation 5 -> 100 Hz, so the
-# 1550-step evaluation window is 15.5 s.
-EVAL_STEPS_PER_SECOND = 100.0
+EVALUATION_MAX_STEPS = 1550          # 15.5 s
 CONFIG_DIR = Path("/app/src/controller/config/robots/sim")
 
 
@@ -542,9 +539,6 @@ def main():
                          "anchor is 0.7.")
     ap.add_argument("--action-ablation", choices=ACTION_ABLATIONS,
                     default="none", help="neutralize one learned command group")
-    ap.add_argument("--run-past-unhealthy", action="store_true",
-                    help="deprecated compatibility flag; paper evaluations "
-                         "always run the full common scoring window")
     args = ap.parse_args()
 
     stub_text = base64.b64decode(args.stub_b64).decode()

@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 
 import matplotlib
 matplotlib.use("Agg")
@@ -81,10 +80,6 @@ FONT = S.BASE_FONT_PT
 
 def apply_style():
     S.apply_style()
-
-
-def _parse_mag(s: str) -> float:
-    return float(s.replace("p", "."))
 
 
 def _key(label: str) -> str:

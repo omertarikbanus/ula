@@ -100,8 +100,7 @@ SEQUENTIAL_BLUE_STEPS = [
     "#184f95", "#104281", "#0d366b",
 ]
 
-# Common journal column widths (inches); adjust per venue if needed.
-FIG_WIDTH_1COL_IN = 3.5
+# Two-column journal width (inches); adjust per venue if needed.
 FIG_WIDTH_2COL_IN = 7.16
 # msc-thesis body text width: measured directly off the compiled thesis.pdf
 # (metu.cls, documentclass ms/12pt/oneandhalf) via the widest text block

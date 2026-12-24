@@ -373,7 +373,6 @@ def run_rl(spec: ForceSpec, runs: int, out_dir_container: str,
            model_path: str, timeout: int = 90, trace_runs: int = 3,
            randomize_init: bool = True, host_summary: Optional[Path] = None,
            retries: int = 3, survival_only: bool = False,
-           run_past_unhealthy: bool = False,
            action_ablation: str = "none",
            nominal_speed: Optional[float] = None) -> bool:
     """Run the RL policy `runs` times for one cell inside the container.
@@ -398,7 +397,6 @@ def run_rl(spec: ForceSpec, runs: int, out_dir_container: str,
                        or _checkpoint_obs_dim(model_path) == 48)
                    else "envpool.toml")
     stub_text = spec.to_rl_stub(base_config=base_config)
-    import base64
     stub_b64 = base64.b64encode(stub_text.encode()).decode()
     seed = spec.seed
 
@@ -410,7 +408,6 @@ def run_rl(spec: ForceSpec, runs: int, out_dir_container: str,
             f"--stub-b64 {stub_b64} --runs {n_runs} --seed {seed} "
             f"--trace-runs {trace_runs} --episode-offset {offset} "
             f"{'--randomize-init ' if randomize_init else ''}"
-            f"{'--run-past-unhealthy ' if run_past_unhealthy else ''}"
             f"--action-ablation {action_ablation} "
             f"{'' if nominal_speed is None else f'--nominal-speed {float(nominal_speed)} '}"
             f"{extra}"
@@ -474,7 +471,6 @@ def run_cell(controller: str, spec: ForceSpec, runs: int, test: str,
              controller_tag: str, model_path: Optional[str] = None,
              retries: int = 3, skip_existing: bool = False,
              trace_runs: int = 3, randomize_init: bool = True,
-             run_past_unhealthy: bool = False,
              survival_only: bool = False,
              action_ablation: str = "none", wbic_workers: int = 1,
              wbic_port_base: int = 5600,
@@ -519,9 +515,6 @@ def run_cell(controller: str, spec: ForceSpec, runs: int, test: str,
                               else None),
         "scoring_version": M.COMMON_FALL_VERSION,
         "survival_only": bool(survival_only),
-        # Recorded so a diagnostic cell can never be mistaken for a protocol
-        # cell by --skip-existing: the episodes run past the health-band exit.
-        "run_past_unhealthy": bool(run_past_unhealthy and not _is_wbic(controller)),
         "action_ablation": action_ablation,
         "wbic_workers": int(wbic_workers) if _is_wbic(controller) else 1,
         "wbic_port_base": int(wbic_port_base) if _is_wbic(controller) else None,
@@ -597,7 +590,6 @@ def run_cell(controller: str, spec: ForceSpec, runs: int, test: str,
             cont_out = R.container_cell_dir(test, controller_tag, cell)
             run_rl(spec, runs, cont_out, model_path, trace_runs=trace_runs,
                    randomize_init=randomize_init, host_summary=summary,
-                   run_past_unhealthy=run_past_unhealthy,
                    retries=retries, survival_only=survival_only,
                    action_ablation=action_ablation,
                    nominal_speed=nominal_speed)

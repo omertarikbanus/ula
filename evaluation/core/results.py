@@ -56,9 +56,8 @@ def _data_root(env_var: str, name: str) -> Path:
 RESULTS_DIR = _data_root("ULA_EVAL_RESULTS", "results")
 ANALYSIS_DIR = _data_root("ULA_EVAL_ANALYSIS", "analysis")
 
-# Host + container log sources (the sim always writes data/current/logs.csv).
+# Host log source (the sim always writes data/current/logs.csv).
 HOST_LOG = QUADCONTROL_DIR / "data" / "current" / "logs.csv"
-CONTAINER_LOG = "/app/data/current/logs.csv"
 
 # Pre-push state scalars, averaged over the last PREPUSH_STATE_WINDOW seconds
 # before onset. The sha256 above can only answer "identical or not"; a mirror

@@ -326,11 +326,3 @@ class X11Canvas:
             X11.XCloseDisplay(self.display)
         except Exception:  # noqa: BLE001 - teardown must never mask exit
             pass
-
-
-def tkinter_available() -> bool:
-    try:
-        import tkinter  # noqa: F401
-    except Exception:  # noqa: BLE001 - any import failure means unavailable
-        return False
-    return True
