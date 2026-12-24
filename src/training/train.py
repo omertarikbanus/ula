@@ -368,9 +368,7 @@ def main():
         env = VecNormalize(env, norm_obs=True, norm_reward=True, clip_reward=10.0)
 
         # Create policy kwargs using our utility function
-        observation_dim = int(env.observation_space.shape[0])
-        actor_obs_dim = 54 if args.env_name == "QuadrupedWBC-v1" else observation_dim
-        policy_kwargs = create_policy_kwargs(actor_obs_dim)
+        policy_kwargs = create_policy_kwargs(int(env.observation_space.shape[0]))
         if args.std_init is not None:
             if args.std_init <= 0:
                 raise SystemExit("--std-init must be positive")

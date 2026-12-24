@@ -509,7 +509,7 @@ def run_cell(controller: str, spec: ForceSpec, runs: int, test: str,
         "wbic_workers": int(wbic_workers) if _is_wbic(controller) else 1,
         "wbic_port_base": int(wbic_port_base) if _is_wbic(controller) else None,
         # The observation width this checkpoint was trained against. Recorded
-        # because the Delta merge changed it (54 -> 61) and nothing in the
+        # because env and checkpoint widths can differ and nothing else in the
         # metadata would have shown that a cell's env and its policy had
         # diverged. Kept OUT of identity_keys, and out of controller_artifact
         # which is itself an identity key: either would make all 158 existing

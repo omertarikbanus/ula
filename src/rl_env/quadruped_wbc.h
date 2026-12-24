@@ -6,19 +6,12 @@
 //
 // Three task ids share this class, differing only in observation width:
 //
-//   QuadrupedWBC-v0  54 obs  symmetric        (the "Gamma" line)
-//   QuadrupedWBC-v1  61 obs  privileged tail  (the "Delta" line, asymmetric
-//                                              actor-critic; the trailing 7
-//                                              values go to the critic only)
-//   QuadrupedWBC-v2  93 obs  estimator tail   (the estimator-observations
-//                                              pilot: 39 force and torque
-//                                              values in place of the
-//                                              privileged tail)
+//   QuadrupedWBC-v0   54 obs  the actor's base inputs
+//   QuadrupedWBC-v2   93 obs  v0 plus 39 force and torque values from the
+//                             disturbance estimator and the simulator
+//   QuadrupedWBC-v3  105 obs  v2 plus the per-leg force estimate
 //
-// The privileged values are written last and FillObservation is bounded by the
-// buffer it is handed, so v0 is exactly v1 with the tail withheld. Verified
-// against commit 0fd79b7 (the pre-Delta 54-dim env): the first 54 writes are
-// unchanged. v2 writes the same first 54 values.
+// Every wider observation starts with the 54 values of v0.
 //
 // Input 0 is the user's forward-speed command. Policies of families 00 and 01
 // (docs/policies.md) were trained with their own velocity residual added
@@ -64,8 +57,6 @@ struct RLConstants {
   // to 24. Deriving the index keeps it last for free.
   static constexpr int kPhaseDeltaIdx = kActionDim - 1;
   static constexpr int kActorObservationDim = 54;
-  static constexpr int kPrivilegedObservationDim = 7;
-  static constexpr int kObservationDim = 61;
   // v2: the 54 inputs, then est_foot (12), est_body (3), torque (12) and
   // true_foot (12), in that order.
   static constexpr int kExtendedObservationDim = 93;
@@ -354,13 +345,9 @@ class QuadrupedWBCEnvFns {
         "sim_config_overlay"_.Bind(std::string("")),
         "verbose"_.Bind(false),
         "exclude_current_positions_from_observation"_.Bind(true),
-        // false -> 54-dim actor observation (QuadrupedWBC-v0).
-        // true  -> 61-dim, appending the 7 simulator-truth values
-        // the asymmetric critic consumes (QuadrupedWBC-v1).
-        "privileged_observations"_.Bind(true),
-        // true -> 93-dim (QuadrupedWBC-v2): the 54 inputs plus the four
-        // estimator blocks selected by obs_blocks, in place of the privileged
-        // tail. Turns the disturbance estimator on; it never feeds control.
+        // true -> 93-dim (QuadrupedWBC-v2): the 54 inputs plus the four blocks
+        // selected by obs_blocks. Turns the disturbance estimator on; it never
+        // feeds control.
         "extended_observations"_.Bind(false),
         // true -> 105-dim (QuadrupedWBC-v3): v2 plus est_leg, the per-leg
         // force estimate. Needs extended_observations.
@@ -398,9 +385,7 @@ class QuadrupedWBCEnvFns {
                           ? (conf["leg_observations"_]
                                  ? RLConstants::kLegObservationDim
                                  : RLConstants::kExtendedObservationDim)
-                          : conf["privileged_observations"_]
-                                ? RLConstants::kObservationDim
-                                : RLConstants::kActorObservationDim;
+                          : RLConstants::kActorObservationDim;
     return MakeDict("obs"_.Bind(Spec<mjtNum>({obs_n}, {-inf, inf})),
 #ifdef ENVPOOL_TEST
                     "info:qpos0"_.Bind(Spec<mjtNum>({24})),
@@ -595,11 +580,6 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     terrain_max_height_ = spec.config["terrain_max_height"_];
     if (!std::isfinite(terrain_max_height_) || terrain_max_height_ < 0.0) {
       throw std::invalid_argument("terrain_max_height must be finite and >= 0");
-    }
-    if (extended_observations_ && spec.config["privileged_observations"_]) {
-      throw std::invalid_argument(
-          "extended_observations replaces the privileged tail: set "
-          "privileged_observations = false");
     }
 
     const std::string cfg_sim_path = spec.config["sim_config_path"_];
@@ -1111,8 +1091,8 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     write_value(static_cast<mjtNum>(desired_h));
 
     if (extended_observations_) {
-      // v2: the estimator blocks take the place of the privileged tail. A block
-      // that is not selected is written as zeros without being read.
+      // v2: the blocks of obs_blocks. A block that is not selected is written
+      // as zeros without being read.
       const quadruped::MdlWBIC* wbic = runtime_ ? runtime_->wbic() : nullptr;
       const Eigen::Matrix3f& to_body = last_state_est_.rBody;  // world -> body
       // World-frame vectors, rotated into the body frame and bounded per
@@ -1149,21 +1129,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
         write_forces(on_est_leg, on_est_leg ? wbic->distLegForce()
                                             : std::array<float, 12>{});
       }
-      return;
     }
-
-    if (ptr >= obs_end) return;  // v0: the tail is withheld, do not read it
-
-    // Delta asymmetric actor-critic: these final seven simulator-truth values
-    // are sliced away before the actor network and are consumed only by the
-    // critic. Force is the applied world-frame vector; contacts come from
-    // MuJoCo's physical foot contacts rather than the commanded gait schedule.
-    const SimForceState force = runtime_ ? runtime_->forceState() : SimForceState{};
-    for (int axis = 0; axis < 3; ++axis) write_value(force.applied[axis]);
-    const std::array<float, RLConstants::kNumLegs> contacts =
-        runtime_ ? runtime_->footContactState()
-                 : std::array<float, RLConstants::kNumLegs>{};
-    for (float contact : contacts) write_value(static_cast<mjtNum>(contact));
   }
 
   // legged_gym's joint-limit penalty (dof_pos_limits), knee lower limit only:

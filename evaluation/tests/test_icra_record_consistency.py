@@ -4,16 +4,13 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]          # ula/ monorepo root
 TRAINING = REPO / "src" / "training"
-ENVPOOL_GYM = REPO / "src" / "rl_env" / "ula_envs"   # registration.py
 
 
-def test_gamma_v0_is_default_but_v1_registration_is_retained():
+def test_v0_is_the_default_env():
     train = (TRAINING / "train.py").read_text()
     harness = (REPO / "evaluation" / "core" / "_rl_eval.py").read_text()
-    registration = (ENVPOOL_GYM / "registration.py").read_text()
     assert 'default="QuadrupedWBC-v0"' in train
     assert 'DEFAULT_ENV_NAME = "QuadrupedWBC-v0"' in harness
-    assert '("v1", True, False)' in registration
 
 
 def test_robustness_matrix_contains_only_supported_matched_scenarios():
