@@ -1,19 +1,19 @@
 # ULA — Unified Learning Architecture
 
-ULA is software for teaching a four-legged robot to walk and testing how it responds to disturbances.
+ULA teaches a four-legged robot to keep walking when it is pushed or the ground is uneven, and
+measures how well it does.
 
 ## What ULA does
 
-A walking robot has to adjust when it is pushed or the ground is uneven.
-ULA studies how a learned policy can make those adjustments while a
-model-based controller handles the mechanics of walking.
+A learned policy decides how to move, and a model-based controller works out
+the joint torques that do it. A hundred times a second the policy adjusts the
+body motion, where the feet land, how hard they push, the body height and how
+fast the legs cycle. The controller turns those requests into torques, using a
+model of the robot, its ground contacts and its motor limits.
 
-The policy can change the requested body motion, where the feet land,
-how hard they push, the body height, and how fast the gait advances.
-The controller turns those requests into joint torques using an explicit
-model of the robot, contact constraints and actuator limits. This split
-lets you inspect and change the policy and control layers separately,
-and compare the learned controller against a model-based baseline.
+Because the two layers are separate, you can inspect and change each one on
+its own. You can also compare the result with the same kind of controller
+without learning, and with a policy that drives the joints directly.
 
 ```text
 Motion request → learned policy → model-based controller → joint torques
@@ -25,26 +25,26 @@ Motion request → learned policy → model-based controller → joint torques
 
 | Component | What it does |
 |---|---|
-| C++ controller (`src/controller/`) | State estimation, gait scheduling, footstep planning, model predictive control and whole-body control. |
-| RL environments (`src/rl_env/`) | MuJoCo tasks for hierarchical control, joint-position control, push recovery and uneven terrain through EnvPool. |
-| Training (`src/training/`, `experiments/`) | CPU training with proximal policy optimization (PPO), plus launchers and run records. |
-| Evaluation (`evaluation/`) | Repeatable disturbance sweeps, tracking and effort metrics, and plots. |
-| Unitree Go2 support | A low-level interface and a simulator loopback harness; loopback results do not establish physical readiness. |
+| Controller (`src/controller/`) | C++: state estimation, gait scheduling, footstep planning, model predictive control and whole-body control. |
+| RL environments (`src/rl_env/`) | MuJoCo tasks that run in parallel through EnvPool: pushes, bumps, and a joint-position baseline. |
+| Training (`src/training/`, `experiments/`) | Proximal policy optimization (PPO) on the CPU, with a launcher and a record of every run. |
+| Evaluation (`evaluation/`) | Repeatable push tests, tracking and effort metrics, and plots. |
+| Unitree Go2 driver | Runs the same controller on the robot's own interface. Tested only against a simulated Go2 so far. |
 
 ## Requirements
 
-- **Access to `rtrobot` is required.** The real-time runtime
+- **`rtrobot`, which is not public.** This real-time runtime
   (`third-party/rtrobot`) is a separate project and is not distributed with
-  ULA. The controller does not build without it. Arrange access to the
-  pinned submodule before expecting a fresh clone to build.
-- Linux on x86-64 with AVX, Docker, and an X display if you want the viewer.
-- The dev container provides Bazel, Python and the runtime dependencies.
-  Builds run inside the container with this repository mounted at `/app`.
+  ULA. Nothing builds without it, so a fresh clone only works for people who
+  have access to it.
+- Linux on x86-64 with AVX, and Docker. No GPU is needed.
+- An X display if you want to watch the simulator.
+
+The dev container brings Bazel, Python and everything else.
 
 ## Quick start
 
-With access to the required submodules, clone the repo and build the standalone
-simulator. The commands below assume an accessible X display:
+Clone the repository, build the simulator and watch the robot walk:
 
 ```bash
 git clone https://github.com/omertarikbanus/ula.git
@@ -58,9 +58,9 @@ cd /app/src/controller/bin
 ./sim.sh -c $'[simulation]\nheadless = false\nexternal_force_enable = false\nrealtime = true'
 ```
 
-The simulated Go2 stands, balances and walks under the model-based controller.
-For a headless run, playing a trained policy, installing the RL environments,
-or running tests, see [Getting started](docs/getting-started.md).
+The simulated Go2 stands up, balances and walks under the model-based controller.
+[Getting started](docs/getting-started.md) continues from here: running without a
+display, playing a trained policy, the RL environments and the tests.
 
 ## Documentation
 
@@ -93,10 +93,13 @@ and generated results belong in local `data/`, outside version control.
 
 ## Credits
 
-Parts of the controller (rigid-body dynamics, WBC/WBIC and the convex MPC) are
-derived from MIT's Cheetah-Software and keep their original notices.
+Large parts of the controller come from MIT's
+[Cheetah-Software](https://github.com/mit-biomimetics/Cheetah-Software) and from
+RoboMETU code by Uluç Saranlı. The Go2 model is Unitree's, and the environments
+follow [EnvPool](https://github.com/sail-sg/envpool). [Third-party code](THIRD_PARTY_NOTICES.md)
+lists every part and its license.
 
 ## License
 
-Copyright (C) 2026 Ömer Tarık Banuş. A license has not been chosen yet; until
-then, all rights are reserved.
+Copyright (C) 2026 Ömer Tarık Banuş, except for the [third-party code](THIRD_PARTY_NOTICES.md).
+A license has not been chosen yet; until then, all rights are reserved.

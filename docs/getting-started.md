@@ -1,7 +1,20 @@
 # Getting started
 
-Build ULA from a fresh clone, watch the Go2 model walk, and play a trained policy.
-After confirming the requirements below, run this from the repository root:
+Build ULA from a fresh clone, watch the simulated Go2 walk, play a trained policy and run the tests.
+
+## Requirements
+
+- Linux on x86-64 with AVX, and Docker. No GPU is needed.
+- The `rtrobot` checkout in `third-party/rtrobot`. It is a separate project that is not public, and
+  nothing builds without it.
+- An X display with an accessible socket and Xauthority for the viewer. Headless runs do not need one.
+
+Everything else is in the image `ula:dev`: Ubuntu 24.04, Python 3.12 in `/opt/venv` and Bazel 9.
+The container is called `ula-dev` and sees the repository at `/app`. Build there, not on the host.
+
+## Build
+
+From the repository root:
 
 ```bash
 git submodule update --init
@@ -11,21 +24,12 @@ make run
 make controller
 ```
 
-`make run` installs the env wheel and prints observation `(105,)`, action `(25,)`,
-and an `OK` line after 1,000 steps in each of four envs. `make controller` installs
-`simulation` and `sim.sh` under `src/controller/bin`.
+`make run` builds and installs the Python package with the environments and tries it out. It prints
+observation `(105,)`, action `(25,)` and an `OK` line after 1,000 steps in each of four environments.
+`make controller` puts the simulator, `simulation` and `sim.sh`, into `src/controller/bin`.
 
-## Requirements
-
-- Linux x86-64 with AVX and Docker. Access to the pinned `rtrobot` checkout is
-  required; it is a separate project and ULA cannot build without it. A fresh
-  public clone may need to arrange access before the submodule command can work.
-- Use an X display with an accessible socket and Xauthority for the viewer.
-  Headless operation does not require a display.
-- `ula:dev` provides Bazel 9 via Bazelisk, Ubuntu 24.04 and Python 3.12 at `/opt/venv`.
-  Build in `ula-dev`, where the repo is mounted at `/app`. The wheel uses EnvPool
-  1.2.8 and its unmodified C++ checkout via the Bazel overlay. `MODULE.bazel` pins
-  the shared MuJoCo 3.11.0 and the remaining dependencies.
+`MODULE.bazel` pins every dependency. MuJoCo 3.11.0 is shared by the controller and the environments,
+which build against the unmodified EnvPool 1.2.8 sources.
 
 ## Watch the first walk
 

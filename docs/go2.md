@@ -1,6 +1,9 @@
 # Go2 robot
 
-Test the Unitree Go2 control path in simulator loopback and review the gates before real motion.
+Run the controller through the Unitree Go2's own interface: first against a simulated Go2, then,
+gate by gate, on the real robot. So far only the simulated part has been done. In "loopback" the
+robot program talks to a simulator that stands in for the Go2 on the network.
+
 From the repository root, with the dev container running:
 
 ```bash
@@ -15,13 +18,23 @@ must follow the gates below, with a trained operator at the Unitree remote and a
 to support the robot. Do not select locomotion as the initial mode or enable automatic
 transitions on hardware.
 
-### Hardware path and wire convention
+## Which command talks to what
 
-| Path | Executable | Plant |
+`make go2` puts the programs into `src/controller/bin`; run them from that directory.
+
+| Command | What it does | Talks to |
 |---|---|---|
-| In-process simulation | `simulation` | MuJoCo via `MdlSimDriver` |
-| Go2 loopback | `go2robot` | C++ `unitree_mujoco`, DDS domain 1 on `lo`, no motion service |
-| Go2 real | `go2robot` | DDS domain 0 on the robot NIC, motion service must be released before LowCmd |
+| `./go2_sim.sh` | Full controller | Simulated Go2 (`unitree_mujoco`, DDS domain 1 on `lo`) |
+| `./go2bench_sim.sh <mode>` | Single joints or a stand: `damping`, `probe-signs`, `probe-sat`, `stand` | Simulated Go2 |
+| **`./go2.sh`** | Full controller | **The real robot** (DDS domain 0) |
+| **`./go2bench.sh <mode>`** | As above | **The real robot** |
+| `./go2probe lowstate [seconds] [domain] [interface]` | Only listens to the robot's state | Either one; default 5 s, domain 1, `lo` |
+
+The two real-robot commands use `src/controller/config/robots/unitree_go2/overrides.toml`; set
+`network_interface` there to the network card that faces the robot. They release the robot's own motion
+service before they send commands. The simulated Go2 has no such service.
+
+## Driver and joint convention
 
 `MdlUnitreeDriver` subscribes to `rt/lowstate`, timestamps/decodes joint, IMU and remote
 data, then publishes `rt/lowcmd` at the 500 Hz module rate. `Go2ClockHW`, `Go2MotorHW`
@@ -47,7 +60,7 @@ bounds reconstructed total torque (PD plus feedforward) using the most recent st
 Wire friction feedforward defaults to 0.2 N·m Coulomb and 0.1 N·m/(rad/s) viscous; those
 match the loopback model's values, not a measurement of the real actuators.
 
-### Safety and operator control
+## Safety and operator control
 
 | Layer | What it does |
 |---|---|
@@ -80,7 +93,7 @@ left to process exit to avoid teardown races. Do not rely on a software exit, cr
 power loss or killed process to damp the robot; verify firmware response in controlled
 conditions. Never power down standing; support or lower the robot into damping first.
 
-### Loopback and operator acceptance
+## Loopback and operator acceptance
 
 ```bash
 # From /app in the dev container, after make go2:
@@ -142,7 +155,7 @@ requires a released neutral dwell (0.30 s default) before a fresh A edge and set
 neutral balance (0.20 s) before gait. Reconnecting input must advance for the resync
 dwell (0.25 s default) before it can be accepted.
 
-### Read-only observer
+## Read-only observer
 
 From `/app`, run `python -m evaluation.hardware.observer` on an X display. It reads exported
 records only and sends no commands. It defaults to
@@ -164,7 +177,7 @@ field never means healthy or zero. Keys: 1–5 filter state, `a` all, `f` faults
 window, Space pause, `q` quit. Run `python -m pytest -q evaluation/tests/test_observer_records.py`
 for the pure record/source checks.
 
-### Physical bring-up gates
+## Physical bring-up gates
 
 Use these as review and test gates in order. **No in-tree result signs off the first real
 run.** Keep the hardware profile in passive, verify isolation and restraints, and stop
@@ -174,7 +187,7 @@ test unchanged to physical hardware.
 | Gate | Required evidence before proceeding |
 |---|---|
 | H0 — Preflight | Confirm low-level-capable Go2 (EDU/EDU+), firmware/service, battery (bring-up target ≥80%), restrained support, clear area and operator remote. Verify host NIC (typical static 192.168.123.222/24, robot 192.168.123.161), profile interface and domain 0. Keep an immediate stop/physical support available. Verify runtime RT privilege/affinity, memory locking and measured ~500 Hz LowCmd before active behavior. |
-| H1 — Listen only, then damping | Use the receive-only `go2probe lowstate` with domain 0 and the actual NIC, not `go2bench listen` (which initializes the driver and can release the service/send damping). Check freshness, validity and all 12 joints/order/signs by hand. With robot supported, verify service release and firmware acceptance of the first damping frames; a valid probe CRC alone cannot establish motor acceptance. |
+| H1 — Listen only, then damping | Use the receive-only `./go2probe lowstate 5 0 <interface>`, not `go2bench listen` (which initializes the driver and can release the service/send damping). Check freshness, validity and all 12 joints/order/signs by hand. With robot supported, verify service release and firmware acceptance of the first damping frames; a valid probe CRC alone cannot establish motor acceptance. |
 | H2 — Suspended actuation | Verify each mapped axis with individually bounded motion under an approved bench procedure. Check directions, no index swaps or leg crossing, effective safe limits, reliable L2+B damping and communications loss/recovery. Establish what firmware does on LowCmd loss separately. |
 | H3 — Stand | Begin suspended and damped, check gain ramp and target pose (suspended max error target <0.1 rad); move to a supported ground stand only after reviewing operator gating, currents, heat, contacts and estimator health. Require stable stance for at least 30 s before gait. |
 | H4 — MPC+WBIC walk | Ground motion waits for a validated physical operator path, legal transition gating and deliberate re-arm. Use conservative limits (initial ≤0.3 m/s), an external support and stop drills (firmware stop, passive, deadman and controller loss). Check rate, torque, tracking and estimator against independent measurements; target stable behavior for 5 min before progressing. |

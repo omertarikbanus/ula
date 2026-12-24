@@ -21,6 +21,8 @@ Import `ula_envs` before `envpool.make(...)`.
 - Never commit data, checkpoints, results, logs or generated files. Put them
   in gitignored `data/`; any legacy reference workspace is read-only.
 - Keep comments factual and paths relative to the repository layout.
+- Never change or remove someone else's copyright notice. List code taken from
+  elsewhere in `THIRD_PARTY_NOTICES.md` with its license.
 - Do not edit `README.md` unless asked. Keep operational docs in `docs/`
   and update the relevant page instead of adding plan or status files.
 - Name policy runs `pi_<family>_<version>` and define them in

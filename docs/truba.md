@@ -19,7 +19,7 @@ and image synchronized. Jobs resolve `~/ula` and the image symlink at startup; d
 either while queued jobs still depend on them. Be aware that `rsync --delete` mirrors the
 local checkout and removes extra files at the remote destination.
 
-### Build and upload
+## Build and upload
 
 From `~/ula` on the local machine, with `ula-dev` running. If `data/` is root-owned from the
 container, restore its ownership with `sudo chown -R $USER: data`.

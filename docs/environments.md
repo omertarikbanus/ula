@@ -19,7 +19,7 @@ Expect the task dimensions and an `OK` check for finite observations and rewards
 Indices are zero-based and inclusive. In all tables the leg order is FR, FL, RR, RL
 (RR/RL are also called HR/HL). Joint order in each leg is abduction, hip/thigh, knee/calf.
 
-### Observations
+## Observations
 
 | Task | Indices | Meaning |
 |---|---|---|
@@ -56,7 +56,7 @@ on the same build and recipe, with nominal tracking/effort as well as the push g
 [policy compatibility](policies.md) before evaluating older checkpoints: some
 observe the post-residual command in input 0.
 
-### Actions
+## Actions
 
 | Task | Indices | Meaning and standard scaling |
 |---|---|---|
@@ -71,7 +71,7 @@ WBC actions have a nominal range of [-1, 1]; their decoding is in `MdlRLCommandS
 Non-finite WBC inputs from the policy are replaced by zeros. PD uses the shared MJCF actuator
 limits at the physics step rather than the leg-controller clamp (lifted in `envpool_train_rudin.toml`).
 
-### Rewards, termination and terrain
+## Rewards, termination and terrain
 
 WBC uses `exp(-penalty)` terms, except action rate, with weights in `quadruped_wbc.h`:
 
@@ -105,7 +105,7 @@ redraws the field around its spawn. A fall drops it a level; a timeout after tra
 half the commanded distance raises it a level. Passing the top draws a new level uniformly.
 `info["terrain_height"]` and TensorBoard's `rollout/terrain_height_mean` show progression.
 
-### Training disturbances
+## Training disturbances
 
 The simulator uses a single scheduler (see [disturbance convention](evaluation.md#disturbance-convention)).
 `envpool_train_v1.toml` selects additive XY velocity kicks up to 1 m/s per axis, with nominal

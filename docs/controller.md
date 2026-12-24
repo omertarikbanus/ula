@@ -32,7 +32,7 @@ EnvPool holds the action over multiple controller ticks, reconstructs the behavi
 episode reset and primes the controller before returning observations. Native output reaches the
 actuator via the leg controller's next update. Stand-up commands come from `MdlStandUp`.
 
-### Estimation and control
+## Estimation and control
 
 - `MdlStateEstimator` reads IMU and leg kinematics. `ImuOrientationEstimator` removes the initial
   yaw offset; the linear position/velocity Kalman filter uses IMU acceleration and foot
@@ -65,7 +65,7 @@ actuator via the leg controller's next update. Stand-up commands come from `MdlS
   The leg controller applies joint feedback and enforces torque bounds; the Go2 driver repeats
   the torque check on the wire using fresher state.
 
-### Configuration and logging
+## Configuration and logging
 
 `src/controller/config/default/list.toml` includes shared parameters, supervisor, communications
 and logging. The native launchers select a version (`versions/sim` or `versions/go2`) and a robot

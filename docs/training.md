@@ -29,7 +29,7 @@ Each run records `RUN.md`, its config/arguments and source provenance, `source.d
 the individual records. Add evaluation findings under `## Result` in the run record. SIGTERM
 and Ctrl-C save the model and mark the run interrupted; SIGKILL cannot save progress.
 
-### PPO recipe and continuation
+## PPO recipe and continuation
 
 From the host, with the wheel installed:
 
@@ -67,7 +67,7 @@ it accepts a TOML `--overlay` and `--env-kw key=value`, and can compare two NPZ 
 `--compare` and `--cols` (omit `--policy` for zero actions). Use exact env/observation settings
 when replaying checkpoints.
 
-### PD baseline
+## PD baseline
 
 The Rudin baseline uses the CPU `rsl_rl` trainer, not the SB3 launcher. From `/app`:
 

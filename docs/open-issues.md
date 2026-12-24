@@ -1,13 +1,8 @@
 # Open issues
 
-Add evidence for new issues; remove entries when resolved. Data paths are relative to
-the repository root unless indicated. `data/` is gitignored and is not part of this repository.
-
-```bash
-cat docs/open-issues.md
-```
-
-The first list gives work to do; the sections below give the evidence and limits.
+What is still to do, and the known problems with their evidence. Add an entry with its proof when
+you find something, and remove it when it is fixed. Paths under `data/` are local results that are
+not part of the repository.
 
 ## Todo
 
@@ -15,7 +10,7 @@ The first list gives work to do; the sections below give the evidence and limits
 - [ ] Handle active joint limits in the estimator; measure the lag/noise impact of fixing its cutoff.
 - [ ] Recollect Kim on the current shared controller and resolve the final paper protocol choices.
 - [ ] Enable traced evaluation for official Rudin `.pt` checkpoints for matched nominal metrics.
-- [ ] Confirm the bump-screen result on seeds 1 and 2 of each family 02 condition after owner approval.
+- [ ] Confirm the bump result with seeds 1 and 2 of each family 02 policy.
 - [ ] Investigate TRUBA startup overhead and the log-server reset crash.
 - [ ] Fix the PD reset observation and tiny MuJoCo integration step; verify the MPC yaw target.
 - [ ] Optional: reproduce Epsilon s1/s2, investigate the left-direction score shift, and measure

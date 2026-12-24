@@ -19,7 +19,7 @@ No per-cell TOML is needed. Pass an exact checkpoint and, for SB3, retain its ma
 normalizer beside it. Checkpoint width adaptation is not a substitute for matching the
 observation semantics.
 
-### Disturbance convention
+## Disturbance convention
 
 - **Velocity** (`--disturbance velocity --push-semantics add`): at onset add the requested
   world-frame XYZ vector to base `qvel[0:3]`. This is a single Δv in m/s with no applied
@@ -40,7 +40,7 @@ observation semantics.
   actual onsets. No-force controls latch the same way. The first log row is generally
   before the latch; use the recorded onset, not that row's zero.
 
-### Commands and outputs
+## Commands and outputs
 
 Run from the host repository root:
 
@@ -91,7 +91,7 @@ checks delivery. The `MdlSimDriver_external_force_applied_world` column is a Δv
 in velocity mode; a logged kick there does not imply force was applied. Force-mode traces
 support checks of duration, amplitude, frame and integrated impulse.
 
-### Survival, metrics and figures
+## Survival, metrics and figures
 
 `common_fall_v1` uses the 5.5 s post-onset window. Trunk contact >1 N, |roll| >0.8 rad,
 |pitch| >1.0 rad, nonfinite state or failure to cover the window means failure. Legacy
