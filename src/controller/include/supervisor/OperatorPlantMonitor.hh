@@ -112,8 +112,6 @@ class OperatorPlantMonitor {
     return out;
   }
 
-  bool standupComplete() const { return _standup_complete; }
-
  private:
   OperatorPlantMonitorConfig config_;
   std::uint64_t _sequence = 0;

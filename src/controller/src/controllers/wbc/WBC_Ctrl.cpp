@@ -54,7 +54,7 @@ template<typename T>
 void WBC_Ctrl<T>::run(void* input,
                       const quadruped::StateEstimate<T>& state_est,
                       ::LegController<T>* leg_controller,
-                      const MIT_UserParameters* user_params){
+                      const quadruped::MIT_UserParameters* user_params){
   // Update Model
   _UpdateModel(state_est, leg_controller->datas);
 

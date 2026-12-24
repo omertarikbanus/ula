@@ -67,30 +67,6 @@ inline const char* operatorModeName(OperatorMode mode) {
   return "INVALID";
 }
 
-inline const char* operatorLatchName(OperatorLatch latch) {
-  switch (latch) {
-    case OperatorLatch::None:
-      return "none";
-    case OperatorLatch::Startup:
-      return "startup";
-    case OperatorLatch::PlantFault:
-      return "plant_fault";
-    case OperatorLatch::PlantExpired:
-      return "plant_expired";
-    case OperatorLatch::InputExpired:
-      return "input_expired";
-    case OperatorLatch::InputSession:
-      return "input_session";
-    case OperatorLatch::InputReplay:
-      return "input_replay";
-    case OperatorLatch::Deadman:
-      return "deadman";
-    case OperatorLatch::Stop:
-      return "stop";
-  }
-  return "invalid";
-}
-
 }  // namespace quadruped
 
 #endif  // OPERATOR_MODE_REQUEST_HH

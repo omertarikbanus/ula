@@ -37,7 +37,7 @@ LocomotionCtrl<T>::~LocomotionCtrl(){
 
 template<typename T>
 void LocomotionCtrl<T>::_ContactTaskUpdate(
-    void* input, const MIT_UserParameters* user_params) {
+    void* input, const quadruped::MIT_UserParameters* user_params) {
   _input_data = static_cast<LocomotionCtrlData<T>* >(input);
 
   _ParameterSetup(user_params);
@@ -74,7 +74,7 @@ void LocomotionCtrl<T>::_ContactTaskUpdate(
 }
 
 template<typename T>
-void LocomotionCtrl<T>::_ParameterSetup(const MIT_UserParameters* param){
+void LocomotionCtrl<T>::_ParameterSetup(const quadruped::MIT_UserParameters* param){
 
   for(size_t i(0); i<3; ++i){
     ((BodyPosTask<T>*)_body_pos_task)->_Kp[i] = param->Kp_body[i];

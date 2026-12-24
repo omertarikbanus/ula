@@ -8,7 +8,7 @@
 #include "types/cppTypes.h"
 #include <controllers/wbc/WBIC/WBIC.hpp>
 #include <controllers/wbc/WBIC/KinWBC.hpp>
-#include "parameters/MIT_UserParameters.h"
+#include "control/ControlParams.hh"
 
 
 #define WBCtrl WBC_Ctrl<T>
@@ -22,7 +22,7 @@ class WBC_Ctrl{
     void run(void* input,
              const quadruped::StateEstimate<T>& state_est,
              ::LegController<T>* leg_controller,
-             const MIT_UserParameters* user_params);
+             const quadruped::MIT_UserParameters* user_params);
     void setFloatingBaseWeight(const T & weight){
       _wbic_data->_W_floating = DVec<T>::Constant(6, weight);
     }
@@ -47,7 +47,7 @@ class WBC_Ctrl{
 
   protected:
     virtual void _ContactTaskUpdate(void * input,
-                                    const MIT_UserParameters* user_params) = 0;
+                                    const quadruped::MIT_UserParameters* user_params) = 0;
     void _UpdateModel(const quadruped::StateEstimate<T> & state_est,
                       const LegControllerData<T> * leg_data);
     void _UpdateLegCMD(::LegController<T>* leg_controller);

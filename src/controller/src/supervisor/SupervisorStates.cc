@@ -14,7 +14,6 @@
 #include "modules/MdlDesiredState.hh"
 #include "modules/MdlLegController.hh"
 #include "modules/MdlStateEstimator.hh"
-#include "modules/MdlStandUp.hh"
 #include "modules/MdlWBIC.hh"
 namespace quadruped {
 namespace {
@@ -31,15 +30,13 @@ void SupervisorState::setModules(MdlControlParams* control_params,
                                  MdlDesiredState* desired_state,
                                  MdlStateEstimator* state_estimator,
                                  MdlLegController* leg_controller,
-                                 MdlConvexMPC* convex_mpc, MdlWBIC* wbic,
-                                 MdlStandUp* standup) {
+                                 MdlConvexMPC* convex_mpc, MdlWBIC* wbic) {
   _control_params_module = control_params;
   _desired_state_module = desired_state;
   _state_estimator_module = state_estimator;
   _leg_controller_module = leg_controller;
   _convex_mpc_module = convex_mpc;
   _wbic_module = wbic;
-  _standup_module = standup;
 }
 
 void SupervisorState::setTiming(double time, bool auto_transitions,

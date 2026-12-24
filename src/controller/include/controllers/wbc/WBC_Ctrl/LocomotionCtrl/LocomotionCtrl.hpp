@@ -14,8 +14,8 @@ class LocomotionCtrl: public WBC_Ctrl<T>{
 
   protected:
     virtual void _ContactTaskUpdate(
-        void * input, const MIT_UserParameters* user_params);
-    void _ParameterSetup(const MIT_UserParameters* param);
+        void * input, const quadruped::MIT_UserParameters* user_params);
+    void _ParameterSetup(const quadruped::MIT_UserParameters* param);
     void _CleanUp();
     LocomotionCtrlData<T>* _input_data;
 

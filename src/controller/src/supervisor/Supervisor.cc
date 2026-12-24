@@ -410,7 +410,7 @@ void Supervisor::update() {
   auto set_runtime = [&](quadruped::SupervisorState* state) {
     if (!state) return;
     state->setModules(_controlParams, _desiredState, _stateEstimator,
-                      _legController, _convexMpc, _wbic, _standUp);
+                      _legController, _convexMpc, _wbic);
     state->setTiming(t, _autoTransitions, _autoStandupTime, _autoBalanceTime,
                      _autoLocomotionTime);
     state->refreshInputs();
@@ -466,7 +466,6 @@ void Supervisor::update() {
 void Supervisor::_loadOperatorConfig() {
   _operatorConfigured = false;
   _operatorConfigError = false;
-  _autoTransitionsRequested = _autoTransitions;
 
   ConfigTable cfg;
   if (!_mgr || !_mgr->getConfigTable("operator_input", cfg)) return;

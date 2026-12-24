@@ -126,7 +126,6 @@ class MdlUnitreeDriver : public rtcore::Module,
    * where any torque output would resist hand-moving the joints.
    */
   void setServoEnabled( bool enabled ) { _servo_enabled = enabled; }
-  bool servoEnabled() const { return _servo_enabled; }
 
   /** \brief Publishes `count` damping frames spaced by one control period.
    * Used on shutdown paths so the keep-alive stream never ends on a stale

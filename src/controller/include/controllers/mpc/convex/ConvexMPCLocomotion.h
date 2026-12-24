@@ -6,7 +6,7 @@
 #include "estimators/StateEstimatorTypes.hh"
 #include "controllers/LegController.h"
 #include "dynamics/Quadruped.h"
-#include "parameters/MIT_UserParameters.h"
+#include "control/ControlParams.hh"
 #include "types/cppTypes.h"
 #include "controllers/mpc/convex/Gait.h"
 

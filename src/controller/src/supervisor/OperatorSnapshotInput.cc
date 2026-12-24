@@ -15,7 +15,6 @@ namespace quadruped {
 OperatorSample OperatorSnapshotInput::poll(double now) {
   OperatorSnapshotRead read;
   const bool copied = _reader.read(read);
-  _last_read = read;
 
   if (!copied || !read.readable) {
     // Missing/torn/malformed: repeat the cached sample as a non-new, expired

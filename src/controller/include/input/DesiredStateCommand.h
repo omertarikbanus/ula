@@ -8,7 +8,7 @@
 
 #include "types/cppTypes.h"
 
-#include "parameters/RobotParameters.h"
+#include "estimators/StateEstimatorTypes.hh"
 #include "input/GamepadCommand.h"
 #include "input/rt_rc_interface.h"
 
@@ -18,7 +18,7 @@ public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
   // Initialize with the GamepadCommand struct
   DesiredStateCommand(GamepadCommand* command, rc_control_settings* rc_command,
-                      RobotControlParameters* _parameters) {
+                      quadruped::RobotControlParameters* _parameters) {
     gamepadCommand = command;
     rcCommand = rc_command;
     parameters = _parameters;
@@ -38,7 +38,7 @@ public:
   bool trigger_pressed = false;
 
 private:
-  RobotControlParameters* parameters;
+  quadruped::RobotControlParameters* parameters;
 
   const T filter = 0.1;
 };

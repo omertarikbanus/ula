@@ -108,7 +108,6 @@ private:
   bool _operatorConfigError = false; // enabled but unusable config
   uint64_t _operatorPlantSeq = 0;
   bool _operatorRequestRejected = false;
-  bool _autoTransitionsRequested = true;
   bool _rlEnabled = false;
   bool _rlJointPdLine = true;
 
