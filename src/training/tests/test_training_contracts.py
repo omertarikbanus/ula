@@ -41,8 +41,21 @@ class TrainingContracts(unittest.TestCase):
     def test_parallel_mode_is_the_default(self):
         for argv, expected in (([], True), (["--parallel-mode"], True),
                                (["--no-parallel-mode"], False)):
-            with mock.patch.object(sys, "argv", ["train.py", *argv]):
+            with mock.patch.object(sys, "argv", [
+                    "train.py", "--sim-config-path", "c.toml", "--tb-log-dir", "tb",
+                    "--model-save-path", "m", *argv]):
                 self.assertIs(train.parse_args().parallel_mode, expected)
+
+    def test_existing_model_needs_an_explicit_choice(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model = Path(directory) / "model.zip"
+            model.touch()
+            argv = ["train.py", "--sim-config-path", "c.toml", "--tb-log-dir", f"{directory}/tb",
+                    "--model-save-path", f"{directory}/model"]
+            with mock.patch.object(sys, "argv", argv):
+                with self.assertRaisesRegex(SystemExit, "--continue-training.*--force-new"):
+                    train.main()
+            self.assertEqual(list(Path(directory).iterdir()), [model])
 
     def test_timeout_and_terminal_observation_survive_reset(self):
         class Pool:

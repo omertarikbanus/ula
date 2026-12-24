@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""
-Train a quadrupedal controller using PPO with EnvPool.
-
-This script uses the refactored common modules for better code organization
-and reusability between training and evaluation scripts.
-"""
+"""Train a quadrupedal controller using PPO with EnvPool."""
 
 import argparse
 import logging
@@ -20,7 +15,6 @@ from stable_baselines3.common.vec_env import VecMonitor, VecNormalize
 from stable_baselines3.common.evaluation import evaluate_policy
 from stable_baselines3.common.utils import get_schedule_fn
 
-# Import refactored common modules
 from common import (
     setup_environment,
     create_policy_kwargs,
@@ -176,20 +170,9 @@ class LogStdClampCallback(BaseCallback):
 class PeriodicCheckpointCallback(BaseCallback):
     """Save model + VecNormalize every `save_freq` timesteps, keeping history.
 
-    Two jobs. Crash recovery: training otherwise only writes on a clean exit or
-    KeyboardInterrupt, so an OOM kill (SIGKILL) loses the whole run; resume from
-    the highest-numbered file. Checkpoint SELECTION: `ep_rew_mean` is velocity +
-    orientation + height + smoothness and prices push recovery not at all, so
-    whichever policy happens to be in the .zip when the clock runs out is chosen
-    by the clock, not by the metric that gets reported. Beta1 -> Beta3 shows the
-    drift is real -- healthy reward curves throughout while undisturbed mean_vx
-    fell 0.756 -> 0.656 -> 0.638 and ride height fell to 0.274 m.
-
-    Files are therefore `<path>_ckpt_<steps>`, not one overwritten `<path>_ckpt`:
-    history cannot be recovered after the run, so it is kept by default and the
-    selection sweep (worst-axis J50 per checkpoint) stays available as a
-    post-hoc decision. Disk grows linearly with the run -- ~1 file per
-    save_freq steps.
+    For crash recovery (an OOM kill leaves no final model), and for choosing a
+    checkpoint by push recovery afterwards: the training reward does not measure
+    it. Each save is its own `<path>_ckpt_<steps>`.
     """
 
     def __init__(self, save_freq, model_save_path):
@@ -210,14 +193,11 @@ class PeriodicCheckpointCallback(BaseCallback):
         return True
 
 
-
 def parse_args():
     parser = argparse.ArgumentParser(description="Train a quadrupedal controller using EnvPool and PPO.")
-    parser.add_argument("--env-name", type=str,
-                        default="QuadrupedWBC-v0",
+    parser.add_argument("--env-name", type=str, default="QuadrupedWBC-v0",
                         help="EnvPool environment ID")
-    parser.add_argument("--sim-config-path", type=str,
-                        default="/app/src/controller/config/robots/sim/envpool_train_Delta2.toml",
+    parser.add_argument("--sim-config-path", type=str, required=True,
                         help="Path to quadcontrol simulation TOML used by the quadruped envs")
     parser.add_argument("--num-envs", type=int, default=256, help="Number of parallel environments")
     parser.add_argument("--num-threads", type=int, default=0, metavar="N",
@@ -231,12 +211,10 @@ def parse_args():
     parser.add_argument("--seed", type=int, default=0, help="Random seed")
     parser.add_argument("--total-timesteps", type=int, default=10_000_000,
                         help="Total training timesteps")
-    parser.add_argument("--tb-log-dir", type=str,
-                        default="./data/delta2_stage1/tb",
+    parser.add_argument("--tb-log-dir", type=str, required=True,
                         help="TensorBoard log directory")
-    parser.add_argument("--model-save-path", type=str,
-                        default="./data/delta2_stage1/quadruped_ppo_model",
-                        help="Model save path")
+    parser.add_argument("--model-save-path", type=str, required=True,
+                        help="Model save path, without .zip")
     parser.add_argument("--purpose", type=str, default=None,
                         help="One line on why this run exists; goes into RUN.md and runs.md")
     parser.add_argument("--parent", type=str, default=None,
@@ -248,13 +226,10 @@ def parse_args():
     parser.add_argument("--learning-rate", type=float, default=None,
                         help="Override the default learning rate (1e-5)")
     parser.add_argument("--std-max", type=float, default=0.30, metavar="STD",
-                        help="Hard ceiling on the policy action std, re-applied every "
-                             "iteration (default 0.30). This is the guard that makes a "
-                             "larger --ent-coef safe: without it nothing bounds log_std "
-                             "during training (the clamp in create_or_load_model runs "
-                             "once, on the resume path only), and data/gamma5_scratch "
-                             "reached std 29365 over 120M steps while approx_kl stayed "
-                             "~0.005 throughout. 0 disables.")
+                        help="Ceiling on the policy action std, applied after every "
+                             "optimizer step (default 0.30). Without it a large "
+                             "--ent-coef can grow the std without limit while "
+                             "approx_kl stays small. 0 disables.")
     parser.add_argument("--std-min", type=float, default=0.05, metavar="STD",
                         help="Floor on the policy action std (default 0.05, the "
                              "log_std_init value). Stops entropy collapse.")
@@ -270,7 +245,7 @@ def parse_args():
     parser.add_argument("--max-episode-steps", type=int, default=None,
                         help="Training horizon in control steps. Defaults: the "
                              "task's registered max_episode_steps -- 1000 for "
-                             "QuadrupedWBC-v0/v1 (100 Hz, 10 s) and 1001 for "
+                             "QuadrupedWBC (100 Hz, 10 s) and 1001 for "
                              "QuadrupedPD-v1 (50 Hz, 20 s).")
     parser.add_argument("--randomize-init", action="store_true",
                         help="Randomise each episode's initial CONDITION (WBC envs "
@@ -304,6 +279,11 @@ def end_like_ctrl_c(signum, frame):
 def main():
     # Parse command-line arguments
     args = parse_args()
+    # Before anything is written: the run directory holds the earlier run's record.
+    if (Path(f"{args.model_save_path}.zip").exists()
+            and not (args.force_new or args.continue_training)):
+        raise SystemExit(f"{args.model_save_path}.zip already exists: pass --continue-training "
+                         "to continue it or --force-new to start over.")
     if ((args.obs_blocks or args.contact_flags != "schedule")
             and args.env_name not in ("QuadrupedWBC-v2", "QuadrupedWBC-v3")):
         raise ValueError(
@@ -321,8 +301,6 @@ def main():
 
     # Setup logging
     logger = setup_logging(args.tb_log_dir)
-    
-    logging.basicConfig(level=logging.INFO)
     logging.info("Experiment: quadruped_ppo_experiment")
     logging.info(f"Using EnvPool for environment {args.env_name} with {args.num_envs} envs. Seed: {args.seed}")
     print(f"Using GPU: {th.cuda.is_available()}")
@@ -407,11 +385,7 @@ def main():
             seed=args.seed,
         )
 
-        # Applied after create_or_load_model, which pins the rate to
-        # FIXED_LEARNING_RATE (1e-5) on both fresh and resumed models. At that
-        # rate approx_kl settles near 0.003 against target_kl 0.01, so PPO's own
-        # guard never binds and the policy barely leaves its initialisation.
-        # target_kl remains the brake when this is raised.
+        # create_or_load_model sets FIXED_LEARNING_RATE on new and resumed models.
         if args.learning_rate is not None:
             logging.info("Overriding learning rate: %g", args.learning_rate)
             model.learning_rate = args.learning_rate
@@ -419,10 +393,6 @@ def main():
             for param_group in model.policy.optimizer.param_groups:
                 param_group["lr"] = args.learning_rate
 
-        # At the default 0.05 the entropy bonus outran the policy loss: the
-        # action std climbed 0.050 -> 0.275 against the log_std ceiling of 0.30
-        # over one 17 M-step run while reward fell, which is divergence rather
-        # than exploration.
         if args.ent_coef is not None:
             logging.info("Overriding ent_coef: %g", args.ent_coef)
             model.ent_coef = args.ent_coef
@@ -431,12 +401,12 @@ def main():
 
         logging.info("Starting training...")
         interrupted = False
-        callbacks = [
-            EpisodeInfoLoggingCallback(monitor_keywords),
-            ActionStdLoggingCallback(),
-        ]
+        # In parallel mode the learner runs the updates, so std logging and
+        # clamping belong to it.
+        callbacks = [EpisodeInfoLoggingCallback(monitor_keywords)]
+        learner_callbacks = [ActionStdLoggingCallback()]
         if args.std_max and args.std_max > 0:
-            callbacks.append(LogStdClampCallback(args.std_min, args.std_max))
+            learner_callbacks.append(LogStdClampCallback(args.std_min, args.std_max))
             logging.info("Action std clamped to [%g, %g] after every optimizer step",
                          args.std_min, args.std_max)
         else:
@@ -447,31 +417,25 @@ def main():
                 PeriodicCheckpointCallback(args.checkpoint_freq, args.model_save_path))
         logging.info("Setting target_kl: %g (was %s)", args.target_kl, model.target_kl)
         model.target_kl = args.target_kl
-        clamp_callbacks = [c for c in callbacks if isinstance(c, LogStdClampCallback)]
-        learner_callbacks = [
-            c for c in callbacks
-            if isinstance(c, (LogStdClampCallback, ActionStdLoggingCallback))
-        ]
         try:
             if args.parallel_mode:
-                # Std clamping and logging belong to the learner, which runs the updates.
                 logging.info("Parallel mode: each rollout is learned in a background "
                              "thread while the next one is collected (one-update lag)")
                 learn_overlapped(
                     model, args.total_timesteps,
-                    CallbackList([c for c in callbacks if c not in learner_callbacks]),
+                    CallbackList(callbacks),
                     learner_callbacks=learner_callbacks)
             else:
-                episode_info_callback = CallbackList(callbacks)
-                model.learn(total_timesteps=args.total_timesteps, callback=episode_info_callback)
+                model.learn(total_timesteps=args.total_timesteps,
+                            callback=CallbackList(callbacks + learner_callbacks))
         except KeyboardInterrupt:
             interrupted = True
             logging.info("Training interrupted by user. Saving model...")
 
         if not args.parallel_mode:
-            # learn_overlapped runs the final clamp itself and copies the result.
-            for callback in clamp_callbacks:
-                callback._on_training_end()
+            # The final clamp, also after Ctrl-C; learn_overlapped runs it itself.
+            for callback in learner_callbacks:
+                callback.on_training_end()
         save_model_and_stats(model, args.model_save_path, env)
         logging.info(f"Model saved at: {args.model_save_path}.zip")
         if interrupted:
@@ -505,4 +469,3 @@ if __name__ == "__main__":
     end_time = datetime.now()
     elapsed_time = (end_time - start_time).total_seconds()
     print(f"Function {main.__name__} took {elapsed_time:.2f} seconds to run.")
-    

@@ -9,10 +9,9 @@ import torch as th
 import envpool
 import ula_envs  # noqa: F401  (registers the Quadruped* task ids)
 from stable_baselines3 import PPO
-from stable_baselines3.common.vec_env import VecMonitor, VecNormalize
+from stable_baselines3.common.vec_env import VecNormalize
 from stable_baselines3.common.utils import get_schedule_fn
 from stable_baselines3.common.logger import configure
-from datetime import datetime
 
 from .asymmetric_policy import AsymmetricActorCriticPolicy
 from .vec_adapter import VecAdapter
@@ -76,11 +75,8 @@ def create_ppo_model(env, policy_kwargs, seed=None):
     )
 
 
-def setup_logging(run_dir=None):
+def setup_logging(run_dir):
     """Set up logging configuration."""
-    if run_dir is None:
-        run_dir = os.path.join("data/tb_logs", datetime.now().strftime("%Y%m%d_%H%M%S"))
-    
     os.makedirs(run_dir, exist_ok=True)
     
     logger = configure(
@@ -92,63 +88,27 @@ def setup_logging(run_dir=None):
     return logger
 
 
-def ask_continue_or_restart(model_path):
-    """Ask user whether to continue training or start fresh."""
-    while True:
-        print(f"\nFound existing model at: {model_path}.zip")
-        choice = input("Do you want to (c)ontinue training or start (n)ew? [c/n]: ").lower().strip()
-        if choice in ['c', 'continue']:
-            return True
-        elif choice in ['n', 'new']:
-            return False
-        else:
-            print("Please enter 'c' for continue or 'n' for new.")
-
-
 def create_or_load_model(model_save_path, env, policy_kwargs,
                         force_new=False, continue_training=False, seed=None):
-    """Create a new model or load existing one based on user choice."""
+    """Create a new model, or with *continue_training* load the one at
+    *model_save_path* if it exists; *force_new* wins over it.
+
+    *env* is a VecNormalize; on resume it is rebuilt around the same inner env
+    from the saved statistics.
+    """
     model_exists = os.path.exists(f"{model_save_path}.zip")
     vecnorm_exists = os.path.exists(f"{model_save_path}_vecnormalize.pkl")
-    
-    # Determine whether to load existing model
-    should_continue = False
-    if model_exists:
-        if force_new:
-            print(f"Found existing model but force_new=True. Starting fresh training.")
-            should_continue = False
-        elif continue_training:
-            print(f"Found existing model and continue_training=True. Continuing training.")
-            should_continue = True
-        else:
-            # Interactive mode - ask user
-            should_continue = ask_continue_or_restart(model_save_path)
-    
-    if should_continue and model_exists:
+
+    if model_exists and continue_training and not force_new:
         print(f"Loading existing model from {model_save_path}.zip")
         
         # Load VecNormalize stats if they exist
         if vecnorm_exists:
             print(f"Loading VecNormalize statistics from {model_save_path}_vecnormalize.pkl")
-            monitor_wrapper = env if isinstance(env, VecMonitor) else None
-            inner_env = monitor_wrapper.venv if monitor_wrapper is not None else env
-
-            # unwrap existing VecNormalize to avoid double normalisation
-            if isinstance(inner_env, VecNormalize):
-                base_env = inner_env.venv
-            else:
-                base_env = inner_env
-
-            vecnormalize_wrapper = VecNormalize.load(f"{model_save_path}_vecnormalize.pkl", base_env)
+            env = VecNormalize.load(f"{model_save_path}_vecnormalize.pkl", env.venv)
             # continue updating normalisation statistics during training
-            vecnormalize_wrapper.training = True
-            vecnormalize_wrapper.norm_reward = True
-
-            if monitor_wrapper is not None:
-                monitor_wrapper.venv = vecnormalize_wrapper
-                env = monitor_wrapper
-            else:
-                env = vecnormalize_wrapper
+            env.training = True
+            env.norm_reward = True
         else:
             logging.warning(
                 "VecNormalize statistics file %s_vecnormalize.pkl not found; "

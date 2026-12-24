@@ -57,7 +57,8 @@ record stays `running` (the TRUBA job script marks it `killed`).
 The default. `train.py` learns from each rollout in a background thread while
 the next one is collected, so the collecting policy is one update behind. Same
 hyperparameters and saved files; checkpoints hold the collecting policy.
-`--no-parallel-mode` runs the old sequential loop, e.g. to check a suspected parallel-mode problem.
+`--no-parallel-mode` runs the old sequential loop, e.g. to check a suspected
+parallel-mode problem.
 One round (131,072 steps): laptop 60 s → 47 s,
 TRUBA hamsi 27.8 s → 16 s. It trains like the sequential loop since the fix
 in d7b4b31 (Epsilon s0 reproduction below). Record:
@@ -90,5 +91,5 @@ python3 evaluation/run.py sweep --controllers ours --disturbance velocity \
 Result: 76.98 against the recorded 77.43; Epsilon s0 itself scores 76.33 on
 this build (`docs/memory/OPEN_ISSUES.md`, "Epsilon on the new stack").
 
-The old per-run shell scripts are in [`archive/`](archive/); they target the
-pass-1 toolchain and are kept as records only.
+The old per-run shell scripts are in `experiments/archive/` at git tag `pass1`;
+they target the pass-1 toolchain and are kept as records only.
