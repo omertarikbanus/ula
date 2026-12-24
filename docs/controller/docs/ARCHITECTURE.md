@@ -61,7 +61,7 @@ The port is intentionally minimal. Files are organized by subsystem:
 - `controllers/mpc/convex`: Convex MPC, gait, and solver glue.
 - `controllers/wbc`: WBIC and locomotion tasks/contacts.
 - `dynamics` and `math`: Supporting model and math code.
-- `utilities`: Shared helper utilities.
+- `utilities`: Matrix pseudo-inverse.
 
 Only the required Cheetah components are included. The full Cheetah tree
 is not copied into the repo.
@@ -100,7 +100,7 @@ Other Cheetah states are excluded for now.
   the repository root: `MODULE.bazel` pins MuJoCo 3.11 and the third-party
   dependencies, and `bazel/` holds the BUILD files for the source checkouts.
 - `src/controller/BUILD.bazel` defines the controller libraries in layers
-  (`:headers`, `:utilities`, `:dynamics`, `:input`,
+  (`:headers`, `:dynamics`, `:input`,
   `:estimators`, `:controllers`, `:mpc`, `:rl_modules`, `:modules`,
   `:mujoco_sim`, `:mujoco_sim_offscreen`, `:mujoco_sim_hw`, `:supervisor`, `:rl_runtime`,
   `:core`) plus the `:simulation` binary and the C++ tests.

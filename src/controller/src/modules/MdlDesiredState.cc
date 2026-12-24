@@ -8,7 +8,6 @@
 
 #include "modules/MdlControlParams.hh"
 #include "modules/MdlOperatorInput.hh"
-#include "modules/MdlStateEstimator.hh"
 #include "rtcore/ClockHW.hh"
 #include "rtcore/ConfigTable.hh"
 #include "rtcore/ModuleManager.hh"
@@ -26,9 +25,6 @@ void MdlDesiredState::init() {
   _resolveModules();
   if (_control_params_module) {
     _control_params_cache = *_control_params_module->controlParams();
-  }
-  if (_state_estimator) {
-    _state_estimate_cache = _state_estimator->getCheetahStateEstimate();
   }
   _ensureDesiredCommand();
 
@@ -48,9 +44,6 @@ void MdlDesiredState::activate() {
   if (_control_params_module) {
     _control_params_cache = *_control_params_module->controlParams();
   }
-  if (_state_estimator) {
-    _state_estimate_cache = _state_estimator->getCheetahStateEstimate();
-  }
   _ensureDesiredCommand();
   if (!_logserver) {
     _logserver = dynamic_cast<rtcore::LogServer*>(_mgr->findModule(LOGSERVER_NAME, 0));
@@ -64,9 +57,6 @@ void MdlDesiredState::update() {
   _resolveModules();
   if (_control_params_module) {
     _control_params_cache = *_control_params_module->controlParams();
-  }
-  if (_state_estimator) {
-    _state_estimate_cache = _state_estimator->getCheetahStateEstimate();
   }
   // The operator snapshot replaces the configured/RC gamepad only when its
   // explicit profile is enabled.  Invalid/stale/disconnected levels zero the
@@ -99,8 +89,6 @@ void MdlDesiredState::update() {
   }
   _desired_command = cmd;
   _has_desired_command = true;
-  _health.ok = (_desiredStateCmd != nullptr);
-  _health.timestamp = _mgr ? _mgr->readTime() : 0.0;
   _updateLogBuffers();
 }
 
@@ -136,16 +124,8 @@ void MdlDesiredState::_loadConfig() {
 
 void MdlDesiredState::_ensureDesiredCommand() {
   if (_desiredStateCmd) return;
-  float dt = 0.f;
-  if (_mgr) {
-    dt = static_cast<float>(CLOCK_TO_SEC(_mgr->getStepPeriod()));
-  }
-  if (_control_params_cache.controller_dt > 0.f) {
-    dt = static_cast<float>(_control_params_cache.controller_dt);
-  }
-
   _desiredStateCmd = std::make_unique<DesiredStateCommand<float>>(
-      &_gamepad, &_rcCommand, &_control_params_cache, &_state_estimate_cache, dt);
+      &_gamepad, &_rcCommand, &_control_params_cache);
 }
 
 void MdlDesiredState::_resolveModules() {
@@ -153,10 +133,6 @@ void MdlDesiredState::_resolveModules() {
   if (!_control_params_module) {
     _control_params_module = dynamic_cast<MdlControlParams*>(
         _mgr->findModule(CONTROL_PARAMS_NAME, 0));
-  }
-  if (!_state_estimator) {
-    _state_estimator = dynamic_cast<MdlStateEstimator*>(
-        _mgr->findModule(STATEESTIMATOR_NAME, 0));
   }
   if (!_operator_input) {
     _operator_input = dynamic_cast<MdlOperatorInput*>(

@@ -12,17 +12,6 @@
 namespace Interpolate {
 
 /*!
- * Linear interpolation between y0 and yf.  x is between 0 and 1
- */
-template <typename y_t, typename x_t>
-y_t lerp(y_t y0, y_t yf, x_t x) {
-  static_assert(std::is_floating_point<x_t>::value,
-                "must use floating point value");
-  assert(x >= 0 && x <= 1);
-  return y0 + (yf - y0) * x;
-}
-
-/*!
  * Cubic bezier interpolation between y0 and yf.  x is between 0 and 1
  */
 template <typename y_t, typename x_t>

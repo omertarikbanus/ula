@@ -37,7 +37,6 @@ const std::map<ModuleId_t, ModuleConfig_t, ModuleCompare_t> moduleConfig = {
   { {"MdlSimDriver", -1},  { 1, 0, ACTUATOR_MODULES } },
 
   // Robot HW related modules
-  { {"MdlMotorMaster", -1},  { 500, 0, ACTUATOR_MODULES } },
   { {"MdlUnitreeDriver", -1}, { 1, 0, ACTUATOR_MODULES } },
 
   // Bench command generator (go2bench low-level testing tool)

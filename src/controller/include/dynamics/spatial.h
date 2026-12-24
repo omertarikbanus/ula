@@ -100,38 +100,6 @@ auto forceCrossProduct(const Eigen::MatrixBase<T>& a,
 }
 
 /*!
- * Convert a spatial transform to a homogeneous coordinate transformation
- */
-template <typename T>
-auto sxformToHomogeneous(const Eigen::MatrixBase<T>& X) {
-  static_assert(T::ColsAtCompileTime == 6 && T::RowsAtCompileTime == 6,
-                "Must have 6x6 matrix");
-  Mat4<typename T::Scalar> H = Mat4<typename T::Scalar>::Zero();
-  RotMat<typename T::Scalar> R = X.template topLeftCorner<3, 3>();
-  Mat3<typename T::Scalar> skewR = X.template bottomLeftCorner<3, 3>();
-  H.template topLeftCorner<3, 3>() = R;
-  H.template topRightCorner<3, 1>() = matToSkewVec(skewR * R.transpose());
-  H(3, 3) = 1;
-  return H;
-}
-
-/*!
- * Convert a homogeneous coordinate transformation to a spatial one
- */
-template <typename T>
-auto homogeneousToSXform(const Eigen::MatrixBase<T>& H) {
-  static_assert(T::ColsAtCompileTime == 4 && T::RowsAtCompileTime == 4,
-                "Must have 4x4 matrix");
-  Mat3<typename T::Scalar> R = H.template topLeftCorner<3, 3>();
-  Vec3<typename T::Scalar> translate = H.template topRightCorner<3, 1>();
-  Mat6<typename T::Scalar> X = Mat6<typename T::Scalar>::Zero();
-  X.template topLeftCorner<3, 3>() = R;
-  X.template bottomLeftCorner<3, 3>() = vectorToSkewMat(translate) * R;
-  X.template bottomRightCorner<3, 3>() = R;
-  return X;
-}
-
-/*!
  * Create spatial coordinate transformation from rotation and translation
  */
 template <typename T, typename T2>
@@ -235,23 +203,6 @@ Mat6<T> jointXform(JointType joint, CoordinateAxis axis, T q) {
 }
 
 /*!
- * Construct the rotational inertia of a uniform density box with a given mass.
- * @param mass Mass of the box
- * @param dims Dimensions of the box
- */
-template <typename T>
-Mat3<typename T::Scalar> rotInertiaOfBox(typename T::Scalar mass,
-                                         const Eigen::MatrixBase<T>& dims) {
-  static_assert(T::ColsAtCompileTime == 1 && T::RowsAtCompileTime == 3,
-                "Must have 3x1 vector");
-  Mat3<typename T::Scalar> I =
-      Mat3<typename T::Scalar>::Identity() * dims.norm() * dims.norm();
-  for (int i = 0; i < 3; i++) I(i, i) -= dims(i) * dims(i);
-  I = I * mass / 12;
-  return I;
-}
-
-/*!
  * Convert from spatial velocity to linear velocity.
  * Uses spatial velocity at the given point.
  */
@@ -266,17 +217,6 @@ auto spatialToLinearVelocity(const Eigen::MatrixBase<T>& v,
   Vec3<typename T::Scalar> vsLin = v.template bottomLeftCorner<3, 1>();
   Vec3<typename T::Scalar> vLinear = vsLin + vsAng.cross(x);
   return vLinear;
-}
-
-/*!
- * Convert from spatial velocity to angular velocity.
- */
-template <typename T>
-auto spatialToAngularVelocity(const Eigen::MatrixBase<T>& v) {
-  static_assert(T::ColsAtCompileTime == 1 && T::RowsAtCompileTime == 6,
-                "Must have 6x1 vector");
-  Vec3<typename T::Scalar> vsAng = v.template topLeftCorner<3, 1>();
-  return vsAng;
 }
 
 /*!
@@ -298,29 +238,6 @@ auto spatialToLinearAcceleration(const Eigen::MatrixBase<T>& a,
 }
 
 /*!
- * Compute the classical lienear acceleration of a frame given its spatial
- * acceleration and velocity
- */
-template <typename T, typename T2, typename T3>
-auto spatialToLinearAcceleration(const Eigen::MatrixBase<T>& a,
-                                 const Eigen::MatrixBase<T2>& v,
-                                 const Eigen::MatrixBase<T3>& x) {
-  static_assert(T::ColsAtCompileTime == 1 && T::RowsAtCompileTime == 6,
-                "Must have 6x1 vector");
-  static_assert(T2::ColsAtCompileTime == 1 && T2::RowsAtCompileTime == 6,
-                "Must have 6x1 vector");
-  static_assert(T3::ColsAtCompileTime == 1 && T3::RowsAtCompileTime == 3,
-                "Must have 3x1 vector");
-
-  Vec3<typename T::Scalar> alin_x = spatialToLinearVelocity(a, x);
-  Vec3<typename T::Scalar> vlin_x = spatialToLinearVelocity(v, x);
-
-  // classical accleration = spatial linear acc + omega x v
-  Vec3<typename T::Scalar> acc = alin_x + v.template head<3>().cross(vlin_x);
-  return acc;
-}
-
-/*!
  * Apply spatial transformation to a point.
  */
 template <typename T, typename T2>
@@ -335,24 +252,6 @@ auto sXFormPoint(const Eigen::MatrixBase<T>& X,
   Vec3<typename T::Scalar> r = translationFromSXform(X);
   Vec3<typename T::Scalar> Xp = R * (p - r);
   return Xp;
-}
-
-/*!
- * Convert a force at a point to a spatial force
- * @param f : force
- * @param p : point
- */
-template <typename T, typename T2>
-auto forceToSpatialForce(const Eigen::MatrixBase<T>& f,
-                         const Eigen::MatrixBase<T2>& p) {
-  static_assert(T::ColsAtCompileTime == 1 && T::RowsAtCompileTime == 3,
-                "Must have 3x1 vector");
-  static_assert(T2::ColsAtCompileTime == 1 && T2::RowsAtCompileTime == 3,
-                "Must have 3x1 vector");
-  SVec<typename T::Scalar> fs;
-  fs.template topLeftCorner<3, 1>() = p.cross(f);
-  fs.template bottomLeftCorner<3, 1>() = f;
-  return fs;
 }
 
 }  // namespace spatial

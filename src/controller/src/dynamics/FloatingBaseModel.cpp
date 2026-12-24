@@ -23,7 +23,6 @@
 
 #include "dynamics/FloatingBaseModel.h"
 #include "math/orientation_tools.h"
-#include "utilities/Utilities_print.h"
 
 using namespace ori;
 using namespace spatial;

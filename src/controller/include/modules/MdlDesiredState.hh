@@ -11,7 +11,6 @@
 #include "input/DesiredStateCommand.h"
 #include "input/GamepadCommand.h"
 #include "input/rt_rc_interface.h"
-#include "estimators/StateEstimatorTypes.hh"
 #include "rtcore/LogServer.hh"
 #include "rtcore/Module.hh"
 
@@ -20,7 +19,6 @@ namespace quadruped {
 #define DESIREDSTATE_NAME "MdlDesiredState"
 
 class MdlControlParams;
-class MdlStateEstimator;
 class MdlOperatorInput;
 
 class MdlDesiredState : public rtcore::Module {
@@ -34,14 +32,8 @@ class MdlDesiredState : public rtcore::Module {
   void deactivate() override;
   void update() override;
 
-  DesiredStateCommand<float>* desiredStateCommand() {
-    return _desiredStateCmd.get();
-  }
-  GamepadCommand* gamepadCommand() { return &_gamepad; }
+  // Input of the RC path (control_parameters.use_rc).
   rc_control_settings* rcCommand() { return &_rcCommand; }
-  bool hasDesiredCommand() const { return _has_desired_command; }
-  const DesiredCommand& desiredCommand() const { return _desired_command; }
-  const HealthStatus& desiredStateHealth() const { return _health; }
   bool getDesiredCommand(DesiredCommand* out) const {
     if (!_has_desired_command || !out) return false;
     *out = _desired_command;
@@ -61,13 +53,10 @@ class MdlDesiredState : public rtcore::Module {
   rc_control_settings _rcCommand{};
   std::unique_ptr<DesiredStateCommand<float>> _desiredStateCmd;
   RobotControlParameters _control_params_cache{};
-  StateEstimate<float> _state_estimate_cache{};
   DesiredCommand _desired_command{};
   bool _has_desired_command = false;
-  HealthStatus _health{};
 
   class MdlControlParams* _control_params_module = nullptr;
-  class MdlStateEstimator* _state_estimator = nullptr;
   class MdlOperatorInput* _operator_input = nullptr;
 
   rtcore::LogServer* _logserver = nullptr;
