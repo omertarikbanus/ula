@@ -41,6 +41,11 @@ SIM_CONFIG=/app/src/controller/config/robots/sim/envpool_train_ramp123.toml \
   --ent-coef 0.05 --learning-rate 1e-5 --total-timesteps 85000000 --force-new
 ```
 
+For new policies use `--std-init 0.30 --std-max 0.50 --ent-coef 0.01` instead of Epsilon's noise
+settings. Epsilon starts at a noise of 0.05 and needs 30 M steps to reach 0.30. On bumps with pushes
+the new settings cut falls from 18.6% to 12.1% (`pi_02_0101` in [Policies](policies.md), one seed);
+without pushes slightly more robots fell on 16 cm bumps.
+
 Use independent seeds 0–2 for Epsilon, not three checkpoints of one run. SB3 collects
 512 steps per environment per round, so 256 envs yield 131,072 interactions per round.
 For estimator variants set the env ID and observation flags explicitly; for rough terrain

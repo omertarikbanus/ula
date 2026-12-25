@@ -10,7 +10,8 @@ not part of the repository.
 - [ ] Handle active joint limits in the estimator; measure the lag/noise impact of fixing its cutoff.
 - [ ] Recollect Kim on the current shared controller and resolve the final paper protocol choices.
 - [ ] Enable traced evaluation for official Rudin `.pt` checkpoints for matched nominal metrics.
-- [ ] Confirm the bump result with seeds 1 and 2 of each family 02 policy.
+- [ ] Paused: retrain `pi_02_0200` and `pi_02_0300` with the noise settings of `pi_02_0101`, then repeat
+  each family 02 policy with seeds 1 and 2. Until then it is open whether contact sensing helps on bumps.
 - [ ] Investigate TRUBA startup overhead and the log-server reset crash.
 - [ ] Fix the PD reset observation and tiny MuJoCo integration step; verify the MPC yaw target.
 - [ ] Optional: reproduce Epsilon s1/s2, investigate the left-direction score shift, and measure
@@ -118,10 +119,10 @@ not part of the repository.
   and left c50 4.25→3.67 m/s. A matched-build seed-0 retrain scores 76.98%
   (left 76.1%). See `data/evaluation/results/261208_full_eps_s0` and
   `data/261208_epsrepro_pfix_s0/`. Cause not isolated.
-- **Uneven ground:** family 02's screen on 12 cm bumps with pushes measures 12.5% versus
-  18.6% falls for the per-leg estimate vs schedule-only, one training seed each. See
-  [catalog](policies.md) for the comparison and artifacts. Confirm the
-  result on the same settings with independent training seeds.
+- **Uneven ground:** on 12 cm bumps with pushes, 12.5% of robots fall with the per-leg estimate and
+  18.6% with the gait schedule only. The schedule policy with more exploration noise reaches 12.1%
+  (`pi_02_0101`), so the noise settings matter as much as the estimate. One training seed each; see
+  the [catalog](policies.md).
 - **Protocol and nominal metrics:** finalize the seed allocation, completed checkpoints,
   matched nominal commands/durations and parity criterion described in the
   [paper protocol](paper.md). Official Rudin `.pt` artifacts are limited
