@@ -29,7 +29,7 @@ Indices are zero-based and inclusive. In all tables the leg order is FR, FL, RR,
 | WBC | 34–37 | Binary contact flags |
 | WBC | 38–49 | XYZ foot positions relative to the base, in the body frame |
 | WBC | 50–51 | Sine/cosine of 2π times the mean of the four swing phases |
-| WBC | 52–53 | Estimated base height and nominal height reference |
+| WBC | 52–53 | Estimated base height (over the estimated ground with `follow_ground`) and nominal height reference |
 | v2/v3 | 54–65 | `est_foot`: stacked-solve foot reaction forces |
 | v2/v3 | 66–68 | `est_body`: stacked-solve external body force |
 | v2/v3 | 69–80 | `torque`: measured joint torques |
@@ -65,6 +65,7 @@ observe the post-residual command in input 0.
 | WBC | 15–22 | XY foot placement offsets per leg, scaled by 0.5 m |
 | WBC | 23 | Body-height offset ±0.05 m |
 | WBC | 24 | Gait phase increment per controller tick, mapped from [-1, 1] to [0, 0.01] |
+| WBC | 25 | Swing height, mapped to 0.05–0.25 m; only with `--swing-height-action` (0.10 m without) |
 | PD | 0–11 | Joint offsets: default pose + 0.25 rad × action (clipped to ±100); kp=20, kd=0.5 |
 
 WBC actions have a nominal range of [-1, 1]; their decoding is in `MdlRLCommandSource.cc`.
@@ -105,11 +106,30 @@ redraws the field around its spawn. A fall drops it a level; a timeout after tra
 half the commanded distance raises it a level. Passing the top draws a new level uniformly.
 `info["terrain_height"]` and TensorBoard's `rollout/terrain_height_mean` show progression.
 
+For the obstacle course, use `envpool_train_course.toml` with `--terrain-course` and
+`--swing-height-action`. Every episode draws obstacles along +x in random order, with 0.6 m of
+level ground before each. At the top level they are:
+
+| Kind | Length | Top level |
+|---|---:|---|
+| Rough | 3 m | 15 × 20 cm tiles, each up to 16 cm high |
+| Hill | 5 m | 20° up over 2 m, 1 m flat, down again |
+| Blocks | 3 m | Overlapping blocks up to 20 cm high |
+| Stairs | 4.6 m | Six 15 cm steps with 0.3 m treads, 1.6 m flat, down again |
+
+Each robot has a level from 0 (level ground) to 8 for every kind. Crossing an obstacle lifts its
+kind one level, past the top to a random one. A fall on it, or an episode that ends there with less
+than half the commanded distance covered, drops its kind one level. TensorBoard shows them as
+`rollout/level_<kind>_mean`. The config walks straight ahead at 0.3–1 m/s, uses the foot-based
+state estimate and turns on [ground following](controller.md#estimation-and-control). Height,
+vertical speed and tilt in the reward then count from the estimated ground.
+
 ## Training disturbances
 
 The simulator uses a single scheduler (see [disturbance convention](evaluation.md#disturbance-convention)).
 `envpool_train_v1.toml` selects additive XY velocity kicks up to 1 m/s per axis, with nominal
-0.8 s between kicks. The `ramp123` configs draw one of six signed directions and sample up
+0.8 s between kicks. `envpool_train_course.toml` spaces the same kicks 5 s apart: two per episode,
+as in Rudin et al., who push every 10 s of a 20 s episode. The `ramp123` configs draw one of six signed directions and sample up
 to a common ceiling of 1, 2 or 3 m/s; the no-force probability is 0.2 and the pulse period is
 1.6 s (0.2 on plus 1.4 off). Count the first kick from the gait onset, not from reset time.
 The intended boundaries are 8.1 M and 24.3 M aggregate policy steps on an 85 M run. The

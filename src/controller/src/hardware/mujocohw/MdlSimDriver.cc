@@ -2024,9 +2024,15 @@ void MdlSimDriver::resetSimulation() {
   }
   if (_terrain_hfield >= 0) {
     // A new ground every episode, level around the spawn point.
-    quadruped::FillRoughTerrain(_model, _terrain_hfield, _terrain_geom,
-                                _terrain_height, _data->qpos[0], _data->qpos[1],
-                                _terrain_rng);
+    if (_course_enable) {
+      _course = quadruped::FillCourse(_model, _terrain_hfield, _terrain_geom,
+                                      _course_difficulty, _data->qpos[0],
+                                      _terrain_rng);
+    } else {
+      quadruped::FillRoughTerrain(_model, _terrain_hfield, _terrain_geom,
+                                  _terrain_height, _data->qpos[0],
+                                  _data->qpos[1], _terrain_rng);
+    }
     if (_render_initialized) mjr_uploadHField(_model, &_con, _terrain_hfield);
   }
   mj_forward(_model, _data);
@@ -2165,6 +2171,20 @@ void MdlSimDriver::setTerrainHeight(double height) {
     }
   }
   _terrain_height = height;
+}
+
+void MdlSimDriver::setCourse(
+    const std::array<double, kNumCourseKinds>& difficulty) {
+  constexpr double kHighest = 0.90;  // top of the stairs at difficulty 1
+  if (_terrain_hfield < 0 ||
+      _model->geom_pos[3 * _terrain_geom + 2] +
+              _model->hfield_size[4 * _terrain_hfield + 2] < kHighest) {
+    throw std::invalid_argument(
+        "the obstacle course needs a height field named 'terrain' that reaches "
+        "0.9 m, such as models/go2/scene_course.xml");
+  }
+  _course_enable = true;
+  _course_difficulty = difficulty;
 }
 
 // The ground plane's sliding friction, read straight from the MJCF. This is

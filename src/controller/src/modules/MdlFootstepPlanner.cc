@@ -14,6 +14,7 @@
 #include "modules/MdlCtGaitScheduler.hh"
 #include "modules/MdlLegController.hh"
 #include "modules/MdlStateEstimator.hh"
+#include "rtcore/ConfigTable.hh"
 #include "rtcore/ModuleManager.hh"
 
 namespace quadruped {
@@ -44,6 +45,7 @@ MdlFootstepPlanner::MdlFootstepPlanner()
 
 void MdlFootstepPlanner::init() {
   reset_();
+  loadConfig_();
   resolveModules_();
 }
 
@@ -51,6 +53,7 @@ void MdlFootstepPlanner::uninit() {}
 
 void MdlFootstepPlanner::activate() {
   reset_();
+  loadConfig_();
   resolveModules_();
 }
 
@@ -98,11 +101,9 @@ void MdlFootstepPlanner::update() {
   const Eigen::Vector3f v_des_world = Rwb * v_body_des;
   const float yaw_rate_des = desired.body_velocity[2];
   constexpr float kGravity = 9.81f;
-  constexpr float kSwingHeight = 0.10f;
 
-  FootstepTargets targets{};
-  targets.reset();
-
+  std::array<Eigen::Vector3f, kNumLegs> hips;
+  std::array<Eigen::Vector3f, kNumLegs> feet_world;
   for (int leg = 0; leg < kNumLegs; ++leg) {
     const auto& leg_data = leg_controller->datas[leg];
     Eigen::Vector3f foot_local(static_cast<float>(leg_data.p[0]),
@@ -115,16 +116,31 @@ void MdlFootstepPlanner::update() {
       hip[1] = hip_loc[1];
       hip[2] = hip_loc[2];
     }
-    const Eigen::Vector3f foot_body = hip + foot_local;
-    const Eigen::Vector3f foot_world =
-        base_pos + Rwb * foot_body;
+    hips[leg] = hip;
+    feet_world[leg] = base_pos + Rwb * (hip + foot_local);
+  }
+
+  FootstepTargets targets{};
+  targets.reset();
+  if (_follow_ground) {
+    updateGround_(gait, feet_world);
+    targets.ground_slope = _ground_slope;
+    targets.ground_height =
+        _stance_center[2] +
+        _ground_slope.dot(base_pos.head<2>() - _stance_center.head<2>());
+  }
+
+  for (int leg = 0; leg < kNumLegs; ++leg) {
+    const auto& leg_data = leg_controller->datas[leg];
+    const Eigen::Vector3f& hip = hips[leg];
+    const Eigen::Vector3f& foot_world = feet_world[leg];
 
     const bool was_in_contact = prev_contact_state_[leg] > 0.0f;
     const bool leg_in_contact = gait.contact_state[leg] > 0.0f;
     if (was_in_contact && !leg_in_contact) {
       auto& swing_traj = swing_traj_[leg];
       swing_traj.setInitialPosition(foot_world);
-      swing_traj.setHeight(kSwingHeight);
+      swing_traj.setHeight(residuals.swing_height);
     }
 
     if (!leg_in_contact) {
@@ -181,6 +197,11 @@ void MdlFootstepPlanner::update() {
       foot_target_world[0] += pfx_rel;
       foot_target_world[1] += pfy_rel;
       foot_target_world[2] = -0.003f;
+      if (_follow_ground) {
+        foot_target_world[2] += _stance_center[2] +
+                                _ground_slope.dot(foot_target_world.head<2>() -
+                                                  _stance_center.head<2>());
+      }
 
       // Pull the target toward the hip, sideways and forward only, until the
       // leg can reach it.
@@ -198,7 +219,7 @@ void MdlFootstepPlanner::update() {
       }
 
       swing_traj.setFinalPosition(foot_target_world);
-      swing_traj.setHeight(kSwingHeight);
+      swing_traj.setHeight(residuals.swing_height);
       swing_traj.computeSwingTrajectoryBezier(clamped_phase, swing_duration);
 
       const ::Vec3<float>& pos = swing_traj.getPosition();
@@ -221,6 +242,50 @@ void MdlFootstepPlanner::update() {
   prev_contact_state_ = gait.contact_state;
   _targets = targets;
   _has_targets = true;
+}
+
+// Fits the ground's slope to the feet in stance, from the joint angles and the
+// trunk's attitude alone. A trot has two feet down at a time, which show the
+// slope along one diagonal only, so the estimate moves a little towards the
+// current feet at every tick and the two diagonals complete it.
+void MdlFootstepPlanner::updateGround_(
+    const GaitSchedule& gait,
+    const std::array<Eigen::Vector3f, kNumLegs>& foot_world) {
+  Eigen::Vector3f center = Eigen::Vector3f::Zero();
+  int stance = 0;
+  for (int leg = 0; leg < kNumLegs; ++leg) {
+    if (gait.contact_state[leg] > 0.0f) {
+      center += foot_world[leg];
+      ++stance;
+    }
+  }
+  if (stance < 2) return;
+  center /= static_cast<float>(stance);
+  _stance_center = center;
+
+  Eigen::Vector2f step = Eigen::Vector2f::Zero();
+  float spread = 0.0f;
+  for (int leg = 0; leg < kNumLegs; ++leg) {
+    if (gait.contact_state[leg] <= 0.0f) continue;
+    const Eigen::Vector3f d = foot_world[leg] - center;
+    step += (d[2] - _ground_slope.dot(d.head<2>())) * d.head<2>();
+    spread += d.head<2>().squaredNorm();
+  }
+  if (spread < 1e-4f) return;
+  const float dt = static_cast<float>(CLOCK_TO_SEC(_mgr->getStepPeriod()));
+  // Long enough to smooth out single steps: on 10 cm stairs 0.2 s made the
+  // trunk rock and the robot fall far more often than 0.8 s.
+  constexpr float kFilterTime = 0.8f;
+  _ground_slope += dt / kFilterTime / spread * step;
+  constexpr float kMaxSlope = 0.7f;  // 35 degrees
+  const float slope = _ground_slope.norm();
+  if (slope > kMaxSlope) _ground_slope *= kMaxSlope / slope;
+}
+
+void MdlFootstepPlanner::loadConfig_() {
+  rtcore::ConfigTable cfg;
+  if (!_mgr || !_mgr->getConfigTable("footstep_planner", cfg)) return;
+  _follow_ground = cfg.getBool("follow_ground", false);
 }
 
 void MdlFootstepPlanner::setDesiredVelocity(const RlDesiredVelocity& desired) {
@@ -253,10 +318,12 @@ void MdlFootstepPlanner::resolveModules_() {
 void MdlFootstepPlanner::reset_() {
   prev_contact_state_ = {{1.f, 1.f, 1.f, 1.f}};
   for (auto& traj : swing_traj_) {
-    traj.setHeight(0.10f);
+    traj.setHeight(FootstepResiduals::kNominalSwingHeight);
     traj.setInitialPosition(::Vec3<float>::Zero());
     traj.setFinalPosition(::Vec3<float>::Zero());
   }
+  _ground_slope.setZero();
+  _stance_center.setZero();
   _has_targets = false;
   _has_desired = false;
   _has_residuals = false;

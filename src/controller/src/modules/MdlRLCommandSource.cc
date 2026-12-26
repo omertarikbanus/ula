@@ -61,9 +61,9 @@ void MdlRLCommandSource::setPolicyBaseVelocity(const RlDesiredVelocity& base) {
 }
 
 void MdlRLCommandSource::setPolicyActionNormalized(
-    const std::array<float, kPolicyActionDim>& action, std::size_t count) {
+    const std::array<float, kMaxPolicyActionDim>& action, std::size_t count) {
   _policy_action = action;
-  _policy_action_count = std::min(count, kPolicyActionDim);
+  _policy_action_count = std::min(count, kMaxPolicyActionDim);
 }
 
 void MdlRLCommandSource::setRandomStream(std::uint64_t stream_id) {
@@ -332,6 +332,11 @@ void MdlRLCommandSource::applyCommand_() {
       residuals.offsets[leg][0] = read_action(residual_base + 0) * _residual_xy_scale;
       residuals.offsets[leg][1] = read_action(residual_base + 1) * _residual_xy_scale;
       residuals.offsets[leg][2] = 0.0f;
+    }
+
+    if (_policy_action_count > kSwingHeightIdx) {
+      residuals.swing_height =
+          mapRange_(read_action(kSwingHeightIdx), -1.0f, 1.0f, 0.05f, 0.25f);
     }
 
     // Body-height residual: the only action that reaches pBody_des[2].

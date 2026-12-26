@@ -2,11 +2,14 @@
 // where the data says (so columns run along x and rows along y), heights stay
 // within +-h/2 in 1 cm steps, the square around the spawn point is level,
 // every call draws a new ground, and height 0 is level everywhere.
+// FillCourse on its scene: every kind appears, starts and ends level, and has
+// the height the difficulty asks for.
 #include <mujoco/mujoco.h>
 
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <random>
 #include <vector>
 
@@ -23,9 +26,68 @@ double RayHeight(const mjModel* m, mjData* d, double x, double y, int* geom) {
   return 1.0 - mj_ray(m, d, from, down, nullptr, 1, -1, geom, nullptr);
 }
 
+void TestCourse() {
+  char error[1000] = "";
+  mjModel* m = mj_loadXML("src/controller/models/go2/scene_course.xml", nullptr,
+                          error, sizeof(error));
+  assert(m);
+  mjData* d = mj_makeData(m);
+  d->qpos[0] = -100.0;
+  const int hfield = mj_name2id(m, mjOBJ_HFIELD, "terrain");
+  const int geom = mj_name2id(m, mjOBJ_GEOM, "terrain");
+  const double spawn_x = 0.01;
+  std::mt19937 rng(7);
+  // Highest point expected of each kind at difficulty 1.
+  std::map<int, double> top = {
+      {kRough, 0.16}, {kHill, 2.0 * std::tan(20.0 * M_PI / 180.0)},
+      {kBlocks, 0.20}, {kStairs, 0.90}};
+  std::map<int, int> seen;
+  for (int draw = 0; draw < 20; ++draw) {
+    const double level = draw % 2 ? 1.0 : 0.5;
+    const auto course = quadruped::FillCourse(
+        m, hfield, geom, {level, level, level, level}, spawn_x, rng);
+    mj_forward(m, d);
+    int hit = -1;
+    double before = spawn_x;
+    for (const SimCourseObstacle& o : course) {
+      for (double x = before; x < o.x0 - 0.06; x += 0.05) {
+        assert(std::abs(RayHeight(m, d, x, 0.4, &hit)) < 1e-6);
+      }
+      double highest = 0.0;
+      for (double x = o.x0; x < o.x1; x += 0.05) {
+        for (double y = -2.5; y < 2.5; y += 0.1) {
+          highest = std::max(highest, RayHeight(m, d, x, y, &hit));
+          assert(hit == geom);
+        }
+      }
+      const double want = o.kind == kHill
+                              ? 2.0 * std::tan(20.0 * M_PI / 180.0 * level)
+                              : level * top[o.kind];
+      assert(highest < want + 1e-6 && highest > 0.9 * want);
+      if (o.kind == kStairs) {
+        // The middle of every tread, up and down.
+        for (int i = 0; i < 6; ++i) {
+          const double z = level * 0.15 * (i + 1);
+          assert(std::abs(RayHeight(m, d, o.x0 + 0.3 * i + 0.15, 0.4, &hit) - z) < 1e-6);
+          assert(std::abs(RayHeight(m, d, o.x1 - 0.3 * i - 0.15, 0.4, &hit) - z) < 1e-6);
+        }
+      }
+      ++seen[o.kind];
+      before = o.x1 + 0.06;
+    }
+    assert(course.size() >= 2);
+  }
+  assert(seen.size() == kNumCourseKinds);
+  quadruped::FillCourse(m, hfield, geom, {}, spawn_x, rng);
+  for (int i = 0; i < m->nhfielddata; ++i) assert(m->hfield_data[i] == 0.0f);
+  mj_deleteData(d);
+  mj_deleteModel(m);
+}
+
 }  // namespace
 
 int main() {
+  TestCourse();
   char error[1000] = "";
   mjModel* m = mj_loadXML("src/controller/models/go2/scene_rough.xml", nullptr,
                           error, sizeof(error));

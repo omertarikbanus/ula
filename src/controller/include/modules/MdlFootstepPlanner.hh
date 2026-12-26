@@ -40,6 +40,9 @@ class MdlFootstepPlanner : public rtcore::Module {
  private:
   void resolveModules_();
   void reset_();
+  void loadConfig_();
+  void updateGround_(const GaitSchedule& gait,
+                     const std::array<Eigen::Vector3f, kNumLegs>& foot_world);
 
   MdlCtGaitScheduler* _gait_scheduler = nullptr;
   MdlLegController* _leg_controller_module = nullptr;
@@ -51,6 +54,12 @@ class MdlFootstepPlanner : public rtcore::Module {
   bool _has_residuals = false;
   FootstepTargets _targets{};
   bool _has_targets = false;
+
+  // Slope of the ground (see FootstepTargets), kept between control ticks, and
+  // the centre of the current stance feet, a point on that ground.
+  bool _follow_ground = false;
+  Eigen::Vector2f _ground_slope = Eigen::Vector2f::Zero();
+  Eigen::Vector3f _stance_center = Eigen::Vector3f::Zero();
 
   std::array<float, kNumLegs> prev_contact_state_{{1.f, 1.f, 1.f, 1.f}};
   std::array<FootSwingTrajectory<float>, kNumLegs> swing_traj_{};

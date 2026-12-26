@@ -433,10 +433,12 @@ cc_test(
     copts = ["-UNDEBUG"],
     data = glob(["models/go2/meshes/*"]) + [
         "models/go2/robot.xml",
+        "models/go2/scene_course.xml",
         "models/go2/scene_rough.xml",
     ],
     includes = ["src/hardware/mujocohw"],
     deps = [
+        ":headers",
         "@mujoco//:mujoco_lib",
         "@mujoco//:mujoco_stl_decoder_plugin_lib",
     ],

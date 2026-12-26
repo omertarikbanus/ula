@@ -266,6 +266,13 @@ def parse_args():
                              "and drops one when it falls (default 0, flat). "
                              "Needs a sim config whose model_path is "
                              "models/go2/scene_rough.xml.")
+    parser.add_argument("--terrain-course", action="store_true",
+                        help="WBC envs: train on an obstacle course (rough tiles, "
+                             "hill, blocks, stairs) whose obstacles get harder per "
+                             "robot. Use with envpool_train_course.toml.")
+    parser.add_argument("--swing-height-action", action="store_true",
+                        help="WBC envs: a 26th action sets the swing height, 0.05 "
+                             "to 0.25 m (fixed at 0.10 m without it).")
     return parser.parse_args()
 
 
@@ -293,6 +300,8 @@ def main():
     # (rollout/terrain_height_mean): the curriculum's progress.
     monitor_keywords = MONITOR_INFO_KEYWORDS + (
         ("terrain_height",) if args.terrain_max_height else ())
+    if args.terrain_course:
+        monitor_keywords += ("level_rough", "level_hill", "level_blocks", "level_stairs")
     signal.signal(signal.SIGTERM, end_like_ctrl_c)
     env = None
     record = None
@@ -330,6 +339,11 @@ def main():
                     raise ValueError("--terrain-max-height is a WBC-env option; "
                                      f"{args.env_name} has no terrain")
                 env_config["terrain_max_height"] = args.terrain_max_height
+            for flag in ("terrain_course", "swing_height_action"):
+                if getattr(args, flag):
+                    if not wbc_env:
+                        raise ValueError(f"{flag} is a WBC-env option")
+                    env_config[flag] = True
             if args.num_threads > 0:
                 env_config["num_threads"] = args.num_threads
                 logging.info("EnvPool worker threads overridden to %d",

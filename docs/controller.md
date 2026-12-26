@@ -60,7 +60,9 @@ actuator via the leg controller's next update. Stand-up commands come from `MdlS
   in the MPC and RL planners.
 - The residual controller uses the policy's task-space targets in place of MPC's force plan.
   Its continuous gait scheduler advances by the policy-selected phase increment, and its footstep
-  planner combines velocity-based placement with the policy's offsets. WBIC uses kinematic tasks
+  planner combines velocity-based placement with the policy's offsets. With `[footstep_planner]
+  follow_ground` (off by default) the planner also estimates the ground's slope from the stance feet,
+  using joint angles and IMU attitude only; the trunk tilts with the slope and the feet aim at it. WBIC uses kinematic tasks
   for body and swing feet, stance constraints and floating-base dynamics to form joint commands.
   The leg controller applies joint feedback and enforces torque bounds; the Go2 driver repeats
   the torque check on the wire using fresher state.

@@ -3,8 +3,12 @@
 #include <mujoco/mujoco.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <random>
+#include <vector>
+
+#include "hardware/SimHW.hh"
 
 namespace quadruped {
 
@@ -40,6 +44,94 @@ inline void FillRoughTerrain(mjModel* m, int hfield, int geom, double height,
       data[r * ncol + c] = static_cast<float>((z - pos[2]) / size[2]);
     }
   }
+}
+
+// An obstacle course along +x: rough tiles, a hill, blocks and stairs, one
+// after the other in random order until the field ends, with 0.6 m of level
+// ground before each. The kinds follow Rudin et al. (CoRL 2021). difficulty
+// scales each kind from 0 (level) to 1:
+//
+//   rough   3 m    15 x 20 cm tiles, each up to 16 cm high
+//   hill    5 m    20 degrees up over 2 m, 1 m top, down again
+//   blocks  3 m    overlapping blocks of 0.25-0.6 m, up to 20 cm high
+//   stairs  4.6 m  six 15 cm steps with 0.3 m treads, 1.6 m top, down again
+//
+// Same requirements on the geom as FillRoughTerrain; the ground starts at
+// z = 0 and never goes below it. Returns the obstacles in order.
+inline std::vector<SimCourseObstacle> FillCourse(
+    mjModel* m, int hfield, int geom,
+    const std::array<double, kNumCourseKinds>& difficulty, double spawn_x,
+    std::mt19937& rng) {
+  constexpr std::array<double, kNumCourseKinds> kLength = {3.0, 5.0, 3.0, 4.6};
+  constexpr double kGap = 0.6;
+  const int nrow = m->hfield_nrow[hfield];
+  const int ncol = m->hfield_ncol[hfield];
+  const mjtNum* size = m->hfield_size + 4 * hfield;
+  const mjtNum* pos = m->geom_pos + 3 * geom;
+  float* data = m->hfield_data + m->hfield_adr[hfield];
+  const double cell_x = 2.0 * size[0] / (ncol - 1);
+  const double cell_y = 2.0 * size[1] / (nrow - 1);
+  const double left = pos[0] - size[0];
+  auto uniform = [&rng](double lo, double hi) {
+    return std::uniform_real_distribution<double>(lo, hi)(rng);
+  };
+  std::fill(data, data + nrow * ncol,
+            static_cast<float>(-pos[2] / size[2]));
+  // Raises the grid points of a rectangle to height z, never lowering one.
+  auto raise = [&](double x0, double x1, double y0, double y1, double z) {
+    const float value = static_cast<float>((z - pos[2]) / size[2]);
+    const int c0 = std::max(0, static_cast<int>(std::ceil((x0 - left) / cell_x - 1e-6)));
+    const int c1 = std::min(ncol - 1, static_cast<int>(std::floor((x1 - left) / cell_x + 1e-6)));
+    const int r0 = std::max(0, static_cast<int>(std::ceil((y0 - pos[1] + size[1]) / cell_y - 1e-6)));
+    const int r1 = std::min(nrow - 1, static_cast<int>(std::floor((y1 - pos[1] + size[1]) / cell_y + 1e-6)));
+    for (int r = r0; r <= r1; ++r) {
+      for (int c = c0; c <= c1; ++c) {
+        data[r * ncol + c] = std::max(data[r * ncol + c], value);
+      }
+    }
+  };
+  const double y0 = pos[1] - size[1], y1 = pos[1] + size[1];
+
+  std::vector<SimCourseObstacle> course;
+  std::array<int, kNumCourseKinds> order = {kRough, kHill, kBlocks, kStairs};
+  double x = spawn_x + kGap;
+  for (int i = 0;; ++i) {
+    if (i % kNumCourseKinds == 0) std::shuffle(order.begin(), order.end(), rng);
+    const int kind = order[i % kNumCourseKinds];
+    const double d = std::clamp(difficulty[kind], 0.0, 1.0);
+    const double end = x + kLength[kind];
+    if (end > left + 2.0 * size[0]) break;
+    if (kind == kRough) {
+      // A tile is level up to one cell short of the next, so none overlap.
+      for (double tx = x; tx + 0.15 <= end + 1e-6; tx += 0.15) {
+        for (double ty = y0; ty <= y1; ty += 0.20) {
+          raise(tx, tx + 0.15 - cell_x, ty, ty + 0.20 - cell_y,
+                d * uniform(0.0, 0.16));
+        }
+      }
+    } else if (kind == kHill) {
+      const double rise = std::tan(20.0 * M_PI / 180.0 * d);
+      for (int c = 0; c < ncol; ++c) {
+        const double cx = left + c * cell_x;
+        const double run = std::min({cx - x, end - cx, 2.0});
+        if (run > 0.0) raise(cx, cx, y0, y1, run * rise);
+      }
+    } else if (kind == kBlocks) {
+      const int count = static_cast<int>(8.0 * (end - x) * (y1 - y0));
+      for (int b = 0; b < count; ++b) {
+        const double bx = uniform(x, end - 0.6), by = uniform(y0, y1);
+        raise(bx, bx + uniform(0.25, 0.6), by, by + uniform(0.25, 0.5),
+              d * uniform(0.05, 0.20));
+      }
+    } else {
+      for (int step = 0; step < 6; ++step) {
+        raise(x + 0.3 * step, end - 0.3 * step, y0, y1, d * 0.15 * (step + 1));
+      }
+    }
+    course.push_back({kind, x, end});
+    x = end + kGap;
+  }
+  return course;
 }
 
 }  // namespace quadruped

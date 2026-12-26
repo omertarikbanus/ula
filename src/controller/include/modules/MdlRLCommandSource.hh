@@ -25,6 +25,9 @@ class MdlRLLocomotionState;
 class MdlRLCommandSource : public rtcore::Module {
  public:
   static constexpr std::size_t kPolicyActionDim = 25;
+  // A policy may send one more action, the swing height (0.05 to 0.25 m).
+  static constexpr std::size_t kSwingHeightIdx = kPolicyActionDim;
+  static constexpr std::size_t kMaxPolicyActionDim = kPolicyActionDim + 1;
 
   enum class Mode {
     kPolicy = 0,
@@ -50,7 +53,7 @@ class MdlRLCommandSource : public rtcore::Module {
   const RlDesiredVelocity& baseVelocity() const {
     return _mode == Mode::kTomlFixed ? _fixed_desired : _policy_base_desired;
   }
-  void setPolicyActionNormalized(const std::array<float, kPolicyActionDim>& action,
+  void setPolicyActionNormalized(const std::array<float, kMaxPolicyActionDim>& action,
                                  std::size_t count);
   // Select a deterministic substream before activation. RLPipelineRuntime
   // assigns one stream per environment and episode so a fixed experiment seed
@@ -77,7 +80,7 @@ class MdlRLCommandSource : public rtcore::Module {
   Mode _mode = Mode::kPolicy;
   bool _config_loaded = false;
 
-  std::array<float, kPolicyActionDim> _policy_action{};
+  std::array<float, kMaxPolicyActionDim> _policy_action{};
   std::size_t _policy_action_count = 0;
 
   RlDesiredVelocity _policy_base_desired{};

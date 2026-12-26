@@ -130,9 +130,16 @@ class RLPipelineRuntime {
   double groundFriction() const;
   // Bump height (m) of the ground drawn at every later resetEpisode().
   void setTerrainHeight(double height);
+  // Obstacle course of every later resetEpisode(), see SimHW.hh.
+  void setCourse(const std::array<double, kNumCourseKinds>& difficulty);
+  std::vector<SimCourseObstacle> course() const;
   double baseContactForceNorm() const;
   // Seconds per control tick (one stepFrame()).
   double stepPeriodSeconds() const;
+
+  // Slope and height of the ground as the footstep planner estimates them; zero
+  // unless [footstep_planner] follow_ground is on.
+  quadruped::FootstepTargets footstepTargets() const;
 
   const quadruped::StateEstimate<float>& stateEstimate() const {
     return last_state_est_;

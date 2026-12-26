@@ -118,6 +118,15 @@ void simHWSetTerrainHeight(MdlSimDriver* driver, double height) {
   if (driver) driver->setTerrainHeight(height);
 }
 
+void simHWSetCourse(MdlSimDriver* driver,
+                    const std::array<double, kNumCourseKinds>& difficulty) {
+  if (driver) driver->setCourse(difficulty);
+}
+
+std::vector<SimCourseObstacle> simHWGetCourse(MdlSimDriver* driver) {
+  return driver ? driver->course() : std::vector<SimCourseObstacle>{};
+}
+
 double simHWGetBaseContactForceNorm(MdlSimDriver* driver) {
   return driver ? driver->baseContactForceNorm() : 0.0;
 }

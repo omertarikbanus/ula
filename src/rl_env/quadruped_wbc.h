@@ -47,7 +47,8 @@ namespace mujoco_gym {
 struct RLConstants {
   static constexpr int kNumLegs = 4;
   static constexpr int kActionDim = 25;
-  // The gait phase delta is the last action.
+  // The gait phase delta is the last of the 25 actions; the optional swing
+  // height (swing_height_action) follows it.
   static constexpr int kPhaseDeltaIdx = kActionDim - 1;
   static constexpr int kActorObservationDim = 54;
   // v2: the 54 inputs, then est_foot (12), est_body (3), torque (12) and
@@ -341,6 +342,12 @@ class QuadrupedWBCEnvFns {
         // ground flat. Above 0 the sim config's model needs the "terrain"
         // height field (models/go2/scene_rough.xml).
         "terrain_max_height"_.Bind(0.0),
+        // true -> an obstacle course (rough tiles, a hill, blocks, stairs) that
+        // gets harder per robot and obstacle kind as the robot crosses it.
+        // Needs models/go2/scene_course.xml.
+        "terrain_course"_.Bind(false),
+        // true -> 26 actions: the last one sets the swing height.
+        "swing_height_action"_.Bind(false),
         // Source of inputs 34-37: schedule (the gait schedule), none (zeros),
         // truth (floor force on the foot above kContactForceN) or estimate
         // (hysteresis on distLegForce() world z).
@@ -379,6 +386,12 @@ class QuadrupedWBCEnvFns {
                     "info:contact_true"_.Bind(Spec<mjtNum>({4})),
                     // Bump height of this episode's ground (m, peak to peak).
                     "info:terrain_height"_.Bind(Spec<mjtNum>({-1})),
+                    // This robot's course level per obstacle kind, 0 (level
+                    // ground) to 8.
+                    "info:level_rough"_.Bind(Spec<mjtNum>({-1})),
+                    "info:level_hill"_.Bind(Spec<mjtNum>({-1})),
+                    "info:level_blocks"_.Bind(Spec<mjtNum>({-1})),
+                    "info:level_stairs"_.Bind(Spec<mjtNum>({-1})),
                     // legged_gym's time_out_buf. EnvPool's own `trunc` counts
                     // steps since reset, which the recipe's randomised first
                     // episode length makes wrong, so the flag is explicit.
@@ -403,8 +416,11 @@ class QuadrupedWBCEnvFns {
     // [23] body-height residual (mapped to +-height_residual_limit, added to
     //      the commanded stance height in MdlRLLocomotionState)
     // [24] gait phase delta_theta (normalized, mapped to 0..kMaxPhaseDelta)
-    return MakeDict("action"_.Bind(
-        Spec<mjtNum>({-1, RLConstants::kActionDim}, {-1.0, 1.0})));
+    // [25] swing height, 0.05..0.25 m (only with swing_height_action)
+    const int act_n =
+        RLConstants::kActionDim + (conf["swing_height_action"_] ? 1 : 0);
+    return MakeDict(
+        "action"_.Bind(Spec<mjtNum>({-1, act_n}, {-1.0, 1.0})));
   }
 };
 
@@ -477,6 +493,11 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   static constexpr int kTerrainLevels = 9;
   double terrain_max_height_{0.0};
   int terrain_level_{0};
+  // The course has a level per obstacle kind instead.
+  bool terrain_course_{false};
+  std::array<int, kNumCourseKinds> course_levels_{};
+  // The ground as the controller estimates it; zeros unless it follows it.
+  quadruped::FootstepTargets ground_{};
   std::array<double, 2> episode_start_xy_{};
   std::mt19937 terrain_gen_;
 
@@ -519,6 +540,11 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     terrain_max_height_ = spec.config["terrain_max_height"_];
     if (!std::isfinite(terrain_max_height_) || terrain_max_height_ < 0.0) {
       throw std::invalid_argument("terrain_max_height must be finite and >= 0");
+    }
+    terrain_course_ = spec.config["terrain_course"_];
+    if (terrain_course_ && terrain_max_height_ > 0.0) {
+      throw std::invalid_argument(
+          "terrain_course and terrain_max_height exclude each other");
     }
 
     const std::string cfg_sim_path = spec.config["sim_config_path"_];
@@ -599,6 +625,9 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       runtime_->setTerrainHeight(terrain_max_height_);
       runtime_->setTerrainHeight(0.0);
     }
+    if (terrain_course_) {
+      runtime_->setCourse({});  // also fails here without the course scene
+    }
 
     done_ = false;
     elapsed_step_ = 0;
@@ -677,6 +706,33 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     return terrain_max_height_ * terrain_level_ / (kTerrainLevels - 1);
   }
 
+  // The same idea per obstacle: crossing one lifts its kind a level (past the
+  // top to a random one); a fall on it, or an episode that ended there with
+  // less than half the commanded distance covered, drops its kind a level.
+  void UpdateCourseLevels_() {
+    if (!done_ || elapsed_step_ == 0) return;  // no finished episode
+    const double x = runtime_->robotState().base_pos[0];
+    const double seconds =
+        elapsed_step_ * frame_skip_ * runtime_->stepPeriodSeconds();
+    const double commanded =
+        runtime_->baseVelocity().body_velocity[0] * seconds;
+    const bool failed = last_done_reason_ != "timeout" ||
+                        x - episode_start_xy_[0] < 0.5 * commanded;
+    constexpr double kReach = 0.4;  // trunk centre to the feet's farthest reach
+    for (const SimCourseObstacle& obstacle : runtime_->course()) {
+      int& level = course_levels_[obstacle.kind];
+      if (x > obstacle.x1) {
+        level = level + 1 < kTerrainLevels
+                    ? level + 1
+                    : std::uniform_int_distribution<int>(
+                          0, kTerrainLevels - 1)(terrain_gen_);
+        continue;
+      }
+      if (failed && x > obstacle.x0 - kReach) level = std::max(level - 1, 0);
+      break;
+    }
+  }
+
   // legged_gym's terrain curriculum (Rudin et al. 2022), per robot: a fall
   // drops it one level; an episode that ran to the time limit and covered at
   // least half its commanded distance lifts it one, and past the top level it
@@ -709,6 +765,15 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       UpdateTerrainLevel_();  // before done_ and elapsed_step_ are cleared
       runtime_->setTerrainHeight(TerrainHeight_());
     }
+    if (terrain_course_) {
+      UpdateCourseLevels_();
+      std::array<double, kNumCourseKinds> difficulty{};
+      for (int k = 0; k < kNumCourseKinds; ++k) {
+        difficulty[k] =
+            static_cast<double>(course_levels_[k]) / (kTerrainLevels - 1);
+      }
+      runtime_->setCourse(difficulty);
+    }
     last_action_vector_.clear();
     prev_action_vector_.clear();
     last_penalties_.fill(static_cast<mjtNum>(0.0));
@@ -730,6 +795,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       }
       last_state_est_ = runtime_->stateEstimate();
       last_gait_schedule_ = runtime_->gaitSchedule();
+      ground_ = runtime_->footstepTargets();
       const mjtNum z = static_cast<mjtNum>(last_state_est_.position[2]);
       if ((healthy_z_min_ < z) && (z < healthy_z_max_)) {
         break;
@@ -773,7 +839,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
           static_cast<double>(base.body_velocity[0]) + jitter(init_gen_));
       runtime_->setPolicyBaseVelocity(base);
     }
-    if (terrain_max_height_ > 0.0) {
+    if (terrain_max_height_ > 0.0 || terrain_course_) {
       const SimRobotState start = runtime_->robotState();
       episode_start_xy_ = {start.base_pos[0], start.base_pos[1]};
     }
@@ -813,19 +879,32 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     // observes it, and a fixed one keeps the tracking result unambiguous.
     UpdateRewardReferences();
 
+    // Height, vertical speed and tilt count from the ground the controller
+    // estimates, or climbing would cost reward. On flat ground, and when the
+    // controller does not follow the ground, these are the world's.
+    ground_ = runtime_->footstepTargets();
+    const auto& slope = ground_.ground_slope;
     const Eigen::Matrix<mjtNum, 3, 1> base_lin_vel(
         static_cast<mjtNum>(last_state_est_.vWorld[0]),
         static_cast<mjtNum>(last_state_est_.vWorld[1]),
-        static_cast<mjtNum>(last_state_est_.vWorld[2]));
+        static_cast<mjtNum>(last_state_est_.vWorld[2] -
+                            slope.dot(last_state_est_.vWorld.head<2>())));
     const Eigen::Matrix<mjtNum, 3, 1> base_pos(
         static_cast<mjtNum>(last_state_est_.position[0]),
         static_cast<mjtNum>(last_state_est_.position[1]),
-        static_cast<mjtNum>(last_state_est_.position[2]));
-    const Eigen::Quaternion<mjtNum> base_quat(
+        static_cast<mjtNum>(last_state_est_.position[2] -
+                            ground_.ground_height));
+    Eigen::Quaternion<mjtNum> base_quat(
         static_cast<mjtNum>(last_state_est_.orientation[0]),
         static_cast<mjtNum>(last_state_est_.orientation[1]),
         static_cast<mjtNum>(last_state_est_.orientation[2]),
         static_cast<mjtNum>(last_state_est_.orientation[3]));
+    if (!slope.isZero(0.0f)) {
+      const Eigen::Matrix<mjtNum, 3, 1> normal(-slope[0], -slope[1], 1.0);
+      base_quat = Eigen::Quaternion<mjtNum>::FromTwoVectors(
+                      normal, Eigen::Matrix<mjtNum, 3, 1>::UnitZ()) *
+                  base_quat;
+    }
     const Eigen::Matrix<mjtNum, 3, 1> base_ang_vel(
         static_cast<mjtNum>(last_state_est_.omegaBody[0]),
         static_cast<mjtNum>(last_state_est_.omegaBody[1]),
@@ -983,9 +1062,10 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     write_value(std::sin(kTwoPi * phi));
     write_value(std::cos(kTwoPi * phi));
 
-    // Height and its reference: the reward penalises |z - z_ref|, so the policy
-    // needs both to close the loop on it.
-    write_value(static_cast<mjtNum>(last_state_est_.position[2]));
+    // Height over the ground and its reference: the reward penalises
+    // |z - z_ref|, so the policy needs both to close the loop on it.
+    write_value(static_cast<mjtNum>(last_state_est_.position[2] -
+                                    ground_.ground_height));
     write_value(static_cast<mjtNum>(desired_h));
 
     if (extended_observations_) {
@@ -1183,6 +1263,10 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     std::copy(contact_true.begin(), contact_true.end(),
               static_cast<mjtNum*>(state["info:contact_true"_].Data()));
     state["info:terrain_height"_] = TerrainHeight_();
+    state["info:level_rough"_] = course_levels_[kRough];
+    state["info:level_hill"_] = course_levels_[kHill];
+    state["info:level_blocks"_] = course_levels_[kBlocks];
+    state["info:level_stairs"_] = course_levels_[kStairs];
     state["info:time_out"_] =
         (done_ && last_done_reason_ == "timeout") ? 1 : 0;
     const mjtNum qw = truth.base_quat_wxyz[0];

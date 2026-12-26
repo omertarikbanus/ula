@@ -5,6 +5,7 @@
 #include "modules/MdlRLLocomotionState.hh"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 
 #include "modules/MdlControlParams.hh"
@@ -152,13 +153,23 @@ void MdlRLLocomotionState::update() {
   cmd.pBody_des[0] = _world_position_desired[0];
   cmd.pBody_des[1] = _world_position_desired[1];
   cmd.vBody_des = v_des_world;
-  cmd.vBody_des[2] = 0.0f;
+  // Along the ground; the slope is zero unless the planner follows it.
+  const Vec2<float>& slope = foot_targets.ground_slope;
+  cmd.vBody_des[2] = slope.dot(cmd.vBody_des.head<2>());
   cmd.aBody_des.setZero();
 
   cmd.vBody_Ori_des.setZero();
   cmd.vBody_Ori_des[2] = target_yaw;
   cmd.pBody_RPY_des.setZero();
   cmd.pBody_RPY_des[2] = state.rpy[2] + cmd.vBody_Ori_des[2] * dt;
+  // Trunk parallel to the ground: the slope along the heading sets the pitch
+  // (nose up is negative), the slope to the left the roll.
+  const float cos_yaw = std::cos(state.rpy[2]);
+  const float sin_yaw = std::sin(state.rpy[2]);
+  const float slope_ahead = cos_yaw * slope[0] + sin_yaw * slope[1];
+  const float slope_left = -sin_yaw * slope[0] + cos_yaw * slope[1];
+  cmd.pBody_RPY_des[0] = std::atan(slope_left);
+  cmd.pBody_RPY_des[1] = -std::atan(slope_ahead);
 
   for (int leg = 0; leg < 4; ++leg) {
     cmd.pFoot_des[leg] = foot_targets.pFoot_des[leg];
@@ -178,7 +189,8 @@ void MdlRLLocomotionState::update() {
   // own residual (action 23, bounded to +-height_residual_limit).
   const float nominal_body_height =
       user_params ? static_cast<float>(user_params->body_height) : 0.32f;
-  cmd.pBody_des[2] = nominal_body_height + desired.height_residual;
+  cmd.pBody_des[2] = foot_targets.ground_height + nominal_body_height +
+                     desired.height_residual;
 
   _log_body_pos_cmd[0] = cmd.pBody_des[0];
   _log_body_pos_cmd[1] = cmd.pBody_des[1];

@@ -48,8 +48,9 @@ without pushes slightly more robots fell on 16 cm bumps.
 
 Use independent seeds 0–2 for Epsilon, not three checkpoints of one run. SB3 collects
 512 steps per environment per round, so 256 envs yield 131,072 interactions per round.
-For estimator variants set the env ID and observation flags explicitly; for rough terrain
-also select the rough TOML and bump height. The older fixed-XY recipe is 20 M steps fresh
+For estimator variants set the env ID and observation flags explicitly; for bumps
+also select the rough TOML and bump height, and for the
+[obstacle course](environments.md#rewards-termination-and-terrain) the course TOML and its two flags. The older fixed-XY recipe is 20 M steps fresh
 at `1e-5`, then two 10 M continuations at `1e-6`, with random initialization, target KL
 0.01 and 1 M checkpoint frequency in all three stages.
 

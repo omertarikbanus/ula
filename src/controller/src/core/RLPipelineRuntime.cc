@@ -221,11 +221,11 @@ void RLPipelineRuntime::setPolicyAction(const mjtNum* action,
   if (!rl_command_source_) {
     return;
   }
-  std::array<float, MdlRLCommandSource::kPolicyActionDim> action_buffer{};
+  std::array<float, MdlRLCommandSource::kMaxPolicyActionDim> action_buffer{};
   action_buffer.fill(0.0f);
   const std::size_t count = action
                                 ? std::min(action_count,
-                                           MdlRLCommandSource::kPolicyActionDim)
+                                           MdlRLCommandSource::kMaxPolicyActionDim)
                                 : 0;
   for (std::size_t idx = 0; idx < count; ++idx) {
     const mjtNum raw = action[idx];
@@ -568,6 +568,20 @@ double RLPipelineRuntime::groundFriction() const {
 
 void RLPipelineRuntime::setTerrainHeight(double height) {
   simHWSetTerrainHeight(sim_driver_, height);
+}
+
+void RLPipelineRuntime::setCourse(
+    const std::array<double, kNumCourseKinds>& difficulty) {
+  simHWSetCourse(sim_driver_, difficulty);
+}
+
+std::vector<SimCourseObstacle> RLPipelineRuntime::course() const {
+  return simHWGetCourse(sim_driver_);
+}
+
+quadruped::FootstepTargets RLPipelineRuntime::footstepTargets() const {
+  return footstep_planner_ ? footstep_planner_->footstepTargets()
+                           : quadruped::FootstepTargets{};
 }
 
 double RLPipelineRuntime::baseContactForceNorm() const {

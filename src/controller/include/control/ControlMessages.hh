@@ -63,12 +63,16 @@ struct FootForceTargets {
 };
 
 struct FootstepResiduals {
+  static constexpr float kNominalSwingHeight = 0.10f;
   Vec3<float> offsets[4];
+  // Height (m) the swing feet rise above where they left the ground.
+  float swing_height = kNominalSwingHeight;
 
   void reset() {
     for (auto& offset : offsets) {
       offset.setZero();
     }
+    swing_height = kNominalSwingHeight;
   }
 };
 
@@ -86,6 +90,11 @@ struct FootstepTargets {
   Vec3<float> pFoot_des[4];
   Vec3<float> vFoot_des[4];
   Vec3<float> aFoot_des[4];
+  // The ground under the robot, fitted to the stance feet: its rise per metre
+  // along world x and y, and its height below the trunk. Zero (flat ground at
+  // z = 0) unless [footstep_planner] follow_ground is on.
+  Vec2<float> ground_slope = Vec2<float>::Zero();
+  float ground_height = 0.0f;
 
   void reset() {
     for (int i = 0; i < 4; ++i) {
@@ -93,6 +102,8 @@ struct FootstepTargets {
       vFoot_des[i].setZero();
       aFoot_des[i].setZero();
     }
+    ground_slope.setZero();
+    ground_height = 0.0f;
   }
 };
 

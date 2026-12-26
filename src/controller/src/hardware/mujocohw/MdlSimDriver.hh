@@ -103,6 +103,9 @@ public:
   // Bump height (m, peak to peak) of the ground drawn at every later reset.
   // Above zero it needs the "terrain" height field of scene_rough.xml.
   void setTerrainHeight(double height);
+  // An obstacle course at every later reset; needs scene_course.xml.
+  void setCourse(const std::array<double, kNumCourseKinds>& difficulty);
+  const std::vector<SimCourseObstacle>& course() const { return _course; }
 
   /** Restrict whether TOML-enabled video recording can be used. */
   void setAllowVideoRecord(bool allow) { _allow_video_record = allow; }
@@ -187,6 +190,9 @@ private:
   int _terrain_hfield = -1;
   int _terrain_geom = -1;
   double _terrain_height = 0.0;
+  bool _course_enable = false;
+  std::array<double, kNumCourseKinds> _course_difficulty{};
+  std::vector<SimCourseObstacle> _course;
   std::mt19937 _terrain_rng;
   
   // Latest command setting relayed by MotorHW

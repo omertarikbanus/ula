@@ -6,6 +6,7 @@
 #define SIMHW_HH
 
 #include <array>
+#include <vector>
 
 #include "hardware/IMUHW.hh"
 #include "hardware/MotorHW.hh"
@@ -60,6 +61,18 @@ double simHWGetGroundFriction(MdlSimDriver* driver);
 // Bump height (m, peak to peak) of the ground drawn at every later reset;
 // above zero the model needs a height field named "terrain".
 void simHWSetTerrainHeight(MdlSimDriver* driver, double height);
+// An obstacle course ahead of the spawn point instead (FillCourse in
+// RoughTerrain.hh), drawn anew at every later reset. One difficulty per kind,
+// from 0 (level ground) to 1.
+enum SimCourseKind { kRough = 0, kHill, kBlocks, kStairs, kNumCourseKinds };
+struct SimCourseObstacle {
+  int kind = kRough;
+  double x0 = 0.0, x1 = 0.0;  // where it begins and ends
+};
+void simHWSetCourse(MdlSimDriver* driver,
+                    const std::array<double, kNumCourseKinds>& difficulty);
+// The obstacles of the current ground, in order along x.
+std::vector<SimCourseObstacle> simHWGetCourse(MdlSimDriver* driver);
 // Norm of the net contact force on the floating-base body (world frame).
 double simHWGetBaseContactForceNorm(MdlSimDriver* driver);
 MdlSimDriver* simHWGetDriver(rtcore::ModuleManager* mm);

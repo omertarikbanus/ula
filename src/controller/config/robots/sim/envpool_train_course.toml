@@ -1,0 +1,26 @@
+# Training config for the obstacle course (policy family 03, docs/policies.md).
+# The env option terrain_course turns the obstacles on.
+%include envpool_train_v1.toml
+
+[simulation]
+model_path = "/app/src/controller/models/go2/scene_course.xml"
+# A random kick of up to 1 m/s in x and y every 5 s: two per 10 s episode, as
+# many as in Rudin et al. (CoRL 2021), who push every 10 s of a 20 s episode.
+external_force_off_duration = 4.8
+
+[state_estimator]
+# Height measured from the stance feet, not from the world's z = 0.
+state_source = "estimator"
+
+[footstep_planner]
+# Estimate the ground's slope from the stance feet; tilt the trunk with it and
+# place the feet on it.
+follow_ground = true
+
+[rl_command_source]
+# Straight ahead, and fast enough to reach the first obstacle.
+policy_random_vx_min = 0.3
+policy_random_vy_min = 0.0
+policy_random_vy_max = 0.0
+policy_random_yaw_min = 0.0
+policy_random_yaw_max = 0.0
