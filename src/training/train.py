@@ -273,6 +273,10 @@ def parse_args():
     parser.add_argument("--swing-height-action", action="store_true",
                         help="WBC envs: a 26th action sets the swing height, 0.05 "
                              "to 0.25 m (fixed at 0.10 m without it).")
+    parser.add_argument("--bump-reflex", action="store_true",
+                        help="WBC envs: the controller steps high for 2 s after a "
+                             "front foot bumps into something, and one more "
+                             "observation tells the policy how recent that is.")
     return parser.parse_args()
 
 
@@ -339,7 +343,7 @@ def main():
                     raise ValueError("--terrain-max-height is a WBC-env option; "
                                      f"{args.env_name} has no terrain")
                 env_config["terrain_max_height"] = args.terrain_max_height
-            for flag in ("terrain_course", "swing_height_action"):
+            for flag in ("terrain_course", "swing_height_action", "bump_reflex"):
                 if getattr(args, flag):
                     if not wbc_env:
                         raise ValueError(f"{flag} is a WBC-env option")

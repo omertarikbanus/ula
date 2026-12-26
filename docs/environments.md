@@ -35,6 +35,7 @@ Indices are zero-based and inclusive. In all tables the leg order is FR, FL, RR,
 | v2/v3 | 69–80 | `torque`: measured joint torques |
 | v2/v3 | 81–92 | `true_foot`: simulator foot reactions, including lower-leg contacts |
 | v3 | 93–104 | `est_leg`: separate per-leg force estimate from joint disturbances |
+| WBC | last | Only with `--bump-reflex`: share of the [bump reflex](controller.md#estimation-and-control)'s 2 s left, 0 without a recent bump |
 | PD | 0–2, 3–5, 6–8 | Body linear velocity ×2, angular velocity ×0.25, projected gravity |
 | PD | 9–11 | Commands: vx ×2, vy ×2, yaw rate ×0.25 (heading control) |
 | PD | 12–23, 24–35 | Joint positions relative to defaults, joint velocities ×0.05 |
@@ -87,6 +88,7 @@ WBC uses `exp(-penalty)` terms, except action rate, with weights in `quadruped_w
 | Action rate | 0.0025 | Squared action changes; subtract linearly |
 | Phase increment | 0.05 | Deviation from the nominal increment |
 | Action magnitude | 0.05 | Large actions |
+| Swing height | 0.01 | Each 10 cm the policy asks for above 5 cm; subtract linearly. Only with `--swing-height-action` |
 
 WBC also subtracts 1 per radian that a knee is below the lower edge of the middle 90% of
 its joint range (about 0.932 rad). Unhealthy steps get −10; a nonfinite reward ends the
@@ -106,8 +108,8 @@ redraws the field around its spawn. A fall drops it a level; a timeout after tra
 half the commanded distance raises it a level. Passing the top draws a new level uniformly.
 `info["terrain_height"]` and TensorBoard's `rollout/terrain_height_mean` show progression.
 
-For the obstacle course, use `envpool_train_course.toml` with `--terrain-course` and
-`--swing-height-action`. Every episode draws obstacles along +x in random order, with 0.6 m of
+For the obstacle course, use `envpool_train_course.toml` with `--terrain-course`,
+`--swing-height-action` and `--bump-reflex`. Every episode draws obstacles along +x in random order, with 0.6 m of
 level ground before each. At the top level they are:
 
 | Kind | Length | Top level |

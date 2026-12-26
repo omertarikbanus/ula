@@ -14,6 +14,7 @@
 #include "modules/MdlCtGaitScheduler.hh"
 #include "modules/MdlLegController.hh"
 #include "modules/MdlStateEstimator.hh"
+#include "modules/MdlWBIC.hh"
 #include "rtcore/ConfigTable.hh"
 #include "rtcore/ModuleManager.hh"
 
@@ -129,6 +130,13 @@ void MdlFootstepPlanner::update() {
         _stance_center[2] +
         _ground_slope.dot(base_pos.head<2>() - _stance_center.head<2>());
   }
+  float swing_height = residuals.swing_height;
+  if (_bump_reflex) {
+    updateBump_(gait, state.rpy);
+    targets.bump = _bump;
+    constexpr float kReflexHeight = 0.21f;  // clears a 15 cm step
+    if (_bump > 0.0f) swing_height = std::max(swing_height, kReflexHeight);
+  }
 
   for (int leg = 0; leg < kNumLegs; ++leg) {
     const auto& leg_data = leg_controller->datas[leg];
@@ -140,7 +148,7 @@ void MdlFootstepPlanner::update() {
     if (was_in_contact && !leg_in_contact) {
       auto& swing_traj = swing_traj_[leg];
       swing_traj.setInitialPosition(foot_world);
-      swing_traj.setHeight(residuals.swing_height);
+      swing_traj.setHeight(swing_height);
     }
 
     if (!leg_in_contact) {
@@ -219,7 +227,7 @@ void MdlFootstepPlanner::update() {
       }
 
       swing_traj.setFinalPosition(foot_target_world);
-      swing_traj.setHeight(residuals.swing_height);
+      swing_traj.setHeight(swing_height);
       swing_traj.computeSwingTrajectoryBezier(clamped_phase, swing_duration);
 
       const ::Vec3<float>& pos = swing_traj.getPosition();
@@ -282,10 +290,41 @@ void MdlFootstepPlanner::updateGround_(
   if (slope > kMaxSlope) _ground_slope *= kMaxSlope / slope;
 }
 
+// The bump reflex. A front foot that is pushed back in mid-swing has hit
+// something, such as a stair, so for the next two seconds all feet step high.
+// Not while the trunk points down: high steps make the robot tip over there.
+void MdlFootstepPlanner::updateBump_(const GaitSchedule& gait,
+                                     const Vec3<float>& rpy) {
+  constexpr float kReflexTime = 2.0f;       // s
+  constexpr float kBumpForce = 60.0f;       // N
+  constexpr float kMinSwingTime = 0.04f;    // s, to be clear of the lift-off
+  constexpr float kPitchFilterTime = 0.2f;  // s
+  constexpr float kPitchDown = 0.105f;      // rad, 6 degrees
+  const float dt = static_cast<float>(CLOCK_TO_SEC(_mgr->getStepPeriod()));
+  _pitch += dt / kPitchFilterTime * (rpy[1] - _pitch);
+  if (_pitch > kPitchDown) {
+    _bump = 0.0f;
+    return;
+  }
+  _bump = std::max(_bump - dt / kReflexTime, 0.0f);
+  if (!_wbic) return;
+  const std::array<float, 12> force = _wbic->distLegForce();
+  for (int leg = 0; leg < 2; ++leg) {  // the front legs
+    const float swing_time = gait.swing_phase[leg] * gait.swing_duration[leg];
+    if (gait.contact_state[leg] > 0.0f || swing_time < kMinSwingTime) continue;
+    const float back = -(std::cos(rpy[2]) * force[3 * leg] +
+                         std::sin(rpy[2]) * force[3 * leg + 1]);
+    // A foot that lands early is pushed back too, but friction cannot exceed
+    // the upward force; the face of a step pushes back harder than up.
+    if (back > kBumpForce && back > force[3 * leg + 2]) _bump = 1.0f;
+  }
+}
+
 void MdlFootstepPlanner::loadConfig_() {
   rtcore::ConfigTable cfg;
   if (!_mgr || !_mgr->getConfigTable("footstep_planner", cfg)) return;
   _follow_ground = cfg.getBool("follow_ground", false);
+  _bump_reflex = cfg.getBool("bump_reflex", false);
 }
 
 void MdlFootstepPlanner::setDesiredVelocity(const RlDesiredVelocity& desired) {
@@ -313,6 +352,9 @@ void MdlFootstepPlanner::resolveModules_() {
     _state_estimator = dynamic_cast<MdlStateEstimator*>(
         _mgr->findModule(STATEESTIMATOR_NAME, 0));
   }
+  if (!_wbic) {
+    _wbic = dynamic_cast<MdlWBIC*>(_mgr->findModule(WBICMODULE_NAME, 0));
+  }
 }
 
 void MdlFootstepPlanner::reset_() {
@@ -324,6 +366,8 @@ void MdlFootstepPlanner::reset_() {
   }
   _ground_slope.setZero();
   _stance_center.setZero();
+  _bump = 0.0f;
+  _pitch = 0.0f;
   _has_targets = false;
   _has_desired = false;
   _has_residuals = false;

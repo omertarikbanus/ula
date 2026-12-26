@@ -95,6 +95,10 @@ struct FootstepTargets {
   // z = 0) unless [footstep_planner] follow_ground is on.
   Vec2<float> ground_slope = Vec2<float>::Zero();
   float ground_height = 0.0f;
+  // Share of the bump reflex's time left: 1 when a front foot has just hit
+  // something, 0 without a recent bump. Zero unless [footstep_planner]
+  // bump_reflex is on.
+  float bump = 0.0f;
 
   void reset() {
     for (int i = 0; i < 4; ++i) {
@@ -104,6 +108,7 @@ struct FootstepTargets {
     }
     ground_slope.setZero();
     ground_height = 0.0f;
+    bump = 0.0f;
   }
 };
 

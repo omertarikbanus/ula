@@ -10,7 +10,8 @@
 //                             disturbance estimator and the simulator
 //   QuadrupedWBC-v3  105 obs  v2 plus the per-leg force estimate
 //
-// Every wider observation starts with the 54 values of v0.
+// Every wider observation starts with the 54 values of v0. bump_reflex adds one
+// more value at the end of any of them.
 //
 // Input 0 is the user's forward-speed command. Policies of families 00 and 01
 // (docs/policies.md) were trained with their own velocity residual added
@@ -247,7 +248,7 @@ class LocomotionReward {
   // changes and does not hold a residual near zero in steady state.
   //
   // Covers the residual channels: the velocity residuals, per-leg Fx/Fy, the
-  // footstep xy residuals, and the height residual. Two channels are excluded,
+  // footstep xy residuals, and the height residual. Three channels are excluded,
   // for different reasons.
   //
   // Per-leg Fz (5, 8, 11, 14): no neutral value to pull toward. It maps
@@ -255,6 +256,9 @@ class LocomotionReward {
   // support, while 0 commands force_z_max / 2 = 125 N against a 147 N robot --
   // already enough to ride high. Penalising |a| would nominate 125 N as "free"
   // for a reason unconnected to the dynamics.
+  //
+  // Swing height (25, optional): priced by SwingHeightCost; its middle, 15 cm,
+  // is no better than less.
   //
   // Phase delta (kPhaseDeltaIdx): a slow gait is WANTED -- it lowers cost of
   // transport and relaxes the actuators -- and kPhaseDelta already buys it with
@@ -269,7 +273,7 @@ class LocomotionReward {
     mjtNum sq_sum = 0;
     const int n = static_cast<int>(action.size());
     for (int i = 0; i < n; ++i) {
-      if (i == RLConstants::kPhaseDeltaIdx) continue;
+      if (i >= RLConstants::kPhaseDeltaIdx) continue;
       if (i >= 3 && i < 15 && ((i - 3) % 3) == 2) continue;  // per-leg Fz
       sq_sum += action[i] * action[i];
     }
@@ -348,6 +352,10 @@ class QuadrupedWBCEnvFns {
         "terrain_course"_.Bind(false),
         // true -> 26 actions: the last one sets the swing height.
         "swing_height_action"_.Bind(false),
+        // true -> the controller steps high for 2 s after a front foot bumps
+        // into something, and the observation ends with one more value: the
+        // share of those 2 s left. Turns the disturbance estimator on.
+        "bump_reflex"_.Bind(false),
         // Source of inputs 34-37: schedule (the gait schedule), none (zeros),
         // truth (floor force on the foot above kContactForceN) or estimate
         // (hysteresis on distLegForce() world z).
@@ -364,11 +372,12 @@ class QuadrupedWBCEnvFns {
   template <typename Config>
   static decltype(auto) StateSpec(const Config& conf) {
     mjtNum inf = std::numeric_limits<mjtNum>::infinity();
-    const int obs_n = conf["extended_observations"_]
-                          ? (conf["leg_observations"_]
-                                 ? RLConstants::kLegObservationDim
-                                 : RLConstants::kExtendedObservationDim)
-                          : RLConstants::kActorObservationDim;
+    const int obs_n = (conf["extended_observations"_]
+                           ? (conf["leg_observations"_]
+                                  ? RLConstants::kLegObservationDim
+                                  : RLConstants::kExtendedObservationDim)
+                           : RLConstants::kActorObservationDim) +
+                      (conf["bump_reflex"_] ? 1 : 0);
     return MakeDict("obs"_.Bind(Spec<mjtNum>({obs_n}, {-inf, inf})),
                     "info:sim_time"_.Bind(Spec<mjtNum>({-1})),
                     "info:force_onset"_.Bind(Spec<mjtNum>({-1})),
@@ -488,6 +497,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   float contact_est_off_n_{};
   std::array<bool, RLConstants::kNumLegs> contact_est_{};
   bool leg_observations_{false};
+  bool bump_reflex_{false};
   // Terrain curriculum: this robot's bump level, from 0 (flat) to
   // kTerrainLevels - 1 (terrain_max_height), and where its episode started.
   static constexpr int kTerrainLevels = 9;
@@ -496,7 +506,8 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   // The course has a level per obstacle kind instead.
   bool terrain_course_{false};
   std::array<int, kNumCourseKinds> course_levels_{};
-  // The ground as the controller estimates it; zeros unless it follows it.
+  // The ground and the last bump as the controller estimates them; zeros unless
+  // it follows the ground, or has the bump reflex on.
   quadruped::FootstepTargets ground_{};
   std::array<double, 2> episode_start_xy_{};
   std::mt19937 terrain_gen_;
@@ -552,9 +563,14 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       sim_config_path_ = cfg_sim_path;
     }
     sim_config_overlay_ = spec.config["sim_config_overlay"_];
-    if (extended_observations_ || contact_flags_ == ContactFlags::kEstimate) {
+    bump_reflex_ = spec.config["bump_reflex"_];
+    if (bump_reflex_) {
+      sim_config_overlay_ += "\n[footstep_planner]\nbump_reflex = true\n";
+    }
+    if (extended_observations_ || contact_flags_ == ContactFlags::kEstimate ||
+        bump_reflex_) {
       // Appended, never replacing: the caller's overlay carries its push
-      // settings. Observation only; the estimator never changes control.
+      // settings. Only the bump reflex lets the estimator change control.
       sim_config_overlay_ +=
           "\n[state_estimator]\ncontact_consistent_estimator_enable = true\n";
       // The stacked solve only feeds est_foot and est_body.
@@ -915,7 +931,8 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
         base_quat, base_ang_vel, last_action_vector_, prev_action);
 
     bool is_healthy = IsHealthy();
-    mjtNum reward = is_healthy ? reward_result.total - KneeLimitPenalty()
+    mjtNum reward = is_healthy ? reward_result.total - KneeLimitPenalty() -
+                                     SwingHeightCost()
                                : static_cast<mjtNum>(-10.0);
 
     if (!std::isfinite(static_cast<double>(reward))) {
@@ -1108,6 +1125,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
                                             : std::array<float, 12>{});
       }
     }
+    if (bump_reflex_) write_value(static_cast<mjtNum>(ground_.bump));
   }
 
   // legged_gym's joint-limit penalty (dof_pos_limits), knee lower limit only:
@@ -1128,6 +1146,19 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
                         soft_lower - static_cast<mjtNum>(leg_controller->datas[leg].q[2]));
     }
     return kKneeLimitWeight * below;
+  }
+
+  // A small price on the swing height the policy asks for, or it would step high
+  // all the time just in case: 0.01 per 10 cm above the lowest. The bump
+  // reflex's extra lift is free.
+  mjtNum SwingHeightCost() const {
+    if (last_action_vector_.size() <= RLConstants::kActionDim) {
+      return static_cast<mjtNum>(0.0);
+    }
+    return static_cast<mjtNum>(0.01) *
+           (std::clamp(last_action_vector_[RLConstants::kActionDim],
+                       static_cast<mjtNum>(-1.0), static_cast<mjtNum>(1.0)) +
+            static_cast<mjtNum>(1.0));
   }
 
   // Termination is `common_fall_v1`, the rule evaluation scores on and the

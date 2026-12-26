@@ -18,6 +18,7 @@ namespace quadruped {
 class MdlCtGaitScheduler;
 class MdlLegController;
 class MdlStateEstimator;
+class MdlWBIC;
 
 class MdlFootstepPlanner : public rtcore::Module {
  public:
@@ -43,10 +44,12 @@ class MdlFootstepPlanner : public rtcore::Module {
   void loadConfig_();
   void updateGround_(const GaitSchedule& gait,
                      const std::array<Eigen::Vector3f, kNumLegs>& foot_world);
+  void updateBump_(const GaitSchedule& gait, const Vec3<float>& rpy);
 
   MdlCtGaitScheduler* _gait_scheduler = nullptr;
   MdlLegController* _leg_controller_module = nullptr;
   MdlStateEstimator* _state_estimator = nullptr;
+  MdlWBIC* _wbic = nullptr;
 
   RlDesiredVelocity _desired{};
   bool _has_desired = false;
@@ -60,6 +63,12 @@ class MdlFootstepPlanner : public rtcore::Module {
   bool _follow_ground = false;
   Eigen::Vector2f _ground_slope = Eigen::Vector2f::Zero();
   Eigen::Vector3f _stance_center = Eigen::Vector3f::Zero();
+
+  // Bump reflex: the share of its time left (see FootstepTargets) and the
+  // trunk's pitch, smoothed.
+  bool _bump_reflex = false;
+  float _bump = 0.0f;
+  float _pitch = 0.0f;
 
   std::array<float, kNumLegs> prev_contact_state_{{1.f, 1.f, 1.f, 1.f}};
   std::array<FootSwingTrajectory<float>, kNumLegs> swing_traj_{};
