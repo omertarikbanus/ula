@@ -109,8 +109,8 @@ half the commanded distance raises it a level. Passing the top draws a new level
 `info["terrain_height"]` and TensorBoard's `rollout/terrain_height_mean` show progression.
 
 For the obstacle course, use `envpool_train_course.toml` with `--terrain-course`,
-`--swing-height-action` and `--bump-reflex`. Every episode draws obstacles along +x in random order, with 0.6 m of
-level ground before each. At the top level they are:
+`--swing-height-action` and `--bump-reflex`. Every episode draws obstacles along +x in random
+order, with 0.6 m of level ground before each. At the top level they are:
 
 | Kind | Length | Top level |
 |---|---:|---|
@@ -125,17 +125,19 @@ over 5 cm.
 Each robot has a level from 0 (level ground) to 8 for every kind. Crossing an obstacle lifts its
 kind one level, past the top to a random one. A fall on it, or an episode that ends there with less
 than half the commanded distance covered, drops its kind one level. TensorBoard shows them as
-`rollout/level_<kind>_mean`; robots that never fail average 5.3. The config walks straight ahead at 0.3–1 m/s, uses the foot-based
-state estimate and turns on [ground following](controller.md#estimation-and-control). Height,
-vertical speed and tilt in the reward then count from the estimated ground.
+`rollout/level_<kind>_mean`; robots that never fail average 5.3.
+
+The config walks straight ahead at 0.3–1 m/s, uses the foot-based state estimate and turns on
+[ground following](controller.md#estimation-and-control). Height, vertical speed and tilt in the
+reward then count from the estimated ground.
 
 ## Training disturbances
 
 The simulator uses a single scheduler (see [disturbance convention](evaluation.md#disturbance-convention)).
 `envpool_train_v1.toml` selects additive XY velocity kicks up to 1 m/s per axis, with nominal
 0.8 s between kicks. `envpool_train_course.toml` spaces the same kicks 5 s apart: two per episode,
-as in Rudin et al., who push every 10 s of a 20 s episode. The `ramp123` configs draw one of six signed directions and sample up
-to a common ceiling of 1, 2 or 3 m/s; the no-force probability is 0.2 and the pulse period is
+as in Rudin et al., who push every 10 s of a 20 s episode.
+The `ramp123` configs draw one of six signed directions and sample up to a common ceiling of 1, 2 or 3 m/s; the no-force probability is 0.2 and the pulse period is
 1.6 s (0.2 on plus 1.4 off). Count the first kick from the gait onset, not from reset time.
 The intended boundaries are 8.1 M and 24.3 M aggregate policy steps on an 85 M run. The
 driver counts accumulated simulated time per environment across episodes; the TOML uses

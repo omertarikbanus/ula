@@ -137,8 +137,8 @@ class RLPipelineRuntime {
   // Seconds per control tick (one stepFrame()).
   double stepPeriodSeconds() const;
 
-  // Slope and height of the ground as the footstep planner estimates them; zero
-  // unless [footstep_planner] follow_ground is on.
+  // The footstep planner's foot targets, with its estimate of the ground and the
+  // last bump.
   quadruped::FootstepTargets footstepTargets() const;
 
   const quadruped::StateEstimate<float>& stateEstimate() const {

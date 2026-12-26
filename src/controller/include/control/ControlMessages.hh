@@ -91,7 +91,7 @@ struct FootstepTargets {
   Vec3<float> vFoot_des[4];
   Vec3<float> aFoot_des[4];
   // The ground under the robot, fitted to the stance feet: its rise per metre
-  // along world x and y, and its height below the trunk. Zero (flat ground at
+  // along world x and y, and its height under the trunk. Zero (flat ground at
   // z = 0) unless [footstep_planner] follow_ground is on.
   Vec2<float> ground_slope = Vec2<float>::Zero();
   float ground_height = 0.0f;
