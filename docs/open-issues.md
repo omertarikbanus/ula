@@ -91,11 +91,6 @@ not part of the repository.
   the MPC reference starts at measured heading. This can oppose a turn command.
   Code inspection; the forward push grid does not exercise it. The WBC policy supplies
   measured heading through its own locomotion-state module.
-- **Course edges are slanted in training:** the height field spreads a step's face over 5 cm (72° at
-  15 cm), while the exam courses have vertical faces. `261226_course-bump_s0` crosses 15 cm stairs
-  with slanted edges in 92% of runs and with vertical ones in 40%, falling onto its belly while
-  climbing. A mean level near 5.3 of 8 is what robots that never fail show, because passing the top
-  level sends them to a random one, so the curriculum cannot reveal the gap.
 - **Joint-limit forces and late swing targets:** the Epsilon seeds ride the HR knee near
   its limit for 94–98% of measured stance; the estimator lacks the resulting limit
   torque. Recorded force bias is ~100 N. The mirrored-policy test moves the limp to HL.

@@ -2178,10 +2178,13 @@ void MdlSimDriver::setCourse(
   constexpr double kHighest = 0.90;  // top of the stairs at difficulty 1
   if (_terrain_hfield < 0 ||
       _model->geom_pos[3 * _terrain_geom + 2] +
-              _model->hfield_size[4 * _terrain_hfield + 2] < kHighest) {
+              _model->hfield_size[4 * _terrain_hfield + 2] < kHighest ||
+      quadruped::CourseBoxes(_model).size() < quadruped::kCourseBoxes ||
+      !(_model->opt.disableflags & mjDSBL_MIDPHASE)) {
     throw std::invalid_argument(
         "the obstacle course needs a height field named 'terrain' that reaches "
-        "0.9 m, such as models/go2/scene_course.xml");
+        "0.9 m, boxes for the blocks and stairs, and the midphase disabled, as in "
+        "models/go2/scene_course.xml");
   }
   _course_enable = true;
   _course_difficulty = difficulty;

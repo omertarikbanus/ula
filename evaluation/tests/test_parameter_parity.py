@@ -106,7 +106,7 @@ def test_controller_mu_is_configured_with_margin():
 
 @pytest.mark.parametrize("scene, ground", [("scene.xml", ["floor"]),
                                            ("scene_rough.xml", ["floor", "terrain"]),
-                                           ("scene_course.xml", ["floor", "terrain"])])
+                                           ("scene_course.xml", ["floor", "terrain", "box"])])
 def test_sim_friction_is_explicit_on_both_contact_surfaces(scene, ground):
     """Both contact surfaces must state the plant friction explicitly."""
     frictions = configscan.mjcf_geom_frictions(MODEL_DIR / "robot.xml")

@@ -3,7 +3,8 @@
 // within +-h/2 in 1 cm steps, the square around the spawn point is level,
 // every call draws a new ground, and height 0 is level everywhere.
 // FillCourse on its scene: every kind appears, starts and ends level, and has
-// the height the difficulty asks for.
+// the height the difficulty asks for; stairs rise vertically, and the robot
+// touches every step it is lowered onto.
 #include <mujoco/mujoco.h>
 
 #include <cassert>
@@ -24,6 +25,22 @@ double RayHeight(const mjModel* m, mjData* d, double x, double y, int* geom) {
   const mjtNum from[3] = {x + 1e-3, y + 1e-3, 1.0};
   const mjtNum down[3] = {0.0, 0.0, -1.0};
   return 1.0 - mj_ray(m, d, from, down, nullptr, 1, -1, geom, nullptr);
+}
+
+// Whether the robot, dropped to trunk height z at x, touches a box.
+bool TouchesBox(const mjModel* m, mjData* d, double x, double z) {
+  d->qpos[0] = x;
+  d->qpos[1] = 0.4;
+  d->qpos[2] = z;
+  mj_forward(m, d);
+  bool touches = false;
+  for (int c = 0; c < d->ncon; ++c) {
+    touches |= m->geom_type[d->contact[c].geom1] == mjGEOM_BOX ||
+               m->geom_type[d->contact[c].geom2] == mjGEOM_BOX;
+  }
+  d->qpos[0] = -100.0;
+  mj_forward(m, d);
+  return touches;
 }
 
 void TestCourse() {
@@ -57,7 +74,7 @@ void TestCourse() {
       for (double x = o.x0; x < o.x1; x += 0.05) {
         for (double y = -2.5; y < 2.5; y += 0.1) {
           highest = std::max(highest, RayHeight(m, d, x, y, &hit));
-          assert(hit == geom);
+          assert(hit == geom || m->geom_type[hit] == mjGEOM_BOX);
         }
       }
       const double want = o.kind == kHill
@@ -70,7 +87,12 @@ void TestCourse() {
           const double z = level * 0.15 * (i + 1);
           assert(std::abs(RayHeight(m, d, o.x0 + 0.3 * i + 0.15, 0.4, &hit) - z) < 1e-6);
           assert(std::abs(RayHeight(m, d, o.x1 - 0.3 * i - 0.15, 0.4, &hit) - z) < 1e-6);
+          // 2 mm in front of the step the ground is still that of the one below.
+          assert(std::abs(RayHeight(m, d, o.x0 + 0.3 * i - 3e-3, 0.4, &hit) -
+                          (z - level * 0.15)) < 1e-6);
+          assert(TouchesBox(m, d, o.x0 + 0.3 * i + 0.15, z));
         }
+        assert(!TouchesBox(m, d, o.x0 + 2.3, level * 0.9 + 0.6));
       }
       ++seen[o.kind];
       before = o.x1 + 0.06;
@@ -80,6 +102,7 @@ void TestCourse() {
   assert(seen.size() == kNumCourseKinds);
   quadruped::FillCourse(m, hfield, geom, {}, spawn_x, rng);
   for (int i = 0; i < m->nhfielddata; ++i) assert(m->hfield_data[i] == 0.0f);
+  for (int g : quadruped::CourseBoxes(m)) assert(m->geom_pos[3 * g + 2] < -5.0);
   mj_deleteData(d);
   mj_deleteModel(m);
 }

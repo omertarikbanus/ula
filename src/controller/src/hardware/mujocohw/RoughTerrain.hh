@@ -46,8 +46,21 @@ inline void FillRoughTerrain(mjModel* m, int hfield, int geom, double height,
   }
 }
 
+// The obstacle course's blocks and steps: world boxes of the scene.
+constexpr int kCourseBlocks = 144;
+constexpr int kCourseSteps = 6;
+constexpr int kCourseBoxes = kCourseBlocks + kCourseSteps;
+
+inline std::vector<int> CourseBoxes(const mjModel* m) {
+  std::vector<int> boxes;
+  for (int g = 0; g < m->ngeom; ++g) {
+    if (m->geom_bodyid[g] == 0 && m->geom_type[g] == mjGEOM_BOX) boxes.push_back(g);
+  }
+  return boxes;
+}
+
 // An obstacle course along +x: rough tiles, a hill, blocks and stairs, one
-// after the other in random order until the field ends, with 0.6 m of level
+// after the other in random order, as many as fit the field, with 0.6 m of level
 // ground before each. The kinds follow Rudin et al. (CoRL 2021). difficulty
 // scales each kind from 0 (level) to 1:
 //
@@ -55,6 +68,11 @@ inline void FillRoughTerrain(mjModel* m, int hfield, int geom, double height,
 //   hill    5 m    20 degrees up over 2 m, 1 m top, down again
 //   blocks  3 m    overlapping blocks of 0.25-0.6 m, up to 20 cm high
 //   stairs  4.6 m  six 15 cm steps with 0.3 m treads, 1.6 m top, down again
+//
+// Rough tiles and the hill are drawn in the height field. Blocks and stairs are
+// the scene's kCourseBoxes world boxes, moved into place, because a height field
+// would slant their faces. Moving world geoms leaves MuJoCo's static bounding
+// volumes stale, so the scene must disable the midphase.
 //
 // Same requirements on the geom as FillRoughTerrain; the ground starts at
 // z = 0 and never goes below it. Returns the obstacles in order.
@@ -90,14 +108,27 @@ inline std::vector<SimCourseObstacle> FillCourse(
       }
     }
   };
-  const double y0 = pos[1] - size[1], y1 = pos[1] + size[1];
+  // Unused boxes wait far below the ground.
+  std::vector<int> boxes = CourseBoxes(m);
+  for (int g : boxes) m->geom_pos[3 * g + 2] = -10.0;
+  auto place = [&](double x0, double x1, double y0, double y1, double z) {
+    if (z < 1e-3) return;
+    const int g = boxes.back();
+    boxes.pop_back();
+    const mjtNum half[3] = {(x1 - x0) / 2, (y1 - y0) / 2, 0.5};
+    const mjtNum center[3] = {(x0 + x1) / 2, (y0 + y1) / 2, z - half[2]};
+    std::copy_n(center, 3, m->geom_pos + 3 * g);
+    std::copy_n(half, 3, m->geom_size + 3 * g);
+    std::copy_n(half, 3, m->geom_aabb + 6 * g + 3);
+    m->geom_rbound[g] = std::hypot(half[0], half[1], half[2]);
+  };
 
+  const double y0 = pos[1] - size[1], y1 = pos[1] + size[1];
   std::vector<SimCourseObstacle> course;
   std::array<int, kNumCourseKinds> order = {kRough, kHill, kBlocks, kStairs};
+  std::shuffle(order.begin(), order.end(), rng);
   double x = spawn_x + kGap;
-  for (int i = 0;; ++i) {
-    if (i % kNumCourseKinds == 0) std::shuffle(order.begin(), order.end(), rng);
-    const int kind = order[i % kNumCourseKinds];
+  for (int kind : order) {
     const double d = std::clamp(difficulty[kind], 0.0, 1.0);
     const double end = x + kLength[kind];
     if (end > left + 2.0 * size[0]) break;
@@ -117,15 +148,14 @@ inline std::vector<SimCourseObstacle> FillCourse(
         if (run > 0.0) raise(cx, cx, y0, y1, run * rise);
       }
     } else if (kind == kBlocks) {
-      const int count = static_cast<int>(8.0 * (end - x) * (y1 - y0));
-      for (int b = 0; b < count; ++b) {
+      for (int b = 0; b < kCourseBlocks; ++b) {
         const double bx = uniform(x, end - 0.6), by = uniform(y0, y1);
-        raise(bx, bx + uniform(0.25, 0.6), by, by + uniform(0.25, 0.5),
+        place(bx, bx + uniform(0.25, 0.6), by, by + uniform(0.25, 0.5),
               d * uniform(0.05, 0.20));
       }
     } else {
-      for (int step = 0; step < 6; ++step) {
-        raise(x + 0.3 * step, end - 0.3 * step, y0, y1, d * 0.15 * (step + 1));
+      for (int step = 0; step < kCourseSteps; ++step) {
+        place(x + 0.3 * step, end - 0.3 * step, y0, y1, d * 0.15 * (step + 1));
       }
     }
     course.push_back({kind, x, end});
