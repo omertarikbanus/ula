@@ -106,6 +106,9 @@ public:
   // An obstacle course at every later reset; needs scene_course.xml.
   void setCourse(const std::array<double, kNumCourseKinds>& difficulty);
   const std::vector<SimCourseObstacle>& course() const { return _course; }
+  // True height of the ground at each world (x, y).
+  std::vector<double> groundHeights(
+      const std::vector<std::array<double, 2>>& xy) const;
 
   /** Restrict whether TOML-enabled video recording can be used. */
   void setAllowVideoRecord(bool allow) { _allow_video_record = allow; }

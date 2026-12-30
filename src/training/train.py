@@ -13,7 +13,7 @@ import torch as th
 from stable_baselines3.common.callbacks import BaseCallback, CallbackList
 from stable_baselines3.common.vec_env import VecMonitor, VecNormalize
 from stable_baselines3.common.evaluation import evaluate_policy
-from stable_baselines3.common.utils import get_schedule_fn
+from stable_baselines3.common.utils import LinearSchedule, get_schedule_fn
 
 from common import (
     setup_environment,
@@ -27,8 +27,14 @@ from common.provenance import provenance
 from common.run_record import RunRecord
 from common.parallel_ppo import learn_overlapped
 
-# Force PyTorch to use one thread (for speed)
+# One PyTorch thread unless --torch-threads says otherwise (for speed)
 th.set_num_threads(1)
+
+# Lengths of the parts of the WBC environments' observation (RLConstants in
+# quadruped_wbc.h): the critic's truth at the end, and one frame of history
+# without the bump input and the action.
+PRIVILEGED_DIM = 60
+HISTORY_INPUTS = 38
 
 MONITOR_INFO_KEYWORDS = ("is_timeout", "is_fall", "force_direction", "force_onset", "force_requested_impulse")
 
@@ -120,17 +126,68 @@ class ActionStdLoggingCallback(BaseCallback):
         return True
 
 
-class LogStdClampCallback(BaseCallback):
-    """Project log_std after every optimizer step, including the final update."""
+class HistoryPredictionCallback(BaseCallback):
+    """After every PPO update, train the history encoder to predict the critic's
+    privileged inputs (ground, true velocity, foot forces) on the same rollout.
 
-    def __init__(self, std_min: float, std_max: float):
+    One pass over the data; the encoder moves at PPO's learning rate. Logs the
+    share of each group's variance that is predicted, before the pass.
+    """
+
+    BATCH = 1024
+    GROUPS = {"ground": slice(0, 45), "velocity": slice(45, 48), "forces": slice(48, 60)}
+
+    def _on_training_start(self) -> None:
+        self._encoder = self.model.policy.mlp_extractor.history_encoder
+        head = list(self._encoder.predict.parameters())
+        body = [p for n, p in self._encoder.named_parameters() if not n.startswith("predict.")]
+        self._optimizer = th.optim.Adam([{"params": body, "lr": 0.0}, {"params": head, "lr": 1e-3}])
+        self._rng = np.random.default_rng(self.model.seed)
+
+    def _on_rollout_end(self) -> None:
+        extractor = self.model.policy.mlp_extractor
+        obs = self.model.rollout_buffer.observations
+        obs = obs.reshape(-1, obs.shape[-1])
+        self._optimizer.param_groups[0]["lr"] = self.model.lr_schedule(
+            self.model._current_progress_remaining)
+        order = self._rng.permutation(len(obs))
+        errors, targets = [], []
+        for start in range(0, len(obs), self.BATCH):
+            batch = th.as_tensor(obs[order[start:start + self.BATCH]], device=self.model.device)
+            target = batch[:, extractor.history_end:]
+            error = self._encoder.predict(extractor.encode_history(batch)) - target
+            self._optimizer.zero_grad()
+            error.square().mean().backward()
+            self._optimizer.step()
+            errors.append(error.detach().square().mean(0))
+            targets.append(target)
+        variance = th.cat(targets).var(0) + 1e-8
+        explained = 1.0 - th.stack(errors).mean(0) / variance
+        for name, part in self.GROUPS.items():
+            self.logger.record(f"train/history_explains_{name}", float(explained[part].mean()))
+
+    def _on_step(self) -> bool:
+        return True
+
+
+class LogStdClampCallback(BaseCallback):
+    """Project log_std after every optimizer step, including the final update.
+
+    With std_final the ceiling falls linearly from std_max to it over the run.
+    """
+
+    def __init__(self, std_min: float, std_max: float, std_final: float = None):
         super().__init__()
         if not 0 < std_min <= std_max or not np.isfinite(std_max):
             raise ValueError("std bounds require 0 < std_min <= std_max < infinity")
         self._hook = None
         self.log_min = float(np.log(std_min))
         self.log_max = float(np.log(std_max))
-        self._warned = False
+        if std_final is not None and not std_min <= std_final <= std_max:
+            raise ValueError("std_final must be between std_min and std_max")
+        self._std_max, self._std_final = std_max, std_final
+        # A falling ceiling is meant to be hit.
+        self._warned = std_final is not None
 
     def _clamp(self) -> None:
         log_std = getattr(self.model.policy, "log_std", None)
@@ -139,6 +196,10 @@ class LogStdClampCallback(BaseCallback):
                 logging.warning("policy has no log_std; std clamp inactive")
                 self._warned = True
             return
+        if self._std_final is not None:
+            left = self.model._current_progress_remaining
+            self.log_max = float(np.log(
+                self._std_final + left * (self._std_max - self._std_final)))
         with th.no_grad():
             if not th.isfinite(log_std).all():
                 raise FloatingPointError("non-finite policy log_std")
@@ -203,6 +264,10 @@ def parse_args():
     parser.add_argument("--num-threads", type=int, default=0, metavar="N",
                         help="EnvPool worker threads; 0 (default) lets EnvPool "
                              "choose min(num_envs, available CPUs)")
+    parser.add_argument("--torch-threads", type=int, default=1, metavar="N",
+                        help="Threads per PyTorch operation (default 1, fastest for the "
+                             "small networks). With --history-frames use 8, and that "
+                             "many fewer --num-threads.")
     parser.add_argument("--parallel-mode", action=argparse.BooleanOptionalAction, default=True,
                         help="Learn from each rollout in a background thread while the "
                              "next rollout is collected; the collecting policy is one "
@@ -225,11 +290,18 @@ def parse_args():
     parser.add_argument("--checkpoint-freq", type=int, default=2_000_000, help="Save a checkpoint every N timesteps as <model-save-path>_ckpt_<steps> (0 disables). Kept for the whole run: checkpoint history cannot be recovered afterwards.")
     parser.add_argument("--learning-rate", type=float, default=None,
                         help="Override the default learning rate (1e-5)")
+    parser.add_argument("--learning-rate-final", type=float, default=None,
+                        help="Lower the learning rate linearly to this value over "
+                             "--total-timesteps (default: constant). Needs "
+                             "--learning-rate.")
     parser.add_argument("--std-max", type=float, default=0.30, metavar="STD",
                         help="Ceiling on the policy action std, applied after every "
                              "optimizer step (default 0.30). Without it a large "
                              "--ent-coef can grow the std without limit while "
                              "approx_kl stays small. 0 disables.")
+    parser.add_argument("--std-final", type=float, default=None, metavar="STD",
+                        help="Lower the ceiling linearly from --std-max to this value "
+                             "over --total-timesteps (default: constant).")
     parser.add_argument("--std-min", type=float, default=0.05, metavar="STD",
                         help="Floor on the policy action std (default 0.05, the "
                              "log_std_init value). Stops entropy collapse.")
@@ -277,6 +349,14 @@ def parse_args():
                         help="WBC envs: the controller steps high for 2 s after a "
                              "front foot bumps into something, and one more "
                              "observation tells the policy how recent that is.")
+    parser.add_argument("--privileged-critic", action="store_true",
+                        help="WBC envs: only the critic also sees the true ground "
+                             "heights around the robot, velocity and foot forces.")
+    parser.add_argument("--history-frames", type=int, default=0, metavar="N",
+                        help="WBC envs: the policy also sees N past frames of its "
+                             "inputs and actions, 20 ms apart, through a small "
+                             "convolutional network that learns to predict the "
+                             "critic's inputs. Needs --privileged-critic.")
     return parser.parse_args()
 
 
@@ -290,6 +370,7 @@ def end_like_ctrl_c(signum, frame):
 def main():
     # Parse command-line arguments
     args = parse_args()
+    th.set_num_threads(args.torch_threads)
     # Before anything is written: the run directory holds the earlier run's record.
     if (Path(f"{args.model_save_path}.zip").exists()
             and not (args.force_new or args.continue_training)):
@@ -300,6 +381,12 @@ def main():
         raise ValueError(
             "--obs-blocks/--contact-flags require --env-name QuadrupedWBC-v2 "
             f"or QuadrupedWBC-v3, got {args.env_name}")
+    if args.history_frames and not args.privileged_critic:
+        raise SystemExit("--history-frames needs --privileged-critic")
+    if args.learning_rate_final is not None and args.learning_rate is None:
+        raise SystemExit("--learning-rate-final needs --learning-rate")
+    if args.std_final is not None and not args.std_max:
+        raise SystemExit("--std-final needs --std-max")
     # With terrain on, also log the bump height episodes ran on
     # (rollout/terrain_height_mean): the curriculum's progress.
     monitor_keywords = MONITOR_INFO_KEYWORDS + (
@@ -348,6 +435,12 @@ def main():
                     if not wbc_env:
                         raise ValueError(f"{flag} is a WBC-env option")
                     env_config[flag] = True
+            for key, value in (("history_frames", args.history_frames),
+                               ("privileged_observations", args.privileged_critic)):
+                if value:
+                    if not wbc_env:
+                        raise ValueError(f"{key} is a WBC-env option")
+                    env_config[key] = value
             if args.num_threads > 0:
                 env_config["num_threads"] = args.num_threads
                 logging.info("EnvPool worker threads overridden to %d",
@@ -386,7 +479,12 @@ def main():
         env = VecNormalize(env, norm_obs=True, norm_reward=True, clip_reward=10.0)
 
         # Create policy kwargs using our utility function
-        policy_kwargs = create_policy_kwargs(int(env.observation_space.shape[0]))
+        frame_dim = (HISTORY_INPUTS + args.bump_reflex + env.action_space.shape[0]
+                     if args.history_frames else 0)
+        actor_obs_dim = (int(env.observation_space.shape[0])
+                         - args.history_frames * frame_dim
+                         - (PRIVILEGED_DIM if args.privileged_critic else 0))
+        policy_kwargs = create_policy_kwargs(actor_obs_dim, args.history_frames, frame_dim)
         if args.std_init is not None:
             if args.std_init <= 0:
                 raise SystemExit("--std-init must be positive")
@@ -404,8 +502,10 @@ def main():
         # create_or_load_model sets FIXED_LEARNING_RATE on new and resumed models.
         if args.learning_rate is not None:
             logging.info("Overriding learning rate: %g", args.learning_rate)
-            model.learning_rate = args.learning_rate
-            model.lr_schedule = get_schedule_fn(args.learning_rate)
+            model.learning_rate = (
+                args.learning_rate if args.learning_rate_final is None
+                else LinearSchedule(args.learning_rate, args.learning_rate_final, 1.0))
+            model.lr_schedule = get_schedule_fn(model.learning_rate)
             for param_group in model.policy.optimizer.param_groups:
                 param_group["lr"] = args.learning_rate
 
@@ -421,10 +521,14 @@ def main():
         # clamping belong to it.
         callbacks = [EpisodeInfoLoggingCallback(monitor_keywords)]
         learner_callbacks = [ActionStdLoggingCallback()]
+        if args.history_frames:
+            learner_callbacks.append(HistoryPredictionCallback())
         if args.std_max and args.std_max > 0:
-            learner_callbacks.append(LogStdClampCallback(args.std_min, args.std_max))
-            logging.info("Action std clamped to [%g, %g] after every optimizer step",
-                         args.std_min, args.std_max)
+            learner_callbacks.append(
+                LogStdClampCallback(args.std_min, args.std_max, args.std_final))
+            logging.info("Action std clamped to [%g, %g] after every optimizer step%s",
+                         args.std_min, args.std_max,
+                         f", ceiling falling to {args.std_final:g}" if args.std_final else "")
         else:
             logging.warning("Action std clamp DISABLED (--std-max 0); nothing "
                             "bounds log_std during training.")

@@ -57,6 +57,18 @@ struct RLConstants {
   static constexpr int kExtendedObservationDim = 93;
   // v3: v2, then est_leg (12).
   static constexpr int kLegObservationDim = 105;
+  // One past frame of history_frames: inputs 1-8 (velocities, roll, pitch),
+  // 10-37 (joints, contact flags) and 50-51 (gait phase), the bump input if
+  // there is one, then the action that led to the frame. Frames are 20 ms apart.
+  static constexpr int kHistoryInputs = 38;
+  static constexpr int kHistoryStride = 2;
+  static constexpr int kMaxHistoryFrames = 100;
+  // privileged_observations: the trunk's true height over the ground at 15 x 3
+  // points (0.4 m behind to 1.0 m ahead of it, along its heading, and 0.17 m to
+  // each side), its true body-frame velocity (3), the true foot forces (12).
+  static constexpr int kGroundPointsX = 15;
+  static constexpr int kGroundPointsY = 3;
+  static constexpr int kPrivilegedDim = kGroundPointsX * kGroundPointsY + 15;
 };
 
 // The blocks of the v2/v3 tail, in observation order. `obs_blocks` is a comma
@@ -356,6 +368,11 @@ class QuadrupedWBCEnvFns {
         // into something, and the observation ends with one more value: the
         // share of those 2 s left. Turns the disturbance estimator on.
         "bump_reflex"_.Bind(false),
+        // Above 0, that many past frames follow the policy's inputs, oldest
+        // first and 20 ms apart; the last one is the current tick's.
+        "history_frames"_.Bind(0),
+        // true -> the observation ends with simulator truth, for the critic.
+        "privileged_observations"_.Bind(false),
         // Source of inputs 34-37: schedule (the gait schedule), none (zeros),
         // truth (floor force on the foot above kContactForceN) or estimate
         // (hysteresis on distLegForce() world z).
@@ -370,6 +387,11 @@ class QuadrupedWBCEnvFns {
         "healthy_z_min"_.Bind(0.20), "healthy_z_max"_.Bind(0.75));
   }
   template <typename Config>
+  static int HistoryFrameDim(const Config& conf) {
+    return RLConstants::kHistoryInputs + (conf["bump_reflex"_] ? 1 : 0) +
+           RLConstants::kActionDim + (conf["swing_height_action"_] ? 1 : 0);
+  }
+  template <typename Config>
   static decltype(auto) StateSpec(const Config& conf) {
     mjtNum inf = std::numeric_limits<mjtNum>::infinity();
     const int obs_n = (conf["extended_observations"_]
@@ -377,7 +399,11 @@ class QuadrupedWBCEnvFns {
                                   ? RLConstants::kLegObservationDim
                                   : RLConstants::kExtendedObservationDim)
                            : RLConstants::kActorObservationDim) +
-                      (conf["bump_reflex"_] ? 1 : 0);
+                      (conf["bump_reflex"_] ? 1 : 0) +
+                      conf["history_frames"_] * HistoryFrameDim(conf) +
+                      (conf["privileged_observations"_]
+                           ? RLConstants::kPrivilegedDim
+                           : 0);
     return MakeDict("obs"_.Bind(Spec<mjtNum>({obs_n}, {-inf, inf})),
                     "info:sim_time"_.Bind(Spec<mjtNum>({-1})),
                     "info:force_onset"_.Bind(Spec<mjtNum>({-1})),
@@ -498,6 +524,10 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   std::array<bool, RLConstants::kNumLegs> contact_est_{};
   bool leg_observations_{false};
   bool bump_reflex_{false};
+  int history_frames_{0};
+  int history_frame_dim_{0};
+  std::vector<mjtNum> history_;  // every tick's frame, oldest first
+  bool privileged_observations_{false};
   // Terrain curriculum: this robot's bump level, from 0 (flat) to
   // kTerrainLevels - 1 (terrain_max_height), and where its episode started.
   static constexpr int kTerrainLevels = 9;
@@ -564,6 +594,12 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     }
     sim_config_overlay_ = spec.config["sim_config_overlay"_];
     bump_reflex_ = spec.config["bump_reflex"_];
+    privileged_observations_ = spec.config["privileged_observations"_];
+    history_frames_ = spec.config["history_frames"_];
+    if (history_frames_ < 0 || history_frames_ > RLConstants::kMaxHistoryFrames) {
+      throw std::invalid_argument("history_frames must be between 0 and 100");
+    }
+    history_frame_dim_ = QuadrupedWBCEnvFns::HistoryFrameDim(spec.config);
     if (bump_reflex_) {
       sim_config_overlay_ += "\n[footstep_planner]\nbump_reflex = true\n";
     }
@@ -792,6 +828,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     }
     last_action_vector_.clear();
     prev_action_vector_.clear();
+    history_.clear();
     last_penalties_.fill(static_cast<mjtNum>(0.0));
     last_term_rewards_.fill(static_cast<mjtNum>(0.0));
     contact_est_.fill(false);
@@ -1128,6 +1165,65 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     if (bump_reflex_) write_value(static_cast<mjtNum>(ground_.bump));
   }
 
+  // Adds this tick's frame to the history and writes the frames the policy
+  // sees. A new episode starts as if the robot had always stood like this.
+  void WriteHistory(const mjtNum* policy_obs, std::size_t policy_n, mjtNum* out) {
+    std::vector<mjtNum> frame;
+    frame.reserve(history_frame_dim_);
+    frame.insert(frame.end(), policy_obs + 1, policy_obs + 9);
+    frame.insert(frame.end(), policy_obs + 10, policy_obs + 38);
+    frame.insert(frame.end(), policy_obs + 50, policy_obs + 52);
+    if (bump_reflex_) frame.push_back(policy_obs[policy_n - 1]);
+    frame.insert(frame.end(), last_action_vector_.begin(), last_action_vector_.end());
+    frame.resize(history_frame_dim_, static_cast<mjtNum>(0.0));  // no action yet
+    const std::size_t ticks =
+        (history_frames_ - 1) * RLConstants::kHistoryStride + 1;
+    if (history_.empty()) {
+      for (std::size_t i = 0; i < ticks; ++i) {
+        history_.insert(history_.end(), frame.begin(), frame.end());
+      }
+    } else {
+      history_.erase(history_.begin(), history_.begin() + history_frame_dim_);
+      history_.insert(history_.end(), frame.begin(), frame.end());
+    }
+    for (int i = 0; i < history_frames_; ++i) {
+      std::copy_n(history_.begin() +
+                      i * RLConstants::kHistoryStride * history_frame_dim_,
+                  history_frame_dim_, out + i * history_frame_dim_);
+    }
+  }
+
+  // Simulator truth for the critic, see kPrivilegedDim.
+  void WritePrivileged(const SimRobotState& truth,
+                       const std::array<float, 12>& foot_forces, mjtNum* out) const {
+    const Eigen::Matrix3d to_world =
+        Eigen::Quaterniond(truth.base_quat_wxyz[0], truth.base_quat_wxyz[1],
+                           truth.base_quat_wxyz[2], truth.base_quat_wxyz[3])
+            .normalized()
+            .toRotationMatrix();
+    const double yaw = std::atan2(to_world(1, 0), to_world(0, 0));
+    std::vector<std::array<double, 2>> xy;
+    for (int i = 0; i < RLConstants::kGroundPointsX; ++i) {
+      for (int j = 0; j < RLConstants::kGroundPointsY; ++j) {
+        const double ahead = -0.4 + 0.1 * i, side = 0.17 * (j - 1);
+        xy.push_back({truth.base_pos[0] + std::cos(yaw) * ahead - std::sin(yaw) * side,
+                      truth.base_pos[1] + std::sin(yaw) * ahead + std::cos(yaw) * side});
+      }
+    }
+    for (double z : runtime_->groundHeights(xy)) {
+      *out++ = std::clamp(truth.base_pos[2] - z, -1.0, 2.0);
+    }
+    const Eigen::Vector3d v =
+        to_world.transpose() * Eigen::Map<const Eigen::Vector3d>(truth.lin_vel_world);
+    out = std::copy_n(v.data(), 3, out);
+    for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
+      const Eigen::Vector3d f =
+          to_world.transpose() *
+          Eigen::Map<const Eigen::Vector3f>(&foot_forces[3 * leg]).cast<double>();
+      for (int axis = 0; axis < 3; ++axis) *out++ = std::clamp(f[axis], -500.0, 500.0);
+    }
+  }
+
   // legged_gym's joint-limit penalty (dof_pos_limits), knee lower limit only:
   // 1.0 per rad that a knee is below the soft limit, the edge of the middle
   // 90 % of the URDF knee range. Zero for a policy that stays clear of it.
@@ -1329,9 +1425,17 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     auto obs_array = state["obs"_];
     auto* obs = static_cast<mjtNum*>(obs_array.Data());
 
-    FillObservation(obs, obs_array.size, foot_forces, contact_true);
+    // The policy's inputs, its history, then the critic's truth.
+    const std::size_t history_n = history_frames_ * history_frame_dim_;
+    const std::size_t truth_n =
+        privileged_observations_ ? RLConstants::kPrivilegedDim : 0;
+    const std::size_t policy_n = obs_array.size - history_n - truth_n;
+    FillObservation(obs, policy_n, foot_forces, contact_true);
+    if (truth_n > 0) WritePrivileged(truth, foot_forces, obs + policy_n + history_n);
     bool invalid_obs = false;
     for (std::size_t idx = 0; idx < obs_array.size; ++idx) {
+      if (idx == policy_n) idx += history_n;  // written below from checked values
+      if (idx == obs_array.size) break;
       if (!std::isfinite(static_cast<double>(obs[idx]))) {
         obs[idx] = 0.0;
         invalid_obs = true;
@@ -1340,6 +1444,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     if (invalid_obs && env_id_ == 0) {
       std::cerr << "[QuadrupedWBCEnv] Non-finite observation detected; replaced with zeros." << std::endl;
     }
+    if (history_n > 0) WriteHistory(obs, policy_n, obs + policy_n);
     obs_array.Assign(obs, obs_array.size);
 
     state["info:x_position"_] = truth.base_pos[0];
@@ -1347,7 +1452,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     state["info:x_velocity"_] = truth.lin_vel_world[0];
     state["info:y_velocity"_] = truth.lin_vel_world[1];
 
-    PublishDebugFrame(obs, obs_array.size, reward, ctrl_cost, healthy_reward);
+    PublishDebugFrame(obs, policy_n, reward, ctrl_cost, healthy_reward);
   }
 };
 

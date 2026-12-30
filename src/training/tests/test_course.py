@@ -97,3 +97,64 @@ def test_a_bump_makes_the_robot_step_high(tmp_path):
     first = (bump > 0).argmax(axis=0)
     for robot, t in enumerate(first):
         assert lift[t:, robot].max() > lift[100:t, robot].max() + 0.05
+
+
+def test_history_holds_past_inputs_and_actions():
+    frames, dim = 5, 38 + 1 + 26
+    env = make(terrain_course=True, swing_height_action=True, bump_reflex=True,
+               history_frames=frames)
+    assert env.observation_space.shape == (55 + frames * dim,)
+    inputs = [*range(1, 9), *range(10, 38), 50, 51, 54]
+    obs, _ = env.reset()
+    past = obs[:, 55:].reshape(4, frames, dim)
+    assert (past[..., :39] == obs[:, None, inputs]).all() and not past[..., 39:].any()
+    rng, seen, done = np.random.default_rng(0), [], []
+    for _ in range(12):
+        action = rng.uniform(-0.2, 0.2, (4, 26))
+        obs, _, terminated, truncated, _ = env.step(action)
+        assert not (terminated | truncated).any()
+        seen.append(np.hstack([obs[:, inputs], action]))
+    # 20 ms apart, oldest first, ending with the current tick.
+    np.testing.assert_array_equal(obs[:, 55:].reshape(4, frames, dim),
+                                  np.stack(seen[-1 - 2 * (frames - 1)::2], axis=1))
+    env.close()
+
+
+def test_the_new_inputs_change_neither_the_motion_nor_the_old_inputs():
+    def walk(**kwargs):
+        env = make(terrain_course=True, swing_height_action=True, bump_reflex=True,
+                   sim_config_overlay="[rl_command_source]\npolicy_random_seed = 3\n", **kwargs)
+        out, rng = [env.reset()[0]], np.random.default_rng(1)
+        for _ in range(150):
+            out.append(env.step(rng.uniform(-0.3, 0.3, (4, 26)))[0])
+        env.close()
+        return np.stack(out)
+    plain = walk()
+    extra = walk(history_frames=3, privileged_observations=True)
+    assert extra.shape[-1] == 55 + 3 * 65 + 60
+    np.testing.assert_array_equal(extra[..., :55], plain)
+
+
+def test_the_critic_sees_the_step_ahead(tmp_path):
+    models = REPO / "src/controller/models/go2"
+    for name in ("robot.xml", "meshes"):
+        (tmp_path / name).symlink_to(models / name)
+    step = '<geom type="box" size="1 2 0.05" pos="1.45 0 0.05"/>'  # from x = 0.45 m
+    scene = (models / "scene.xml").read_text().replace("<worldbody>", "<worldbody>" + step)
+    (tmp_path / "step.xml").write_text(scene)
+    env = make(privileged_observations=True, sim_config_overlay=f"""[simulation]
+model_path = "{tmp_path / 'step.xml'}"
+external_force_enable = false
+""")
+    env.reset()
+    obs, *_, info = env.step(np.zeros((4, 25)))
+    truth = obs[:, 54:]
+    assert truth.shape == (4, 60)
+    ground = info["body_height"][:, None, None] - truth[:, :45].reshape(4, 15, 3)
+    points = info["x_position"][:, None] + np.linspace(-0.4, 1.0, 15)
+    clear = np.abs(points - 0.45) > 0.02
+    np.testing.assert_allclose(ground[clear], np.repeat(
+        np.where(points > 0.45, 0.1, 0.0)[clear][:, None], 3, axis=1), atol=1e-6)
+    np.testing.assert_allclose(truth[:, 45], info["x_velocity"], atol=0.02)
+    assert (truth[:, 48:].reshape(4, 4, 3)[..., 2].sum(1) > 20).all()  # feet carry it
+    env.close()

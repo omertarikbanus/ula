@@ -46,6 +46,15 @@ settings. Epsilon starts at a noise of 0.05 and needs 30 M steps to reach 0.30. 
 the new settings cut falls from 18.6% to 12.1% (`pi_02_0101` in [Policies](policies.md), one seed);
 without pushes slightly more robots fell on 16 cm bumps.
 
+These options are new and still being tested on the obstacle course; all are off by default:
+
+| Option | Effect |
+|---|---|
+| `--learning-rate-final` | Lowers the learning rate linearly from `--learning-rate` over the run |
+| `--std-final` | Lowers the ceiling of the action noise linearly from `--std-max` over the run |
+| `--privileged-critic` | The critic also sees the true ground, velocity and foot forces; the policy does not |
+| `--history-frames N` | The policy also sees N past frames (20 ms apart) through a small convolutional network. After each PPO update that network is trained to predict the critic's inputs; `train/history_explains_*` is the share of their variance it predicts. Needs `--privileged-critic` |
+
 Use independent seeds 0–2 for Epsilon, not three checkpoints of one run. SB3 collects
 512 steps per environment per round, so 256 envs yield 131,072 interactions per round.
 For estimator variants set the env ID and observation flags explicitly; for bumps
@@ -66,7 +75,8 @@ last one. The collecting policy is one update behind, and checkpoints capture it
 recomputes old log probabilities and value anchors with its current policy before training;
 advantages/returns are kept, and there is no importance correction for that one-update lag.
 Each rollout still receives one update. This differs from EnvPool async stepping and is not
-seed-identical to sequential mode. Torch uses one thread; `--num-threads` governs EnvPool workers.
+seed-identical to sequential mode. Torch uses one thread, which is fastest for the small networks; with
+`--history-frames` pass `--torch-threads 8`. `--num-threads` governs EnvPool workers.
 
 For an offline rollout use `src/training/rollout.py --env ... --config ... --policy ... --out ...`;
 it accepts a TOML `--overlay` and `--env-kw key=value`, and can compare two NPZ files via

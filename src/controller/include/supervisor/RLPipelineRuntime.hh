@@ -133,6 +133,9 @@ class RLPipelineRuntime {
   // Obstacle course of every later resetEpisode(), see SimHW.hh.
   void setCourse(const std::array<double, kNumCourseKinds>& difficulty);
   std::vector<SimCourseObstacle> course() const;
+  // Simulator truth: height of the ground at each world (x, y).
+  std::vector<double> groundHeights(
+      const std::vector<std::array<double, 2>>& xy) const;
   double baseContactForceNorm() const;
   // Seconds per control tick (one stepFrame()).
   double stepPeriodSeconds() const;

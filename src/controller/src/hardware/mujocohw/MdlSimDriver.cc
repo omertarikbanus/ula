@@ -2190,6 +2190,18 @@ void MdlSimDriver::setCourse(
   _course_difficulty = difficulty;
 }
 
+std::vector<double> MdlSimDriver::groundHeights(
+    const std::vector<std::array<double, 2>>& xy) const {
+  std::vector<double> z(xy.size(), 0.0);
+  if (!_model) return z;
+  const std::vector<int> boxes = quadruped::CourseBoxes(_model);
+  for (std::size_t i = 0; i < xy.size(); ++i) {
+    z[i] = quadruped::GroundHeight(_model, _terrain_hfield, _terrain_geom, boxes,
+                                   xy[i][0], xy[i][1]);
+  }
+  return z;
+}
+
 // The ground plane's sliding friction, read straight from the MJCF. This is
 // the single source of truth for the ground coefficient: tasks that need it
 // (legged_gym's PhysX-equivalent pair value, for one) derive it from the model

@@ -73,6 +73,9 @@ void simHWSetCourse(MdlSimDriver* driver,
                     const std::array<double, kNumCourseKinds>& difficulty);
 // The obstacles of the current ground, in order along x.
 std::vector<SimCourseObstacle> simHWGetCourse(MdlSimDriver* driver);
+// True height of the ground at each world (x, y).
+std::vector<double> simHWGetGroundHeights(
+    MdlSimDriver* driver, const std::vector<std::array<double, 2>>& xy);
 // Norm of the net contact force on the floating-base body (world frame).
 double simHWGetBaseContactForceNorm(MdlSimDriver* driver);
 MdlSimDriver* simHWGetDriver(rtcore::ModuleManager* mm);

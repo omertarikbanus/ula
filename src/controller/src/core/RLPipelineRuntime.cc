@@ -579,6 +579,11 @@ std::vector<SimCourseObstacle> RLPipelineRuntime::course() const {
   return simHWGetCourse(sim_driver_);
 }
 
+std::vector<double> RLPipelineRuntime::groundHeights(
+    const std::vector<std::array<double, 2>>& xy) const {
+  return simHWGetGroundHeights(sim_driver_, xy);
+}
+
 quadruped::FootstepTargets RLPipelineRuntime::footstepTargets() const {
   return footstep_planner_ ? footstep_planner_->footstepTargets()
                            : quadruped::FootstepTargets{};
