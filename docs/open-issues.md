@@ -45,6 +45,11 @@ not part of the repository.
   a fatal exit a controlled damping shutdown. Verify thermal, current and battery monitoring
   and real friction/gains; the driver checks battery only at startup (SoC zero is skipped),
   and the pitch/roll/height safety module does not implement joint/temperature trips.
+- **Fall detection may not arm:** `MdlGo2Safety` arms only after the robot was upright for about
+  0.5 s. With a NaN in the state estimate during stand-up it never does, so the driver's damping is
+  the only protection. In loopback stage 5 (policy) it did not arm in most runs either, before and
+  after the controller change; the cause is not known yet. Settle both before a policy runs on the
+  robot.
 
 ## Training and environments
 

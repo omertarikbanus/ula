@@ -492,7 +492,8 @@ void MdlUnitreeDriver::assembleAndPublish_() {
             _joint_friction_damping * qd_wire;
         cmd.tau += sign * f_wire;
       }
-      ok = cu::encodeAxisWire( axis, cmd, _axis_enabled[axis] && commanded,
+      ok = commanded &&
+           cu::encodeAxisWire( axis, cmd, _axis_enabled[axis],
                                measured[axis].pos, measured[axis].vel,
                                _kd_damp, _wire, wire );
     }
