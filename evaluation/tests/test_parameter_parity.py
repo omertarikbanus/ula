@@ -351,13 +351,13 @@ def test_rl_action_and_obs_dims_agree_across_the_interface():
         ["kActionDim", "kObsDim", "kRewardTermDim"],
     )
     src = _constants(
-        REPO / "include" / "modules" / "MdlRLCommandSource.hh",
-        ["kPolicyActionDim"],
+        REPO / "include" / "control" / "core" / "action.hh",
+        ["kActionDim"],
     )
     assert quad["kActionDim"] == ACTION_DIM
     assert quad["kObsDim"] == ACTOR_OBS_DIM
     assert quad["kRewardTermDim"] == REWARD_TERMS
-    assert src["kPolicyActionDim"] == ACTION_DIM
+    assert src["kActionDim"] == ACTION_DIM
 
     env = _constants(
         _envpool_env_header(),
