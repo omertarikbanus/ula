@@ -156,14 +156,14 @@ cuda-check: ## Compile the shared control functions (include/control/core) with 
 		-I src/controller/include -I /eigen -c src/controller/src/tests/core_on_gpu.cu -o /dev/null
 
 # The robots of src/rl_env/gpu, for the GPU and (for tests) for the CPU.
-# Architectures: 70 V100, 75 T4, 80 A100. Each takes most of a minute to build.
-GPU_ARCHS    ?= 70 75 80
+# Architectures: 70 V100, 75 T4, 80 A100, 90 H100 and H200. Each takes most of a minute to build.
+GPU_ARCHS    ?= 70 75 80 90
 GPU_LIB_RUN   = docker run --rm -v $(ROOT):$(APP) -v $(EIGEN_DIR):/eigen:ro -w $(APP) $(CUDA_IMAGE)
 GPU_LIB_FLAGS = -std=c++17 -O3 -shared -DEIGEN_DONT_VECTORIZE -I src/controller/include -I src/controller -I /eigen -I data/gpu/tinyxml2
 GPU_LIB_SRC   = src/rl_env/gpu/batch.cu data/gpu/tinyxml2/tinyxml2.cpp
 
 .PHONY: gpu-library gpu-library-cpu gpu-library-cuda gpu-image
-gpu-library: ## Build the GPU environment's robot library into data/gpu (GPU_ARCHS="70 75 80")
+gpu-library: ## Build the GPU environment's robot library into data/gpu (GPU_ARCHS="70 75 80 90")
 	$(call in_container,install -D -m 0644 -t data/gpu/tinyxml2 \$$(bazel info output_base)/external/*tinyxml2/tinyxml2.h \$$(bazel info output_base)/external/*tinyxml2/tinyxml2.cpp)
 	$(MAKE) --no-print-directory -j2 gpu-library-cpu gpu-library-cuda
 
