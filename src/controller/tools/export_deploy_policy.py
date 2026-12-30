@@ -124,7 +124,7 @@ RESIDUAL_WBC_DECODE = {
         {"indices": [24], "name": "gait phase delta",
          "mapping": "map(a, -1, 1, phase_delta_min, phase_delta_max)",
          "defaults": {"phase_delta_min": 0.0, "phase_delta_max": 0.01},
-         "note": "phase_delta_max is 2 * MdlCtGaitScheduler::kDefaultPhaseDelta"},
+         "note": "phase_delta_max is 2 * kDefaultPhaseDelta (control/core/gait.hh)"},
     ],
     "per_channel": (
         [{"index": i, "name": n} for i, n in enumerate(

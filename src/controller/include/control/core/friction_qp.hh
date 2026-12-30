@@ -17,7 +17,7 @@
 
 #include <limits>
 
-#include "control/core/dynamics.hh"
+#include "control/core/common.hh"
 
 namespace ula::core {
 

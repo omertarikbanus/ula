@@ -345,7 +345,7 @@ void MdlWBIC::_updateLogs() {
   }
 
   Vec3<float> rpy = _wbcData.pBody_RPY_des;
-  Quat<float> quat_cmd = ori::rpyToQuat(rpy);
+  Quat<float> quat_cmd = core::quatFromRpy<float>(rpy);
   _body_ori_cmd[0] = quat_cmd[0];
   _body_ori_cmd[1] = quat_cmd[1];
   _body_ori_cmd[2] = quat_cmd[2];
@@ -374,7 +374,7 @@ void MdlWBIC::_updateLogs() {
     _body_ori[2] = se.orientation[2];
     _body_ori[3] = se.orientation[3];
 
-    Mat3<float> rot = ori::quaternionToRotationMatrix(se.orientation);
+    Mat3<float> rot = core::rotationFromQuat<float>(se.orientation.normalized());
     Vec3<float> global_body_vel = rot.transpose() * se.vBody;
     _body_vel[0] = global_body_vel[0];
     _body_vel[1] = global_body_vel[1];

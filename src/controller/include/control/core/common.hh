@@ -91,6 +91,66 @@ ULA_HD Mat3<T> crossMatrix(const Vec3<T>& v) {
   return m;
 }
 
+namespace detail {
+
+// Solves G X = B in place for a symmetric positive definite G of size n,
+// taking the largest remaining pivot first. Returns the smallest pivot, or 0
+// if G is not positive definite.
+template <class T, int N, int M>
+ULA_HD T choleskySolve(int n, T (&g)[N][N], T (&b)[N][M]) {
+  int order[N];
+  T inv[N], pivot = 0;
+  for (int i = 0; i < n; ++i) order[i] = i;
+  for (int k = 0; k < n; ++k) {
+    int best = k;
+    for (int i = k + 1; i < n; ++i) {
+      if (g[order[i]][order[i]] > g[order[best]][order[best]]) best = i;
+    }
+    const int c = order[best];
+    order[best] = order[k];
+    order[k] = c;
+    pivot = g[c][c];
+    if (!(pivot > 0)) return T(0);
+    inv[c] = T(1) / std::sqrt(pivot);
+    for (int i = k + 1; i < n; ++i) g[order[i]][c] *= inv[c];
+    for (int i = k + 1; i < n; ++i) {
+      const int r = order[i];
+      for (int j = k + 1; j <= i; ++j) {
+        const int s = order[j];
+        g[r][s] -= g[r][c] * g[s][c];
+        g[s][r] = g[r][s];
+      }
+    }
+  }
+  for (int i = 0; i < n; ++i) {
+    const int r = order[i];
+    for (int k = 0; k < i; ++k) {
+      const T l = g[r][order[k]];
+      for (int m = 0; m < M; ++m) b[r][m] -= l * b[order[k]][m];
+    }
+    for (int m = 0; m < M; ++m) b[r][m] *= inv[r];
+  }
+  for (int i = n - 1; i >= 0; --i) {
+    const int r = order[i];
+    for (int k = i + 1; k < n; ++k) {
+      const T l = g[order[k]][r];
+      for (int m = 0; m < M; ++m) b[r][m] -= l * b[order[k]][m];
+    }
+    for (int m = 0; m < M; ++m) b[r][m] *= inv[r];
+  }
+  return pivot;
+}
+
+template <class Derived>
+ULA_HD bool isFinite(const Eigen::MatrixBase<Derived>& m) {
+  for (int i = 0; i < m.size(); ++i) {
+    if (!std::isfinite(m.derived().coeff(i))) return false;
+  }
+  return true;
+}
+
+}  // namespace detail
+
 }  // namespace ula::core
 
 #endif  // ULA_CONTROL_CORE_COMMON_HH

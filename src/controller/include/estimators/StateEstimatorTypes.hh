@@ -60,43 +60,6 @@ struct RobotControlParameters {
   bool use_rc = false;
 };
 
-/**
- * @brief Quaternion helper utilities (Eigen-based reimplementation).
- */
-namespace ori {
-
-// Rotation matrix of a body->world quaternion q (v_world = R v_body),
-// returned in the MIT Cheetah convention as the WORLD->BODY transform
-// (v_body = R v_world). This mirrors ori::quaternionToRotationMatrix in
-// math/orientation_tools.h, which also transposes: the MIT estimator and
-// controller math is written against rBody = world->body
-// (vBody = rBody * vWorld, footWorld = position + rBody^T * p_body), so the
-// transpose is part of the contract. Returning the untransposed matrix here
-// silently flips every one of those products.
-template <typename T>
-Mat3<T> quaternionToRotationMatrix(const Vec4<T>& qvec) {
-  Eigen::Quaternion<T> q(qvec(0), qvec(1), qvec(2), qvec(3));
-  q.normalize();
-  return q.toRotationMatrix().transpose();
-}
-
-template <typename T>
-Vec4<T> quaternionToVector(const Eigen::Quaternion<T>& q) {
-  Eigen::Quaternion<T> qn = q.normalized();
-  return Vec4<T>(qn.w(), qn.x(), qn.y(), qn.z());
-}
-
-template <typename T>
-Vec4<T> rpyToQuat(const Vec3<T>& rpy) {
-  Eigen::AngleAxis<T> roll(rpy(0), Vec3<T>::UnitX());
-  Eigen::AngleAxis<T> pitch(rpy(1), Vec3<T>::UnitY());
-  Eigen::AngleAxis<T> yaw(rpy(2), Vec3<T>::UnitZ());
-  Eigen::Quaternion<T> q = yaw * pitch * roll;
-  return quaternionToVector(q);
-}
-
-}  // namespace ori
-
 }  // namespace quadruped
 
 #endif  // QUADRUPED_STATEESTIMATORTYPES_HH

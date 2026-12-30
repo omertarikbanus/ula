@@ -473,6 +473,9 @@ void MdlUnitreeDriver::assembleAndPublish_() {
     bool ok = false;
     if ( !estop ) {
       MotorHW::cmd_t cmd = _axis_cmd[axis];
+      // The controller sends all zeros in passive mode and when a number was
+      // not finite. Damp the joint then; it must not swing free.
+      const bool commanded = cmd.kp != 0.0 || cmd.kd != 0.0 || cmd.tau != 0.0;
       // Joint-friction feedforward (B8): the Go2 actuators carry Coulomb +
       // viscous friction (Unitree's model: 0.2 Nm / 0.1 Nm s/rad) that the
       // controller does not model. Uncompensated, the MIT-mode trot sags
@@ -489,7 +492,7 @@ void MdlUnitreeDriver::assembleAndPublish_() {
             _joint_friction_damping * qd_wire;
         cmd.tau += sign * f_wire;
       }
-      ok = cu::encodeAxisWire( axis, cmd, _axis_enabled[axis],
+      ok = cu::encodeAxisWire( axis, cmd, _axis_enabled[axis] && commanded,
                                measured[axis].pos, measured[axis].vel,
                                _kd_damp, _wire, wire );
     }

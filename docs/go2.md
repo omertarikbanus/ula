@@ -64,7 +64,7 @@ match the loopback model's values, not a measurement of the real actuators.
 
 | Layer | What it does |
 |---|---|
-| Driver | Damping at startup and for disabled/nonfinite axes; wire position and torque clamps. Fresh→stale LowState (20 ms), Unitree L2+B, or persistent overrun latch a stop; startup without any state may clear when data first arrives. |
+| Driver | Damping at startup, for disabled axes and for nonfinite or all-zero commands; wire position and torque clamps. Fresh→stale LowState (20 ms), Unitree L2+B, or persistent overrun latch a stop; startup without any state may clear when data first arrives. |
 | Independent monitor | At a 20 ms gap after the loop is armed, latch overrun and stream damping about every 2 ms. The in-loop watchdog also checks >10 successive gaps beyond 1.5× the controller period. A slow loop can still miss the 500 Hz target without tripping. |
 | `MdlGo2Safety` | In a non-passive mode, requires fresh R1 (physical profile). Once upright for about 0.5 s, checks roll, pitch, height and finite estimate. Real-profile fall thresholds: 0.8 rad roll, 1.0 rad pitch, 0.15 m height. Violations latch driver damping. |
 | Supervisor / operator arbiter | Real config disables scripted automatic transitions, defaults to zero sticks and estimator mode, and leaves `[operator_input] enabled = false`. The separate simulation operator profile runs the arbiter: it starts damped; a fresh neutral arm edge clears its own latch, a separate edge starts stand-up, then sensed stand-up completion and settled balance gate further advance. |
