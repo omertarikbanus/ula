@@ -77,8 +77,7 @@ cd /app
 python3 -m pytest -q
 ```
 
-Expect one failure among the Bazel tests, `test_disturbance_estimator`: a
-[known issue](open-issues.md#controller-and-estimator) that needs a decision. The Python tests
+The Python tests
 pass, except a few that are skipped: they need built artifacts or an explicit opt-in, see
 [Go2 robot](go2.md).
 Use `make build`, `make install` and `make smoke` when iterating on the native env.

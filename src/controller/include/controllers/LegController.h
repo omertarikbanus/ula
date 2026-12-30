@@ -11,22 +11,9 @@
 #ifndef PROJECT_LEGCONTROLLER_H
 #define PROJECT_LEGCONTROLLER_H
 
+#include "control/core/leg.hh"
 #include "types/cppTypes.h"
 #include "dynamics/Quadruped.h"
-
-/*!
- * Data sent from the control algorithm to the legs.
- */
-template <typename T>
-struct LegControllerCommand {
-  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-  LegControllerCommand() { zero(); }
-
-  void zero();
-
-  Vec3<T> tauFeedForward, forceFeedForward, qDes, qdDes, pDes, vDes;
-  Mat3<T> kpCartesian, kdCartesian, kpJoint, kdJoint;
-};
 
 /*!
  * Data returned from the legs to the control code.

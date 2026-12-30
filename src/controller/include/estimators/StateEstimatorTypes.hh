@@ -10,6 +10,8 @@
 #include <cmath>
 #include <vector>
 
+#include "control/core/messages.hh"
+
 namespace quadruped {
 
 constexpr int kNumLegs = 4;
@@ -77,25 +79,6 @@ struct LegEstimate {
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
   Vec3<T> p = Vec3<T>::Zero();
   Vec3<T> v = Vec3<T>::Zero();
-};
-
-/**
- * @brief Full state estimate produced by the estimator stack.
- */
-template <typename T>
-struct StateEstimate {
-  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-  Vec4<T> contactEstimate = Vec4<T>::Zero();
-  Vec3<T> position = Vec3<T>::Zero();
-  Vec3<T> vBody = Vec3<T>::Zero();
-  Vec4<T> orientation = Vec4<T>::Zero();  // (w, x, y, z)
-  Vec3<T> omegaBody = Vec3<T>::Zero();
-  Mat3<T> rBody = Mat3<T>::Identity();
-  Vec3<T> rpy = Vec3<T>::Zero();
-  Vec3<T> omegaWorld = Vec3<T>::Zero();
-  Vec3<T> vWorld = Vec3<T>::Zero();
-  Vec3<T> aBody = Vec3<T>::Zero();
-  Vec3<T> aWorld = Vec3<T>::Zero();
 };
 
 /**

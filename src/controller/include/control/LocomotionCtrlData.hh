@@ -5,7 +5,7 @@
 #ifndef QUADRUPED_LOCOMOTION_CTRL_DATA_HH
 #define QUADRUPED_LOCOMOTION_CTRL_DATA_HH
 
-#include "types/cppTypes.h"
+#include "control/core/common.hh"
 
 template<typename T>
 class LocomotionCtrlData {
@@ -23,7 +23,7 @@ class LocomotionCtrlData {
 
   Vec4<T> contact_state;
 
-  void setZero() {
+  ULA_HD void setZero() {
     pBody_des.setZero();
     vBody_des.setZero();
     aBody_des.setZero();

@@ -456,19 +456,12 @@ void FloatingBaseModel<T>::getCoriolisMatrix() {
 
     BC[_parents[j]] += _Xup[j].transpose() * BC[j] * _Xup[j];
     _C.template block<6, 1>(0, j) = F1;
-    // Known issue, kept as in the original, which reads:
-    //   DMat<T> temp6 = F2.transpose();
-    //   DMat<T> temp7 = F3.transpose() ;//+temp6;
-    //   _C.template block<1, 6>(j, 0) = temp7;
     // The floating base is an ancestor of j with S = I and Sdot = (v_5 x)
     // (Sfb_dot), so by C_ji = Sdot_i^T F2 + S_i^T F3 this row is
-    // F2^T Sfb_dot + F3^T. The missing F2^T Sfb_dot term vanishes in C nu
-    // (v_5 x v_5 = 0) but not in C^T nu, which _GetDisturbance uses: Mdot =
-    // C + C^T fails and the base rows of tau_d are biased while the robot
-    // moves (test_disturbance_estimator). The fix, not applied:
-    //   _C.template block<1, 6>(j, 0) =
-    //       (F3 + Sfb_dot.transpose() * F2).transpose();
-    _C.template block<1, 6>(j, 0) = F3.transpose();
+    // F2^T Sfb_dot + F3^T. The first term vanishes in C nu (v_5 x v_5 = 0)
+    // but not in C^T nu, which the force observer uses.
+    _C.template block<1, 6>(j, 0) =
+        (F3 + Sfb_dot.transpose() * F2).transpose();
   }
   _C.template topLeftCorner<6, 6>() =
       Sfb.transpose() * (_IC[5].getMatrix() * Sfb_dot + BC[5] * Sfb);

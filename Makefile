@@ -129,7 +129,7 @@ CONTROLLER_BIN := src/controller/bin
 CONTROLLER_LIB := src/controller/lib
 GO2_TARGETS    := //src/controller:go2robot //src/controller:go2bench //src/controller:go2probe
 
-.PHONY: controller go2 loopback test train
+.PHONY: controller go2 loopback test cuda-check train
 
 controller: ## Build the simulation with Bazel and install it with sim.sh into src/controller/bin
 	$(call in_container,bazel build --jobs=$(BAZEL_JOBS) //src/controller:simulation)
@@ -146,6 +146,14 @@ loopback: go2 ## Run the Go2 loopback stages 1-7 against the unitree_mujoco simu
 
 test: ## Run all Bazel tests (controller C++ tests) in the container
 	$(call in_container,bazel test --jobs=$(BAZEL_JOBS) //...)
+
+CUDA_IMAGE ?= nvidia/cuda:12.6.3-devel-ubuntu24.04
+EIGEN_DIR  ?= /usr/include/eigen3
+
+cuda-check: ## Compile the shared control functions (include/control/core) with nvcc; needs no GPU
+	docker run --rm -v $(ROOT):$(APP):ro -v $(EIGEN_DIR):/eigen:ro -w $(APP) $(CUDA_IMAGE) \
+		nvcc -std=c++17 --expt-relaxed-constexpr -Werror cross-execution-space-call --diag-suppress=20012 -DEIGEN_DONT_VECTORIZE \
+		-I src/controller/include -I /eigen -c src/controller/src/tests/core_on_gpu.cu -o /dev/null
 
 # ---------------------------------------------------------------------------
 # Experiments

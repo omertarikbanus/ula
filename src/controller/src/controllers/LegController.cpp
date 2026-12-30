@@ -11,23 +11,6 @@
 #include "controllers/LegController.h"
 
 /*!
- * Zero the leg command so the leg will not output torque
- */
-template <typename T>
-void LegControllerCommand<T>::zero() {
-  tauFeedForward = Vec3<T>::Zero();
-  forceFeedForward = Vec3<T>::Zero();
-  qDes = Vec3<T>::Zero();
-  qdDes = Vec3<T>::Zero();
-  pDes = Vec3<T>::Zero();
-  vDes = Vec3<T>::Zero();
-  kpCartesian = Mat3<T>::Zero();
-  kdCartesian = Mat3<T>::Zero();
-  kpJoint = Mat3<T>::Zero();
-  kdJoint = Mat3<T>::Zero();
-}
-
-/*!
  * Zero the leg data
  */
 template <typename T>
@@ -51,8 +34,6 @@ void LegController<T>::zeroCommand() {
     cmd.zero();
   }
 }
-
-template struct LegControllerCommand<float>;
 
 template struct LegControllerData<float>;
 

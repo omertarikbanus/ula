@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Dict, List
 
 QUADCONTROL_DIR = Path(__file__).resolve().parent.parent / "src" / "controller"
-CONTAINER = "ula-dev"
+CONTAINER = os.environ.get("CONTAINER_NAME", "ula-dev")
 
 # Paths inside the container, where the workspace is mounted at /app.
 # Both runtimes keep the PARITY dump off unless this is set, so it costs

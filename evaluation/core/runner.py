@@ -39,7 +39,7 @@ from . import controllers as C
 from .forces import ForceSpec
 
 BIN_DIR = R.QUADCONTROL_DIR / "bin"
-CONTAINER = "ula-dev"
+CONTAINER = os.environ.get("CONTAINER_NAME", "ula-dev")
 # In-container path to the RL evaluator shipped with this package.
 RL_EVAL_CONTAINER = "/app/evaluation/core/_rl_eval.py"
 
