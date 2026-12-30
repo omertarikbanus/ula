@@ -35,7 +35,9 @@ Indices are zero-based and inclusive. In all tables the leg order is FR, FL, RR,
 | v2/v3 | 69–80 | `torque`: measured joint torques |
 | v2/v3 | 81–92 | `true_foot`: simulator foot reactions, including lower-leg contacts |
 | v3 | 93–104 | `est_leg`: separate per-leg force estimate from joint disturbances |
-| WBC | last | Only with `--bump-reflex`: share of the [bump reflex](controller.md#estimation-and-control)'s 2 s left, 0 without a recent bump |
+| WBC | next | Only with `--bump-reflex`: share of the [bump reflex](controller.md#estimation-and-control)'s 2 s left, 0 without a recent bump |
+| WBC | next | Only with `--history-frames N`: N past frames, oldest first and 20 ms apart, the last one the current tick's. A frame is inputs 1–8, 10–37 and 50–51, the bump input if there is one, and the action that led to it |
+| WBC | last 60 | Only with `--privileged-critic`, for the critic alone: the trunk's true height over the ground at 15 × 3 points from 0.4 m behind to 1.0 m ahead, its true body-frame velocity, the true foot forces |
 | PD | 0–2, 3–5, 6–8 | Body linear velocity ×2, angular velocity ×0.25, projected gravity |
 | PD | 9–11 | Commands: vx ×2, vy ×2, yaw rate ×0.25 (heading control) |
 | PD | 12–23, 24–35 | Joint positions relative to defaults, joint velocities ×0.05 |

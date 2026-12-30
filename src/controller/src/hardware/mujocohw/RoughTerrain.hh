@@ -164,4 +164,37 @@ inline std::vector<SimCourseObstacle> FillCourse(
   return course;
 }
 
+// Height of the ground at (x, y): the height field (z = 0 without one) or the
+// top of the highest world box there, whichever is higher. Boxes must be
+// upright and unrotated, as the course's are.
+inline double GroundHeight(const mjModel* m, int hfield, int geom,
+                           const std::vector<int>& boxes, double x, double y) {
+  double z = 0.0;
+  if (hfield >= 0) {
+    const int nrow = m->hfield_nrow[hfield];
+    const int ncol = m->hfield_ncol[hfield];
+    const mjtNum* size = m->hfield_size + 4 * hfield;
+    const mjtNum* pos = m->geom_pos + 3 * geom;
+    const float* data = m->hfield_data + m->hfield_adr[hfield];
+    const double col = std::clamp((x - pos[0] + size[0]) / (2.0 * size[0]) * (ncol - 1),
+                                  0.0, ncol - 1.0);
+    const double row = std::clamp((y - pos[1] + size[1]) / (2.0 * size[1]) * (nrow - 1),
+                                  0.0, nrow - 1.0);
+    const int c = std::min(static_cast<int>(col), ncol - 2);
+    const int r = std::min(static_cast<int>(row), nrow - 2);
+    const double u = col - c, v = row - r;
+    const float* at = data + r * ncol + c;
+    z = pos[2] + size[2] * ((1 - v) * ((1 - u) * at[0] + u * at[1]) +
+                            v * ((1 - u) * at[ncol] + u * at[ncol + 1]));
+  }
+  for (int g : boxes) {
+    const mjtNum* center = m->geom_pos + 3 * g;
+    const mjtNum* half = m->geom_size + 3 * g;
+    if (std::abs(x - center[0]) <= half[0] && std::abs(y - center[1]) <= half[1]) {
+      z = std::max(z, static_cast<double>(center[2] + half[2]));
+    }
+  }
+  return z;
+}
+
 }  // namespace quadruped

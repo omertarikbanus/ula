@@ -4,7 +4,7 @@
 // every call draws a new ground, and height 0 is level everywhere.
 // FillCourse on its scene: every kind appears, starts and ends level, and has
 // the height the difficulty asks for; stairs rise vertically, and the robot
-// touches every step it is lowered onto.
+// touches every step it is lowered onto. GroundHeight agrees with the rays.
 #include <mujoco/mujoco.h>
 
 #include <cassert>
@@ -66,6 +66,7 @@ void TestCourse() {
     mj_forward(m, d);
     int hit = -1;
     double before = spawn_x;
+    const std::vector<int> boxes = quadruped::CourseBoxes(m);
     for (const SimCourseObstacle& o : course) {
       for (double x = before; x < o.x0 - 0.06; x += 0.05) {
         assert(std::abs(RayHeight(m, d, x, 0.4, &hit)) < 1e-6);
@@ -75,6 +76,12 @@ void TestCourse() {
         for (double y = -2.5; y < 2.5; y += 0.1) {
           highest = std::max(highest, RayHeight(m, d, x, y, &hit));
           assert(hit == geom || m->geom_type[hit] == mjGEOM_BOX);
+          // Between grid points MuJoCo splits a cell into two triangles, so
+          // the faces of the rough tiles differ slightly.
+          const double z = quadruped::GroundHeight(m, hfield, geom, boxes,
+                                                   x + 1e-3, y + 1e-3);
+          assert(std::abs(z - RayHeight(m, d, x, y, &hit)) <
+                 (o.kind == kRough ? 0.03 : 1e-5));
         }
       }
       const double want = o.kind == kHill

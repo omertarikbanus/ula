@@ -36,10 +36,12 @@ def setup_environment(env_name, num_envs, seed, env_config=None):
     return env
 
 
-def create_policy_kwargs(actor_obs_dim):
+def create_policy_kwargs(actor_obs_dim, history_frames=0, history_frame_dim=0):
     """Create policy kwargs for PPO model."""
     return dict(
         actor_obs_dim=actor_obs_dim,
+        history_frames=history_frames,
+        history_frame_dim=history_frame_dim,
         activation_fn=th.nn.Tanh,
         net_arch=[dict(pi=[256, 128], vf=[256, 128])],
         log_std_init=-3.0,

@@ -127,6 +127,14 @@ not part of the repository.
   18.6% with the gait schedule only. The schedule policy with more exploration noise reaches 12.1%
   (`pi_02_0101`), so the noise settings matter as much as the estimate. One training seed each; see
   the [catalog](policies.md).
+- **Obstacle course, `course-check` still best:** with the learning rate and the action noise annealed and a
+  privileged critic (`261229_course-fix_s0`, `261230_course-fix_s1`), policies no longer lose the 15 cm stairs
+  late in training: 71% and 90% across at 30 M steps, against 33% and 46% for `261226_course-edges_s0` and
+  `261229_course-edges_s1`. They fall on the way down instead (34% of descents, 8% for `course-check`). With
+  0.8 s of history (`261230_course-hist_s0`, `_s1`) that is 12%, but 28% with pushes. On the exam courses
+  without pushes `261226_course-check_s0` with the reflex crosses 48%, the new runs 30 to 39%. It is one seed,
+  trained on slanted edges and without the reflex; which of these matters is not known. Every policy falls on
+  30 to 50% of the block fields. Evidence: the runs' `RUN.md`.
 - **Protocol and nominal metrics:** finalize the seed allocation, completed checkpoints,
   matched nominal commands/durations and parity criterion described in the
   [paper protocol](paper.md). Official Rudin `.pt` artifacts are limited

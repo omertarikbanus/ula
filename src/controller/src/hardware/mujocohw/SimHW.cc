@@ -127,6 +127,11 @@ std::vector<SimCourseObstacle> simHWGetCourse(MdlSimDriver* driver) {
   return driver ? driver->course() : std::vector<SimCourseObstacle>{};
 }
 
+std::vector<double> simHWGetGroundHeights(
+    MdlSimDriver* driver, const std::vector<std::array<double, 2>>& xy) {
+  return driver ? driver->groundHeights(xy) : std::vector<double>(xy.size(), 0.0);
+}
+
 double simHWGetBaseContactForceNorm(MdlSimDriver* driver) {
   return driver ? driver->baseContactForceNorm() : 0.0;
 }
