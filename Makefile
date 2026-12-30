@@ -155,6 +155,29 @@ cuda-check: ## Compile the shared control functions (include/control/core) with 
 		nvcc -std=c++17 --expt-relaxed-constexpr -Werror cross-execution-space-call --diag-suppress=20012 -DEIGEN_DONT_VECTORIZE \
 		-I src/controller/include -I /eigen -c src/controller/src/tests/core_on_gpu.cu -o /dev/null
 
+# The robots of src/rl_env/gpu, for the GPU and (for tests) for the CPU.
+# Architectures: 70 V100, 75 T4, 80 A100. Each takes most of a minute to build.
+GPU_ARCHS    ?= 70 75 80
+GPU_LIB_RUN   = docker run --rm -v $(ROOT):$(APP) -v $(EIGEN_DIR):/eigen:ro -w $(APP) $(CUDA_IMAGE)
+GPU_LIB_FLAGS = -std=c++17 -O3 -shared -DEIGEN_DONT_VECTORIZE -I src/controller/include -I src/controller -I /eigen -I data/gpu/tinyxml2
+GPU_LIB_SRC   = src/rl_env/gpu/batch.cu data/gpu/tinyxml2/tinyxml2.cpp
+
+.PHONY: gpu-library gpu-library-cpu gpu-library-cuda gpu-image
+gpu-library: ## Build the GPU environment's robot library into data/gpu (GPU_ARCHS="70 75 80")
+	$(call in_container,install -D -m 0644 -t data/gpu/tinyxml2 \$$(bazel info output_base)/external/*tinyxml2/tinyxml2.h \$$(bazel info output_base)/external/*tinyxml2/tinyxml2.cpp)
+	$(MAKE) --no-print-directory -j2 gpu-library-cpu gpu-library-cuda
+
+gpu-library-cpu:
+	$(GPU_LIB_RUN) g++ $(GPU_LIB_FLAGS) -march=x86-64-v3 -fopenmp -fPIC -x c++ $(GPU_LIB_SRC) -o data/gpu/libula_batch_cpu.so
+
+gpu-library-cuda:
+	$(GPU_LIB_RUN) nvcc $(GPU_LIB_FLAGS) --extended-lambda --expt-relaxed-constexpr --diag-suppress=20012 -Werror cross-execution-space-call \
+		-Xcompiler -fPIC,-static-libstdc++,-static-libgcc --threads 3 $(foreach arch,$(GPU_ARCHS),-gencode arch=compute_$(arch),code=sm_$(arch)) \
+		$(GPU_LIB_SRC) -o data/gpu/libula_batch.so
+
+gpu-image: ## Build the image for GPU training (V100 and newer) from docker/gpu.Dockerfile
+	docker build -t ula:gpu -f docker/gpu.Dockerfile docker
+
 # ---------------------------------------------------------------------------
 # Experiments
 # ---------------------------------------------------------------------------

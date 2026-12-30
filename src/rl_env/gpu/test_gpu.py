@@ -1,0 +1,66 @@
+# Copyright (C) 2026 Ömer Tarık Banuş
+"""The GPU robots against the same robots on the CPU.
+
+  python3 -m pytest --confcutdir=src/rl_env/gpu src/rl_env/gpu/test_gpu.py
+"""
+import sys
+from pathlib import Path
+
+import pytest
+import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from gpu.env import GpuEnv
+
+ROBOTS = 32
+
+
+def make(device):
+    env = GpuEnv(ROBOTS, device, seed=3, observations="v3", est_leg=True)
+    env.reset()
+    return env, torch.zeros((ROBOTS, env.num_actions), device=env.device)
+
+
+def walk(device):
+    """1 s with the policy's action at zero and no kicks: the controller alone."""
+    env, action = make(device)
+    falls = sum(int(env.step(action)[2].sum()) for _ in range(100))
+    assert falls == 0
+    assert ((env.qpos[:, 2] > 0.28) & (env.qpos[:, 2] < 0.38)).all()
+    assert env.qvel[:, 0].mean() > 0.2    # commands are 0.5 m/s on average
+
+
+def test_walks_on_the_cpu():
+    walk("cpu")
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="no GPU")
+def test_walks_on_the_gpu():
+    walk("cuda")
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="no GPU")
+def test_gpu_gives_the_cpus_motor_commands():
+    """Tick by tick from the same state; only rounding may differ."""
+    (cpu, cpu_action), (gpu, gpu_action) = make("cpu"), make("cuda")
+    torch.testing.assert_close(gpu.obs.cpu(), cpu.obs, atol=1e-4, rtol=1e-4)
+    commands = []
+    for tick in range(40):    # a full gait cycle
+        commands.clear()
+        for env, action in ((cpu, cpu_action), (gpu, gpu_action)):
+            out = torch.zeros((ROBOTS, 60), device=env.device)
+
+            def control():
+                env.robots.call("control", action, env.num_actions, 0.0, env.qvel)
+                env.robots.call("commands", out)
+                env._run_physics()
+            env._on_stream(control)
+            commands.append(out.cpu())
+        gpu.qpos.copy_(cpu.qpos)
+        gpu.qvel.copy_(cpu.qvel)
+        for env in (cpu, gpu):
+            env._on_stream(lambda: env.robots.call("sense", env.qpos, env.qvel))
+        # q_des, qd_des, tau_ff, kp and kd: 12 numbers each.
+        for part, limit in zip(range(5), (1e-3, 2e-2, 5e-2, 1e-6, 1e-6)):
+            a, b = (c[:, 12 * part:12 * part + 12] for c in commands)
+            assert (a - b).abs().max() < limit, f"tick {tick}, part {part}"

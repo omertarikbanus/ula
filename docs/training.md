@@ -99,6 +99,30 @@ Do the same for seeds 2 and 3, each warm-starting its own checkpoint. The traine
 `envpool_train_rudin.toml`, writes `run_manifest.json`, TensorBoard and `.pt` checkpoints, and
 refuses to overwrite a populated run directory. Reproduce both stages for a paper comparison.
 
+## On the GPU (prototype)
+
+`src/rl_env/gpu` holds the WBC robots of `QuadrupedWBC-v0`, `v2` and `v3` in MuJoCo Warp, and
+`src/training/gpu` the same PPO in PyTorch. Controller, reward, fall rule and observation are the
+code of the CPU environment; the robot's meshes are a box and capsules that touch only the floor.
+
+```bash
+make gpu-library    # robot library, built in the CUDA image; needs no GPU
+make gpu-image      # Python, PyTorch, Warp and MuJoCo Warp, for the V100 and newer
+python3 src/training/gpu/train.py --purpose '<why>' --out data/<run> \
+  --observations v3 --est-leg --std-max 0.30 --ent-coef 0.05 --total-timesteps 12000000
+```
+
+Run the last line in the image on a machine with an NVIDIA GPU. It writes `progress.jsonl` and the
+policy in the format of the CPU trainer. After a change, compare the GPU with the CPU:
+
+```bash
+python3 -m pytest --confcutdir=src/rl_env/gpu src/rl_env/gpu/test_gpu.py
+python3 -m pytest --confcutdir=src/training/gpu src/training/gpu/test_ppo.py
+```
+
+Only flat ground, `noisy_truth` or `truth` state and `est_leg` are there. Not yet: bumps, the course,
+other observation blocks, history, privileged critic, falling learning rate and std, continuation.
+
 ## Common errors
 
 - **Name rejected:** use two/four digits for a policy or a date/campaign/seed name with

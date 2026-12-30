@@ -1,0 +1,269 @@
+"""PPO whose data and arithmetic stay on one torch device.
+
+The algorithm is stable-baselines3's PPO with VecNormalize, as train.py uses
+it, for environments that return torch tensors:
+
+    learner = Learner(env.num_envs, env.num_obs, env.num_actions, device)
+    learner.start(env.reset())
+    while True:
+        for _ in range(learner.n_steps):
+            learner.record(*env.step(learner.act())[:5])
+        learner.update()
+"""
+
+import math
+
+import torch
+from torch import nn
+
+
+class RunningMeanStd:
+    """Mean and variance of everything seen so far (float64, as in SB3)."""
+
+    def __init__(self, shape, device):
+        self.mean = torch.zeros(shape, dtype=torch.float64, device=device)
+        self.var = torch.ones(shape, dtype=torch.float64, device=device)
+        self.count = 1e-4
+
+    def update(self, batch):
+        batch, n = batch.double(), len(batch)
+        total = self.count + n
+        delta = batch.mean(0) - self.mean
+        self.var = (self.var * self.count + batch.var(0, correction=0) * n
+                    + delta.square() * self.count * n / total) / total
+        self.mean = self.mean + delta * n / total
+        self.count = total
+
+
+class Normalizer:
+    """VecNormalize: observations by their mean and std, rewards by the std of
+    the discounted return. Both are clipped to +-10."""
+
+    CLIP = 10.0
+    EPSILON = 1e-8
+    GAMMA = 0.99    # of the return that scales the rewards, not PPO's gamma
+
+    def __init__(self, num_obs, device):
+        self.obs_rms = RunningMeanStd((num_obs,), device)
+        self.ret_rms = RunningMeanStd((), device)
+        self.returns = 0.0
+
+    def normalize_obs(self, obs):
+        obs = (obs - self.obs_rms.mean) / (self.obs_rms.var + self.EPSILON).sqrt()
+        return obs.clamp(-self.CLIP, self.CLIP).float()
+
+    def normalize_reward(self, reward, done):
+        """Update the statistics with one step's rewards, then scale them."""
+        self.returns = self.returns * self.GAMMA + reward
+        self.ret_rms.update(self.returns)
+        self.returns = self.returns * ~done
+        reward = reward / (self.ret_rms.var + self.EPSILON).sqrt()
+        return reward.clamp(-self.CLIP, self.CLIP).float()
+
+
+class ActorCritic(nn.Module):
+    """Separate tanh networks for the action mean and the value, and one std per
+    action. The parameters have the names of SB3's MlpPolicy."""
+
+    def __init__(self, num_obs, num_actions, std_init=0.30):
+        super().__init__()
+        self.mlp_extractor = nn.ModuleDict({
+            name: nn.Sequential(nn.Linear(num_obs, 256), nn.Tanh(), nn.Linear(256, 128), nn.Tanh())
+            for name in ("policy_net", "value_net")})
+        self.action_net = nn.Linear(128, num_actions)
+        self.value_net = nn.Linear(128, 1)
+        self.log_std = nn.Parameter(torch.full((num_actions,), math.log(std_init)))
+        for module, gain in ((self.mlp_extractor, math.sqrt(2)), (self.action_net, 0.01),
+                             (self.value_net, 1.0)):
+            for layer in module.modules():
+                if isinstance(layer, nn.Linear):
+                    nn.init.orthogonal_(layer.weight, gain)
+                    nn.init.zeros_(layer.bias)
+
+    def mean(self, obs):
+        return self.action_net(self.mlp_extractor["policy_net"](obs))
+
+    def value(self, obs):
+        return self.value_net(self.mlp_extractor["value_net"](obs)).squeeze(-1)
+
+    def log_prob(self, actions, mean):
+        z = (actions - mean) / self.log_std.exp()
+        return (-0.5 * z.square() - self.log_std - 0.5 * math.log(2 * math.pi)).sum(-1)
+
+    def entropy(self):
+        return (self.log_std + 0.5 + 0.5 * math.log(2 * math.pi)).sum()
+
+
+class Rollout:
+    """n_steps x num_envs transitions, in tensors that are never reallocated."""
+
+    def __init__(self, n_steps, num_envs, num_obs, num_actions, device):
+        def zeros(*shape):
+            return torch.zeros(n_steps, num_envs, *shape, device=device)
+        self.obs, self.actions = zeros(num_obs), zeros(num_actions)
+        self.rewards, self.values, self.log_probs = zeros(), zeros(), zeros()
+        self.advantages, self.returns = zeros(), zeros()
+        self.dones = zeros()    # 1 where the step ended the episode
+
+    def compute_returns(self, last_value, gamma, gae_lambda):
+        """Generalized advantage estimation (GAE); last_value follows the last step."""
+        next_value, advantage = last_value, 0.0
+        for t in reversed(range(len(self.rewards))):
+            running = 1.0 - self.dones[t]
+            delta = self.rewards[t] + gamma * next_value * running - self.values[t]
+            advantage = delta + gamma * gae_lambda * running * advantage
+            self.advantages[t] = advantage
+            next_value = self.values[t]
+        torch.add(self.advantages, self.values, out=self.returns)
+
+
+class Learner:
+    def __init__(self, num_envs, num_obs, num_actions, device, n_steps=32,
+                 learning_rate=1e-5, batch_size=1024, n_epochs=10, gamma=0.995, gae_lambda=0.97,
+                 clip_range=0.1, clip_range_vf=0.2, vf_coef=1.0, ent_coef=0.01,
+                 max_grad_norm=0.1, target_kl=0.01, std_init=0.30, std_min=0.05, std_max=0.50):
+        if n_steps * num_envs % batch_size:
+            raise ValueError(f"n_steps * num_envs = {n_steps * num_envs} must be a multiple of "
+                             f"batch_size = {batch_size}")
+        if not 0 < std_min <= std_init <= std_max:
+            raise ValueError("the action std needs 0 < std_min <= std_init <= std_max")
+        device = torch.device(device)
+        self.n_steps, self.batch_size, self.n_epochs = n_steps, batch_size, n_epochs
+        self.gamma, self.gae_lambda, self.target_kl = gamma, gae_lambda, target_kl
+        self.clip_range, self.clip_range_vf = clip_range, clip_range_vf
+        self.vf_coef, self.ent_coef, self.max_grad_norm = vf_coef, ent_coef, max_grad_norm
+        self.learning_rate = learning_rate
+        self.log_std_range = math.log(std_min), math.log(std_max)
+
+        self.policy = ActorCritic(num_obs, num_actions, std_init).to(device)
+        self.normalizer = Normalizer(num_obs, device)
+        self.rollout = Rollout(n_steps, num_envs, num_obs, num_actions, device)
+        self.num_timesteps = 0      # robot steps recorded so far
+        self._step = 0              # position in the rollout
+
+        on_gpu = device.type == "cuda"
+        # eps as in SB3. The fused Adam leaves the weights and its state alone
+        # while found_inf is 1; PyTorch's GradScaler uses this to skip steps and
+        # here it is the early stop.
+        self.optimizer = torch.optim.Adam(self.policy.parameters(), lr=learning_rate, eps=1e-5,
+                                          fused=True, capturable=on_gpu)
+        self._stop = self.optimizer.found_inf = torch.zeros((), device=device)
+        self._batch = torch.zeros(batch_size, dtype=torch.long, device=device)
+        self._stats = torch.zeros(6, device=device)
+        self._train_step = None if on_gpu else self._train_minibatch
+
+    # Rollout
+
+    @torch.no_grad()
+    def start(self, obs):
+        self.normalizer.obs_rms.update(obs)
+        self._obs = self.normalizer.normalize_obs(obs)
+
+    @torch.no_grad()
+    def act(self):
+        """Actions for the current observations, clipped to [-1, 1]."""
+        mean = self.policy.mean(self._obs)
+        actions = mean + self.policy.log_std.exp() * torch.randn_like(mean)
+        rollout, t = self.rollout, self._step
+        rollout.obs[t] = self._obs
+        rollout.actions[t] = actions
+        rollout.values[t] = self.policy.value(self._obs)
+        rollout.log_probs[t] = self.policy.log_prob(actions, mean)
+        return actions.clamp(-1, 1)
+
+    @torch.no_grad()
+    def record(self, obs, reward, terminated, truncated, final_obs):
+        """The environment's answer to act()."""
+        done = terminated | truncated
+        self.normalizer.obs_rms.update(obs)
+        self._obs = self.normalizer.normalize_obs(obs)
+        reward = self.normalizer.normalize_reward(reward, done)
+        # An episode cut by the time limit would have gone on: add the value of
+        # its last observation.
+        final_value = self.policy.value(self.normalizer.normalize_obs(final_obs))
+        reward = torch.where(truncated & ~terminated, reward + self.gamma * final_value, reward)
+        self.rollout.rewards[self._step] = reward
+        self.rollout.dones[self._step] = done.float()
+        self._step += 1
+        self.num_timesteps += len(reward)
+
+    # Update
+
+    def update(self):
+        """Train on the full rollout; returns the means of the losses."""
+        with torch.no_grad():
+            self.rollout.compute_returns(self.policy.value(self._obs), self.gamma, self.gae_lambda)
+        self._step = 0
+        if self._train_step is None:
+            self._train_step = self._capture_graph()
+
+        self._stop.zero_()
+        epochs = []
+        for _ in range(self.n_epochs):
+            self._stats.zero_()
+            order = torch.randperm(self.rollout.rewards.numel(), device=self._batch.device)
+            for batch in order.split(self.batch_size):
+                self._batch.copy_(batch)
+                self._train_step()
+            epochs.append(self._stats.tolist())
+            if self._stop.item():
+                break
+
+        policy_loss, value_loss, entropy, clip_fraction, _, count = map(sum, zip(*epochs))
+        stats = dict(policy_loss=policy_loss / count, value_loss=value_loss / count,
+                     entropy=entropy / count, clip_fraction=clip_fraction / count,
+                     kl=epochs[-1][4] / epochs[-1][5],      # of the last epoch, as SB3 logs it
+                     std=self.policy.log_std.exp().mean().item())
+        if not all(map(math.isfinite, stats.values())):
+            raise FloatingPointError(f"non-finite PPO update: {stats}")
+        return stats
+
+    def _train_minibatch(self):
+        """One optimizer step on the transitions in self._batch.
+
+        Reads and writes fixed tensors only and never waits for the device, so
+        that it can be captured in a CUDA graph. Once a minibatch has a KL over the
+        limit, neither it nor any later one changes the weights.
+        """
+        rollout, policy = self.rollout, self.policy
+        obs, actions, old_values, old_log_probs, advantages, returns = (
+            x.flatten(0, 1)[self._batch] for x in (
+                rollout.obs, rollout.actions, rollout.values, rollout.log_probs,
+                rollout.advantages, rollout.returns))
+
+        advantages = (advantages - advantages.mean()) / (advantages.std() + 1e-8)
+        log_ratio = policy.log_prob(actions, policy.mean(obs)) - old_log_probs
+        ratio = log_ratio.exp()
+        clipped_ratio = ratio.clamp(1 - self.clip_range, 1 + self.clip_range)
+        policy_loss = -torch.min(advantages * ratio, advantages * clipped_ratio).mean()
+        values = old_values + (policy.value(obs) - old_values).clamp(
+            -self.clip_range_vf, self.clip_range_vf)
+        value_loss = (returns - values).square().mean()
+        entropy = policy.entropy()
+        loss = policy_loss + self.vf_coef * value_loss - self.ent_coef * entropy
+
+        with torch.no_grad():
+            kl = (ratio - 1 - log_ratio).mean()
+            clip_fraction = ((ratio - 1).abs() > self.clip_range).float().mean()
+            self._stats += (1 - self._stop) * torch.stack(
+                (policy_loss, value_loss, entropy, clip_fraction, kl, torch.ones_like(kl)))
+            self._stop.copy_(torch.maximum(self._stop, (kl > 1.5 * self.target_kl).float()))
+
+        self.optimizer.zero_grad(set_to_none=False)
+        loss.backward()
+        nn.utils.clip_grad_norm_(policy.parameters(), self.max_grad_norm)
+        self.optimizer.step()
+        with torch.no_grad():
+            policy.log_std.clamp_(*self.log_std_range)
+
+    def _capture_graph(self):
+        """_train_minibatch as one ready-made CUDA graph instead of about a hundred
+        separately launched kernels. The warm-up creates the gradients and Adam's
+        state; with the stop set, it and the capture change no weights."""
+        self._stop.fill_(1)
+        for _ in range(3):
+            self._train_minibatch()
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph):
+            self._train_minibatch()
+        return graph.replay

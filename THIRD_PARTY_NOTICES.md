@@ -9,6 +9,7 @@ ULA contains code by other people. This page lists it with its license.
 | `src/controller`: force estimator (`control/core/force_observer.hh`, `DisturbanceEstimator`, `coriolis_t_v` in `control/core/dynamics.hh`), after Ozden et al., CASE 2024 | `demir-locomotion-sofware` | No public license |
 | `src/controller/include/control/core/friction_qp.hh`: quadratic-program solver, fixed-size port of `QuadProg++.cc` | [QuadProg++](https://github.com/liuq/QuadProgpp), Luca Di Gaspero | MIT, text below |
 | `src/controller/models/go2`: geometry, masses and meshes | `go2_description` in [unitree_ros](https://github.com/unitreerobotics/unitree_ros), Unitree Robotics | BSD 3-Clause, text below |
+| `src/rl_env/gpu/robot.hh`: random number generator splitmix64 | [splitmix64.c](https://prng.di.unimi.it/splitmix64.c), Sebastiano Vigna | Public domain |
 | `src/rl_env`: structure of the environment classes, after `envpool/mujoco/gym/humanoid.h` | [EnvPool](https://github.com/sail-sg/envpool), Garena Online Private Limited | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0), modified |
 
 The libraries in `third-party/` keep their own license files: qpOASES (LGPL 2.1), and the
