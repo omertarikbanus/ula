@@ -12,6 +12,8 @@ cc_library(
         "quadruped_domain_rand.h",
         "quadruped_pd.h",
         "quadruped_wbc.h",
+        "wbc_observation.hh",
+        "wbc_reward.hh",
     ],
     deps = [
         "//src/controller:rl_runtime",

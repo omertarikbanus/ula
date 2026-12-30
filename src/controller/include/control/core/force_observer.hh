@@ -43,6 +43,9 @@ ULA_HD void updateForceObserver(ForceObserverState<T>& observer,
   observer.previous_momentum = momentum;
 }
 
+// Bound per component on the forces the policy and the bump reflex see.
+constexpr float kForceClampN = 500.0f;
+
 // The ground's force f on foot `leg` in the world frame. The foot Jacobian is
 // zero outside the base and that leg's joints, so the leg's three rows give
 // J^T f = tau_d, whatever the contact schedule says. Components that are not

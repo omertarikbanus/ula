@@ -231,7 +231,7 @@ void MdlWBIC::_estimateForces(const core::RobotState<float>& state,
   }
   for (int leg = 0; leg < 4; ++leg) {
     const Vec3<float> force =
-        core::legForce<float>(*dynamics, _observer.tau_d, leg, kForceClampN);
+        core::legForce<float>(*dynamics, _observer.tau_d, leg, core::kForceClampN);
     std::copy_n(force.data(), 3, _dist_leg_force + 3 * leg);
   }
 }

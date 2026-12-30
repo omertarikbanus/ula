@@ -35,6 +35,8 @@
 #include "envpool/core/async_envpool.h"
 #include "envpool/core/env.h"
 #include "src/rl_env/quadruped_domain_rand.h"
+#include "src/rl_env/wbc_observation.hh"
+#include "src/rl_env/wbc_reward.hh"
 
 #include <Eigen/Dense>
 
@@ -119,193 +121,6 @@ inline ContactFlags ParseContactFlags(const std::string& name) {
 
 // A foot is in contact when the floor's world-z force on it exceeds this.
 constexpr float kContactForceN = 1.0f;
-
-struct RewardWeights {
-  mjtNum base_xvel{static_cast<mjtNum>(0.25)};
-  mjtNum base_zvel{static_cast<mjtNum>(0.10)};
-  mjtNum base_zpos{static_cast<mjtNum>(0.35)};
-  mjtNum base_orientation{static_cast<mjtNum>(0.15)};
-  mjtNum base_straight{static_cast<mjtNum>(0.15)};
-  mjtNum base_angular_vel{static_cast<mjtNum>(0.025)};
-  // Coefficient of a linear penalty, not the weight of an exp term: legged_gym's
-  // action_rate (-0.01 against tracking_lin_vel 1.0), scaled to base_xvel.
-  mjtNum action_smooth{static_cast<mjtNum>(0.0025)};
-  mjtNum phase_delta{static_cast<mjtNum>(0.05)};
-  mjtNum action_magnitude{static_cast<mjtNum>(0.05)};
-};
-
-struct ReferenceTargets {
-  mjtNum xdot_ref{static_cast<mjtNum>(0.8)};
-  mjtNum zdot_ref{static_cast<mjtNum>(0.0)};
-  // Overwritten every step from the controller's user_parameters.body_height.
-  mjtNum z_ref{static_cast<mjtNum>(0.32)};
-};
-
-struct RewardConfig {
-  RewardWeights weights{};
-  ReferenceTargets refs{};
-};
-
-// Computes a Cassie-inspired locomotion reward from instantaneous penalties.
-class LocomotionReward {
- public:
-  // Each term is exp(-penalty) in [0, 1], except kActionSmooth, which is
-  // -penalty. The total is the weighted sum of the terms.
-  static constexpr int kNumTerms = 9;
-  enum TermIndex {
-    kBaseXVel = 0,
-    kBaseZVel,
-    kBaseZPos,
-    kBaseOrientation,
-    kBaseStraight,
-    kBaseAngularVel,
-    kActionSmooth,
-    kPhaseDelta,
-    kActionMagnitude
-  };
-
-  struct Result {
-    mjtNum total{0};
-    std::array<mjtNum, kNumTerms> penalties{};
-    std::array<mjtNum, kNumTerms> rewards{};
-  };
-
-  explicit LocomotionReward(const RewardConfig& config) : config_(config) {}
-
-  void SetReferences(const ReferenceTargets& refs) { config_.refs = refs; }
-
-  // `forward_vel` is in the body frame, like the command in refs.xdot_ref;
-  // `base_lin_vel` is in the world frame.
-  Result Compute(mjtNum forward_vel,
-                 const Eigen::Matrix<mjtNum, 3, 1>& base_lin_vel,
-                 const Eigen::Matrix<mjtNum, 3, 1>& base_pos,
-                 const Eigen::Quaternion<mjtNum>& base_quat,
-                 const Eigen::Matrix<mjtNum, 3, 1>& base_ang_vel,
-                 const std::vector<mjtNum>& action,
-                 const std::vector<mjtNum>& prev_action) {
-    Result result;
-    constexpr mjtNum kVelPenaltyScale = static_cast<mjtNum>(3.0);
-    // Height is a POSITION error in metres against a 0.32 m stance, so it needs
-    // a larger scale: 3.0 would price a 4.6 cm sag at only 13 % of the term,
-    // 20.0 prices it at 60 % and still saturates on a push transient.
-    constexpr mjtNum kPosPenaltyScale = static_cast<mjtNum>(20.0);
-
-    result.penalties[kBaseXVel] =
-        kVelPenaltyScale * std::abs(forward_vel - config_.refs.xdot_ref);
-    result.penalties[kBaseZVel] =
-        kVelPenaltyScale * std::abs(base_lin_vel[2] - config_.refs.zdot_ref);
-    result.penalties[kBaseZPos] =
-        kPosPenaltyScale * std::abs(base_pos[2] - config_.refs.z_ref);
-
-    Eigen::Quaternion<mjtNum> q = base_quat;
-    if (std::abs(static_cast<double>(q.norm() - 1.0)) > 1e-6) {
-      q.normalize();
-    }
-    const Eigen::Quaternion<mjtNum> q_neutral(static_cast<mjtNum>(1.0),
-                                               static_cast<mjtNum>(0.0),
-                                               static_cast<mjtNum>(0.0),
-                                               static_cast<mjtNum>(0.0));
-    mjtNum dot_q = q.dot(q_neutral);
-    dot_q = std::clamp(dot_q, static_cast<mjtNum>(-1.0), static_cast<mjtNum>(1.0));
-    result.penalties[kBaseOrientation] =
-        static_cast<mjtNum>(50.0) * (static_cast<mjtNum>(1.0) - dot_q);
-
-    result.penalties[kBaseStraight] =
-        static_cast<mjtNum>(5.0) * std::abs(base_pos[1]) +
-        static_cast<mjtNum>(3.0) * std::abs(base_lin_vel[1]);
-
-    result.penalties[kBaseAngularVel] = base_ang_vel.squaredNorm();
-    result.penalties[kActionSmooth] =
-        ComputeActionSmoothPenalty(action, prev_action);
-    result.penalties[kPhaseDelta] = ComputePhaseDeltaPenalty(action);
-    result.penalties[kActionMagnitude] = ComputeActionMagnitudePenalty(action);
-
-    for (int idx = 0; idx < kNumTerms; ++idx) {
-      result.rewards[idx] = std::exp(-result.penalties[idx]);
-    }
-    // Linear, because exp() of a 25-action sum saturates under PPO's exploration
-    // noise: at std 0.30 the exp term would average 0.001 against 0.78 for the
-    // mean action and give the policy no gradient while training.
-    result.rewards[kActionSmooth] = -result.penalties[kActionSmooth];
-
-    const auto& w = config_.weights;
-    result.total = w.base_xvel * result.rewards[kBaseXVel] +
-                   w.base_zvel * result.rewards[kBaseZVel] +
-                   w.base_zpos * result.rewards[kBaseZPos] +
-                   w.base_orientation * result.rewards[kBaseOrientation] +
-                   w.base_straight * result.rewards[kBaseStraight] +
-                   w.base_angular_vel * result.rewards[kBaseAngularVel] +
-                   w.action_smooth * result.rewards[kActionSmooth] +
-                   w.phase_delta * result.rewards[kPhaseDelta] +
-                   w.action_magnitude * result.rewards[kActionMagnitude];
-    return result;
-  }
-
- private:
-  mjtNum ComputeActionSmoothPenalty(const std::vector<mjtNum>& action,
-                                    const std::vector<mjtNum>& prev_action) const {
-    if (action.empty() || prev_action.empty()) {
-      return static_cast<mjtNum>(0.0);
-    }
-    const std::size_t n = std::min(action.size(), prev_action.size());
-    mjtNum diff_sq_sum = 0;
-    for (std::size_t i = 0; i < n; ++i) {
-      const mjtNum diff = action[i] - prev_action[i];
-      diff_sq_sum += diff * diff;
-    }
-    return diff_sq_sum;
-  }
-
-  // Prices how LARGE an action is; kActionSmooth prices only how fast it
-  // changes and does not hold a residual near zero in steady state.
-  //
-  // Covers the residual channels: the velocity residuals, per-leg Fx/Fy, the
-  // footstep xy residuals, and the height residual. Three channels are excluded,
-  // for different reasons.
-  //
-  // Per-leg Fz (5, 8, 11, 14): no neutral value to pull toward. It maps
-  // [-1, 1] onto [0, force_z_max], so -1 commands 0 N, which fights body
-  // support, while 0 commands force_z_max / 2 = 125 N against a 147 N robot --
-  // already enough to ride high. Penalising |a| would nominate 125 N as "free"
-  // for a reason unconnected to the dynamics.
-  //
-  // Swing height (25, optional): priced by SwingHeightCost; its middle, 15 cm,
-  // is no better than less.
-  //
-  // Phase delta (kPhaseDeltaIdx): a slow gait is WANTED -- it lowers cost of
-  // transport and relaxes the actuators -- and kPhaseDelta already buys it with
-  // a linear penalty whose minimum is a = -1. A quadratic term centred on
-  // a = 0 (the nominal 1/200 rate, 0.4 s period) pulls the other way and very
-  // nearly cancels it: moving a from 0 to -0.5 gains 0.0119 of reward from
-  // kPhaseDelta and loses up to 0.0111 to this term. Worse, because the penalty
-  // is exp(-sum a^2), that marginal cost depends on how active every OTHER
-  // channel is, so the gait-rate incentive would become a function of unrelated
-  // residuals. One dedicated, uncoupled term for gait rate is the point.
-  mjtNum ComputeActionMagnitudePenalty(const std::vector<mjtNum>& action) const {
-    mjtNum sq_sum = 0;
-    const int n = static_cast<int>(action.size());
-    for (int i = 0; i < n; ++i) {
-      if (i >= RLConstants::kPhaseDeltaIdx) continue;
-      if (i >= 3 && i < 15 && ((i - 3) % 3) == 2) continue;  // per-leg Fz
-      sq_sum += action[i] * action[i];
-    }
-    return sq_sum;
-  }
-
-  mjtNum ComputePhaseDeltaPenalty(const std::vector<mjtNum>& action) const {
-    if (action.size() <= RLConstants::kPhaseDeltaIdx) {
-      return static_cast<mjtNum>(0.0);
-    }
-    // Linear penalty: zero cost when delta_theta <= -1, increasing linearly above that.
-    const mjtNum delta_theta = action[RLConstants::kPhaseDeltaIdx];
-    if (delta_theta <= static_cast<mjtNum>(-1.0)) {
-      return static_cast<mjtNum>(0.0);
-    }
-    return delta_theta + static_cast<mjtNum>(1.0);
-  }
-
-  RewardConfig config_;
-};
 
 class QuadrupedWBCEnvFns {
  public:
@@ -436,7 +251,7 @@ class QuadrupedWBCEnvFns {
                     // rigid-body state. The joint-PD task emits the same key.
                     "info:fall"_.Bind(Spec<int>({-1})),
                     "info:reward_terms"_.Bind(
-                        Spec<mjtNum>({LocomotionReward::kNumTerms})),
+                        Spec<mjtNum>({ula::env::kRewardTerms})),
                     "info:x_position"_.Bind(Spec<mjtNum>({-1})),
                     "info:y_position"_.Bind(Spec<mjtNum>({-1})),
                     "info:x_velocity"_.Bind(Spec<mjtNum>({-1})),
@@ -463,10 +278,6 @@ using QuadrupedWBCEnvSpec = EnvSpec<QuadrupedWBCEnvFns>;
 
 class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
  protected:
-  // common_fall_v1 thresholds; identical to metrics.py and quadruped_pd.h.
-  static constexpr double kFallContactForceN = 1.0;
-  static constexpr double kFallRollRad = 0.8;
-  static constexpr double kFallPitchRad = 1.0;
   bool terminate_when_unhealthy_, verbose_;
   bool randomize_friction_{false};
   bool randomize_init_;
@@ -504,10 +315,8 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
 
   // Stance-height reference, refreshed from the controller every step.
   mjtNum desired_h{static_cast<mjtNum>(0.32)};
-  RewardConfig locomotion_reward_config_;
-  LocomotionReward locomotion_reward_;
-  std::array<mjtNum, LocomotionReward::kNumTerms> last_penalties_{};
-  std::array<mjtNum, LocomotionReward::kNumTerms> last_term_rewards_{};
+  std::array<mjtNum, ula::env::kRewardTerms> last_penalties_{};
+  std::array<mjtNum, ula::env::kRewardTerms> last_term_rewards_{};
   std::vector<mjtNum> last_action_vector_;
   std::vector<mjtNum> prev_action_vector_;
   mjtNum last_healthy_reward_{0.0};
@@ -552,9 +361,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
         healthy_z_min_(spec.config["healthy_z_min"_]),
         healthy_z_max_(spec.config["healthy_z_max"_]),
         frame_skip_(spec.config["frame_skip"_]),
-        max_episode_steps_(spec.config["max_episode_steps"_]),
-        locomotion_reward_config_(),
-        locomotion_reward_(locomotion_reward_config_) {
+        max_episode_steps_(spec.config["max_episode_steps"_]) {
     extended_observations_ = spec.config["extended_observations"_];
     obs_blocks_ = ParseObsBlocks(spec.config["obs_blocks"_]);
     contact_flags_ = ParseContactFlags(spec.config["contact_flags"_]);
@@ -683,7 +490,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
 
     done_ = false;
     elapsed_step_ = 0;
-    UpdateRewardReferences();
+    desired_h = static_cast<mjtNum>(runtime_->nominalBodyHeight());
     runtime_->stepFrame();
     last_state_est_ = runtime_->stateEstimate();
     last_gait_schedule_ = runtime_->gaitSchedule();
@@ -897,7 +704,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       episode_start_xy_ = {start.base_pos[0], start.base_pos[1]};
     }
     WriteState(0.0, 0.0, 0.0);
-    UpdateRewardReferences();
+    desired_h = static_cast<mjtNum>(runtime_->nominalBodyHeight());
   }
 
   void Step(const Action& action) override {
@@ -930,46 +737,33 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
 
     // The reference height is the controller's, never randomised: the policy
     // observes it, and a fixed one keeps the tracking result unambiguous.
-    UpdateRewardReferences();
+    desired_h = static_cast<mjtNum>(runtime_->nominalBodyHeight());
 
     // Height, vertical speed and tilt count from the ground the controller
     // estimates, or climbing would cost reward. On flat ground, and when the
     // controller does not follow the ground, these are the world's.
     ground_ = runtime_->footstepTargets();
     const auto& slope = ground_.ground_slope;
-    const Eigen::Matrix<mjtNum, 3, 1> base_lin_vel(
-        static_cast<mjtNum>(last_state_est_.vWorld[0]),
-        static_cast<mjtNum>(last_state_est_.vWorld[1]),
-        static_cast<mjtNum>(last_state_est_.vWorld[2] -
-                            slope.dot(last_state_est_.vWorld.head<2>())));
-    const Eigen::Matrix<mjtNum, 3, 1> base_pos(
-        static_cast<mjtNum>(last_state_est_.position[0]),
-        static_cast<mjtNum>(last_state_est_.position[1]),
-        static_cast<mjtNum>(last_state_est_.position[2] -
-                            ground_.ground_height));
-    Eigen::Quaternion<mjtNum> base_quat(
-        static_cast<mjtNum>(last_state_est_.orientation[0]),
-        static_cast<mjtNum>(last_state_est_.orientation[1]),
-        static_cast<mjtNum>(last_state_est_.orientation[2]),
-        static_cast<mjtNum>(last_state_est_.orientation[3]));
-    if (!slope.isZero(0.0f)) {
-      const Eigen::Matrix<mjtNum, 3, 1> normal(-slope[0], -slope[1], 1.0);
-      base_quat = Eigen::Quaternion<mjtNum>::FromTwoVectors(
-                      normal, Eigen::Matrix<mjtNum, 3, 1>::UnitZ()) *
-                  base_quat;
-    }
-    const Eigen::Matrix<mjtNum, 3, 1> base_ang_vel(
-        static_cast<mjtNum>(last_state_est_.omegaBody[0]),
-        static_cast<mjtNum>(last_state_est_.omegaBody[1]),
-        static_cast<mjtNum>(last_state_est_.omegaBody[2]));
-
-    const auto reward_result = locomotion_reward_.Compute(
-        static_cast<mjtNum>(last_state_est_.vBody[0]), base_lin_vel, base_pos,
-        base_quat, base_ang_vel, last_action_vector_, prev_action);
+    ula::env::RewardInput<mjtNum> in;
+    in.command_vx = runtime_->baseVelocity().body_velocity[0];
+    in.body_height = desired_h;
+    in.forward_velocity = last_state_est_.vBody[0];
+    in.velocity = last_state_est_.vWorld.cast<mjtNum>();
+    in.velocity[2] -= slope.dot(last_state_est_.vWorld.head<2>());
+    in.position = last_state_est_.position.cast<mjtNum>();
+    in.position[2] -= ground_.ground_height;
+    in.upright = ula::env::upright<mjtNum>(
+        last_state_est_.orientation.normalized().cast<mjtNum>(),
+        slope.cast<mjtNum>());
+    in.omega_body = last_state_est_.omegaBody.cast<mjtNum>();
+    in.action = last_action_vector_.data();
+    in.previous_action = prev_action.empty() ? nullptr : prev_action.data();
+    in.actions = static_cast<int>(last_action_vector_.size());
+    const auto reward_result = ula::env::locomotionReward(in);
 
     bool is_healthy = IsHealthy();
     mjtNum reward = is_healthy ? reward_result.total - KneeLimitPenalty() -
-                                     SwingHeightCost()
+                                     ula::env::swingHeightCost(in.action, in.actions)
                                : static_cast<mjtNum>(-10.0);
 
     if (!std::isfinite(static_cast<double>(reward))) {
@@ -983,8 +777,8 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       return;
     }
 
-    last_penalties_ = reward_result.penalties;
-    last_term_rewards_ = reward_result.rewards;
+    std::copy_n(reward_result.penalty, last_penalties_.size(), last_penalties_.begin());
+    std::copy_n(reward_result.term, last_term_rewards_.size(), last_term_rewards_.begin());
     last_healthy_reward_ = is_healthy ? healthy_reward_ : 0.0;
     last_is_healthy_ = is_healthy;
     prev_action_vector_ = last_action_vector_;
@@ -1033,115 +827,48 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       }
     };
 
-    // The user's command, the same one the reward tracks.
-    write_value(static_cast<mjtNum>(runtime_->baseVelocity().body_velocity[0]));
-
-    for (int i = 0; i < 3; ++i) {
-      write_value(static_cast<mjtNum>(last_state_est_.vBody[i]));
-    }
-    for (int i = 0; i < 3; ++i) {
-      write_value(static_cast<mjtNum>(last_state_est_.omegaBody[i]));
-    }
-
-    for (int i = 0; i < 3; ++i) {
-      write_value(static_cast<mjtNum>(last_state_est_.rpy[i]));
-    }
-
+    ula::env::ObservationInput in;
+    in.command_vx = runtime_->baseVelocity().body_velocity[0];
+    in.ground_height = ground_.ground_height;
+    in.body_height = static_cast<float>(desired_h);
+    in.estimate = &last_state_est_;
+    in.gait = &last_gait_schedule_;
+    std::array<float, 12> q{}, qd{};
+    in.q = q.data();
+    in.qd = qd.data();
     auto* leg_controller = runtime_->legController();
-    if (leg_controller) {
-      for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
-        const auto& data = leg_controller->datas[leg];
-        for (int joint = 0; joint < 3; ++joint) {
-          write_value(static_cast<mjtNum>(data.q[joint]));
-        }
-      }
-      for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
-        const auto& data = leg_controller->datas[leg];
-        for (int joint = 0; joint < 3; ++joint) {
-          write_value(static_cast<mjtNum>(data.qd[joint]));
-        }
-      }
-    } else {
-      for (int i = 0; i < RLConstants::kNumLegs * 6; ++i) {
-        write_value(static_cast<mjtNum>(0.0));
-      }
-    }
     for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
-      bool contact = false;  // ContactFlags::kNone stays false
+      in.foot[leg].setZero();
+      if (leg_controller) {
+        const auto& data = leg_controller->datas[leg];
+        for (int joint = 0; joint < 3; ++joint) {
+          q[3 * leg + joint] = data.q[joint];
+          qd[3 * leg + joint] = data.qd[joint];
+        }
+        in.foot[leg] = data.p;
+        if (data.quadruped) in.foot[leg] += data.quadruped->getHipLocation(leg);
+      }
+      in.contact[leg] = false;  // ContactFlags::kNone stays false
       if (contact_flags_ == ContactFlags::kSchedule) {
-        contact = last_gait_schedule_.contact_state[leg] > 0.5f;
+        in.contact[leg] = last_gait_schedule_.contact_state[leg] > 0.5f;
       } else if (contact_flags_ == ContactFlags::kTruth) {
-        contact = contact_true[leg];
+        in.contact[leg] = contact_true[leg];
       } else if (contact_flags_ == ContactFlags::kEstimate) {
-        contact = contact_est_[leg];
-      }
-      write_value(contact ? static_cast<mjtNum>(1.0) : static_cast<mjtNum>(0.0));
-    }
-
-    std::array<std::array<mjtNum, 3>, RLConstants::kNumLegs> foot_pos_body{};
-    if (leg_controller) {
-      for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
-        const auto& data = leg_controller->datas[leg];
-        Eigen::Matrix<mjtNum, 3, 1> hip = Eigen::Matrix<mjtNum, 3, 1>::Zero();
-        if (data.quadruped) {
-          const auto hip_loc = data.quadruped->getHipLocation(leg);
-          hip[0] = hip_loc[0];
-          hip[1] = hip_loc[1];
-          hip[2] = hip_loc[2];
-        }
-        foot_pos_body[leg][0] = hip[0] + static_cast<mjtNum>(data.p[0]);
-        foot_pos_body[leg][1] = hip[1] + static_cast<mjtNum>(data.p[1]);
-        foot_pos_body[leg][2] = hip[2] + static_cast<mjtNum>(data.p[2]);
-      }
-    } else {
-      for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
-        foot_pos_body[leg].fill(static_cast<mjtNum>(0.0));
+        in.contact[leg] = contact_est_[leg];
       }
     }
-    // All four legs: a backward push loads the rear pair.
-    for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
-      for (int axis = 0; axis < 3; ++axis) {
-        write_value(foot_pos_body[leg][axis]);
-      }
-    }
-
-    mjtNum phi = static_cast<mjtNum>(0.0);
-    for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
-      phi += static_cast<mjtNum>(last_gait_schedule_.swing_phase[leg]);
-    }
-    phi /= static_cast<mjtNum>(RLConstants::kNumLegs);
-    phi = std::clamp(phi, static_cast<mjtNum>(0.0), static_cast<mjtNum>(1.0));
-    constexpr mjtNum kTwoPi =
-        static_cast<mjtNum>(6.28318530717958647692);
-    write_value(std::sin(kTwoPi * phi));
-    write_value(std::cos(kTwoPi * phi));
-
-    // Height over the ground and its reference: the reward penalises
-    // |z - z_ref|, so the policy needs both to close the loop on it.
-    write_value(static_cast<mjtNum>(last_state_est_.position[2] -
-                                    ground_.ground_height));
-    write_value(static_cast<mjtNum>(desired_h));
+    ptr = ula::env::writeBaseObservation(in, ptr);
 
     if (extended_observations_) {
       // v2: the blocks of obs_blocks. A block that is not selected is written
       // as zeros without being read.
       const quadruped::MdlWBIC* wbic = runtime_->wbic();
       const Eigen::Matrix3f& to_body = last_state_est_.rBody;  // world -> body
-      // World-frame vectors, rotated into the body frame and bounded per
-      // component. A non-finite value passes through to WriteState, which
-      // zeroes it and warns.
+      // A non-finite value passes through to WriteState, which zeroes it and
+      // warns.
       auto write_forces = [&](bool on, const auto& world) {
-        for (std::size_t k = 0; k < world.size() / 3; ++k) {
-          Eigen::Vector3f f = Eigen::Vector3f::Zero();
-          if (on) f = to_body * Eigen::Map<const Eigen::Vector3f>(&world[3 * k]);
-          for (int axis = 0; axis < 3; ++axis) {
-            write_value(static_cast<mjtNum>(
-                std::isfinite(f[axis])
-                    ? std::clamp(f[axis], -quadruped::MdlWBIC::kForceClampN,
-                                 quadruped::MdlWBIC::kForceClampN)
-                    : f[axis]));
-          }
-        }
+        ptr = ula::env::writeForces(to_body, on ? world.data() : nullptr,
+                                    static_cast<int>(world.size() / 3), ptr);
       };
       const bool on_est_foot = wbic && (obs_blocks_ & kEstFoot);
       write_forces(on_est_foot, on_est_foot ? wbic->distFootForce()
@@ -1224,85 +951,30 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     }
   }
 
-  // legged_gym's joint-limit penalty (dof_pos_limits), knee lower limit only:
-  // 1.0 per rad that a knee is below the soft limit, the edge of the middle
-  // 90 % of the URDF knee range. Zero for a policy that stays clear of it.
   mjtNum KneeLimitPenalty() const {
-    constexpr mjtNum kKneeLimitWeight = static_cast<mjtNum>(1.0);
     auto* leg_controller = runtime_->legController();
-    if (!leg_controller) {
-      return static_cast<mjtNum>(0.0);
-    }
+    if (!leg_controller) return 0;
     const auto& quad = leg_controller->_quadruped;
-    const mjtNum soft_lower = static_cast<mjtNum>(
-        quad._kneeLowerLimit + 0.05f * (quad._kneeUpperLimit - quad._kneeLowerLimit));
-    mjtNum below = static_cast<mjtNum>(0.0);
+    mjtNum knee[RLConstants::kNumLegs];
     for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
-      below += std::max(static_cast<mjtNum>(0.0),
-                        soft_lower - static_cast<mjtNum>(leg_controller->datas[leg].q[2]));
+      knee[leg] = leg_controller->datas[leg].q[2];
     }
-    return kKneeLimitWeight * below;
+    return ula::env::kneeLimitPenalty<mjtNum>(quad._kneeLowerLimit,
+                                              quad._kneeUpperLimit, knee);
   }
 
-  // A small price on the swing height the policy asks for, or it would step high
-  // all the time just in case: 0.01 per 10 cm above the lowest. The bump
-  // reflex's extra lift is free.
-  mjtNum SwingHeightCost() const {
-    if (last_action_vector_.size() <= RLConstants::kActionDim) {
-      return static_cast<mjtNum>(0.0);
-    }
-    return static_cast<mjtNum>(0.01) *
-           (std::clamp(last_action_vector_[RLConstants::kActionDim],
-                       static_cast<mjtNum>(-1.0), static_cast<mjtNum>(1.0)) +
-            static_cast<mjtNum>(1.0));
-  }
-
-  // Termination is `common_fall_v1`, the rule evaluation scores on and the
-  // joint-PD arm trains against (quadruped_pd.h check_termination): trunk
-  // contact above 1 N, roll past 0.8 rad or pitch past 1.0 rad, or a non-finite
-  // state. Training on another rule, such as a height band, would count a robot
-  // as a success that evaluation counts as fallen. Attitude is the state
-  // estimate here and simulator truth in info["fall"] (WriteState).
+  // The attitude is the state estimate here and simulator truth in info["fall"]
+  // (WriteState).
   bool IsHealthy() {
     const auto& p = last_state_est_.position;
-    const mjtNum roll = static_cast<mjtNum>(last_state_est_.rpy[0]);
-    const mjtNum pitch = static_cast<mjtNum>(last_state_est_.rpy[1]);
-
-    const bool finite_state =
-        std::isfinite(static_cast<double>(p[0])) &&
-        std::isfinite(static_cast<double>(p[1])) &&
-        std::isfinite(static_cast<double>(p[2])) &&
-        std::isfinite(static_cast<double>(roll)) &&
-        std::isfinite(static_cast<double>(pitch));
-    const bool base_contact =
-        runtime_->baseContactForceNorm() > kFallContactForceN;
-    const bool attitude =
-        std::abs(roll) > kFallRollRad || std::abs(pitch) > kFallPitchRad;
-
-    const bool healthy = finite_state && !base_contact && !attitude;
+    const auto& rpy = last_state_est_.rpy;
+    const float contact = runtime_->baseContactForceNorm();
+    const bool healthy = !ula::env::hasFallen<float>(p, rpy, contact);
     if (!healthy && verbose_) {
-      std::cout << "[IsHealthy] fall: contact=" << base_contact
-                << " attitude=" << attitude << " finite=" << finite_state
-                << " (roll=" << roll << ", pitch=" << pitch
-                << ", z=" << p[2] << ")" << std::endl;
+      std::cout << "[IsHealthy] fall: contact=" << contact << " N, roll=" << rpy[0]
+                << ", pitch=" << rpy[1] << ", z=" << p[2] << std::endl;
     }
     return healthy;
-  }
-
-  void UpdateRewardReferences() {
-    // The user's command, deliberately without the policy's velocity residual,
-    // or the policy could lower its own target instead of tracking.
-    locomotion_reward_config_.refs.xdot_ref =
-        static_cast<mjtNum>(runtime_->baseVelocity().body_velocity[0]);
-    locomotion_reward_config_.refs.zdot_ref = static_cast<mjtNum>(0.0);
-    // The controller's user_parameters.body_height is the single stance-height
-    // reference in the system: the convex-MPC baseline commands it too.
-    // NOMINAL, deliberately: the policy's height residual is not added here, or
-    // it would be free and the robot would sag.
-    desired_h = static_cast<mjtNum>(runtime_->nominalBodyHeight());
-    locomotion_reward_config_.refs.z_ref =
-        static_cast<mjtNum>(desired_h);
-    locomotion_reward_.SetReferences(locomotion_reward_config_.refs);
   }
 
   int EncodeDoneReason() const {
@@ -1413,8 +1085,9 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
                      std::isfinite(truth.lin_vel_world[i]);
     }
     const bool common_fall = !finite_truth ||
-        runtime_->baseContactForceNorm() > kFallContactForceN ||
-        std::abs(roll) > kFallRollRad || std::abs(pitch) > kFallPitchRad;
+        runtime_->baseContactForceNorm() > ula::env::kFallContactForceN ||
+        std::abs(roll) > ula::env::kFallRollRad ||
+        std::abs(pitch) > ula::env::kFallPitchRad;
     state["info:fall"_] = common_fall ? 1 : 0;
     auto reward_terms = state["info:reward_terms"_];
     auto* reward_term_data = static_cast<mjtNum*>(reward_terms.Data());

@@ -57,7 +57,7 @@ class MdlWBIC : public rtcore::Module {
   std::array<float, 3> distBodyForce() const { return _toArray(_dist_body_force); }
   // Ground force on each foot from that leg's rows alone: solves
   // J_i^T f_i = tau_d[6+3i : 9+3i]. Non-finite values are 0, then each
-  // component is clamped to +-kForceClampN.
+  // component is clamped to +-core::kForceClampN.
   std::array<float, 12> distLegForce() const { return _toArray(_dist_leg_force); }
   // The foot force the controller acts on: distLegForce(), or distFootForce()
   // with [state_estimator] foot_force_source = "foot_body".
@@ -66,8 +66,6 @@ class MdlWBIC : public rtcore::Module {
   }
   // Joint torque the estimator was fed, motor axis order (3 * leg + joint).
   std::array<float, 12> measuredTorque() const { return _toArray(_measured_torque); }
-  // Bound on every force the observation carries.
-  static constexpr float kForceClampN = 500.0f;
 
  private:
   template <std::size_t N>

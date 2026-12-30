@@ -87,7 +87,7 @@ RESIDUAL_WBC_OBS_LAYOUT = [
     {"indices": [53], "name": "desired_h",
      "note": "NOMINAL stance height reference (m), i.e. the controller's "
              "body_height without this policy's height residual. Deliberately "
-             "nominal: see quadruped_wbc.h (the reward must not be free). A "
+             "nominal: see wbc_reward.hh (the reward must not be free). A "
              "robot-side builder must feed the same nominal value, NOT "
              "pBody_des[2], which includes the residual"},
 ]

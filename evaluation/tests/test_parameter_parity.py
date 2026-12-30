@@ -305,6 +305,7 @@ PD_OBS_DIM = 48
 ENVPOOL_GYM_DIR = ULA_ROOT / "src" / "rl_env"
 ENVPOOL_QUADRUPED_WBC = ENVPOOL_GYM_DIR / "quadruped_wbc.h"
 ENVPOOL_QUADRUPED_PD = ENVPOOL_GYM_DIR / "quadruped_pd.h"
+ENVPOOL_WBC_REWARD = ENVPOOL_GYM_DIR / "wbc_reward.hh"
 
 
 def _envpool_header(path):
@@ -361,11 +362,12 @@ def test_rl_action_and_obs_dims_agree_across_the_interface():
 
     env = _constants(
         _envpool_env_header(),
-        ["kActionDim", "kActorObservationDim", "kNumTerms"],
+        ["kActionDim", "kActorObservationDim"],
     )
+    reward = _constants(_envpool_header(ENVPOOL_WBC_REWARD), ["kRewardTerms"])
     assert env["kActionDim"] == ACTION_DIM
     assert env["kActorObservationDim"] == ACTOR_OBS_DIM
-    assert env["kNumTerms"] == REWARD_TERMS
+    assert reward["kRewardTerms"] == REWARD_TERMS
 
 
 def test_joint_pd_dimensions_and_default_pose_are_config_derived():

@@ -78,7 +78,7 @@ limits at the physics step rather than the leg-controller clamp (lifted in `envp
 
 ## Rewards, termination and terrain
 
-WBC uses `exp(-penalty)` terms, except action rate, with weights in `quadruped_wbc.h`:
+WBC uses `exp(-penalty)` terms, except action rate, with weights in `wbc_reward.hh`:
 
 | Term | Weight | Penalizes |
 |---|---:|---|
