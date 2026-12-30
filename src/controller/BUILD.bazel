@@ -81,6 +81,7 @@ cc_library(
 cc_library(
     name = "estimators",
     srcs = [
+        "src/estimators/DisturbanceEstimator.cc",
         "src/estimators/MomentumContactObserver.cc",
         "src/estimators/StateEstimators.cc",
     ],
@@ -385,6 +386,17 @@ cc_binary(
     srcs = ["src/supervisor/go2probe.cc"],
     linkopts = GO2_LINKOPTS,
     deps = ["@unitree_sdk2"],
+)
+
+cc_test(
+    name = "test_core",
+    srcs = ["src/tests/test_core.cc"],
+    copts = ["-UNDEBUG"],
+    data = ["models/go2/go2.urdf"],
+    deps = [
+        ":dynamics",
+        ":headers",
+    ],
 )
 
 cc_test(

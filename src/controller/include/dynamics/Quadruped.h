@@ -11,6 +11,8 @@
 #define LIBBIOMIMETICS_QUADRUPED_H
 
 #include <vector>
+#include "control/core/dynamics.hh"
+#include "control/core/leg.hh"
 #include "dynamics/FloatingBaseModel.h"
 #include "dynamics/SpatialInertia.h"
 
@@ -66,6 +68,8 @@ class Quadruped {
   Vec3<T> _abadLocation, _abadRotorLocation, _hipLocation, _hipRotorLocation,
       _kneeLocation, _kneeRotorLocation;
   FloatingBaseModel<T> buildModel();
+  ula::core::LegGeometry<T> legGeometry();
+  ula::core::RobotModel<T> robotModel();
   FloatingBaseModel<T> _model;
   bool buildModel(FloatingBaseModel<T>& model);
 
