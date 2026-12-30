@@ -8,13 +8,10 @@
 #include <Eigen/Dense>
 #include <Eigen/Geometry>
 #include <cmath>
-#include <vector>
 
 #include "control/core/messages.hh"
 
 namespace quadruped {
-
-constexpr int kNumLegs = 4;
 
 template <typename T>
 using Vec3 = Eigen::Matrix<T, 3, 1>;
@@ -23,63 +20,7 @@ template <typename T>
 using Vec4 = Eigen::Matrix<T, 4, 1>;
 
 template <typename T>
-using Vec12 = Eigen::Matrix<T, 12, 1>;
-
-template <typename T>
-using Vec18 = Eigen::Matrix<T, 18, 1>;
-
-template <typename T>
-using Vec28 = Eigen::Matrix<T, 28, 1>;
-
-template <typename T>
 using Mat3 = Eigen::Matrix<T, 3, 3>;
-
-template <typename T>
-using Mat18 = Eigen::Matrix<T, 18, 18>;
-
-template <typename T>
-using Mat28 = Eigen::Matrix<T, 28, 28>;
-
-/**
- * @brief Lightweight kinematic model providing hip locations for the estimator.
- */
-struct RobotModel {
-  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-
-  RobotModel() = default;
-
-  template <typename T>
-  Vec3<T> getHipLocation(int leg) const {
-    return hipLocations[leg].template cast<T>();
-  }
-
-  Eigen::Vector3d hipLocations[kNumLegs] = {
-      Eigen::Vector3d::Zero(),
-      Eigen::Vector3d::Zero(),
-      Eigen::Vector3d::Zero(),
-      Eigen::Vector3d::Zero()};
-};
-
-/**
- * @brief IMU measurement aligned with the estimator conventions.
- */
-struct ImuMeasurement {
-  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-
-  Eigen::Vector3d accelerometer = Eigen::Vector3d::Zero();
-  Eigen::Vector3d gyro = Eigen::Vector3d::Zero();
-  Eigen::Quaterniond orientation = Eigen::Quaterniond::Identity();
-};
-
-/**
- * @brief Leg data (position/velocity in body frame) used by the estimator.
- */
-template <typename T>
-struct LegEstimate {
-  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-  Vec3<T> p = Vec3<T>::Zero();
-  Vec3<T> v = Vec3<T>::Zero();
-};
 
 /**
  * @brief Control parameters used by the estimators (ported from Cheetah).
@@ -120,38 +61,6 @@ struct RobotControlParameters {
 };
 
 /**
- * @brief Shared data passed to all estimator blocks.
- */
-template <typename T>
-struct StateEstimatorData {
-  StateEstimate<T>* result = nullptr;
-  ImuMeasurement* imuMeasurement = nullptr;
-  LegEstimate<T>* legData = nullptr;
-  Vec4<T>* contactPhase = nullptr;
-  // Measured contact probability per foot; when set, the KF blends it into
-  // the schedule-based foot trust.
-  const Vec4<T>* contactProbability = nullptr;
-  RobotControlParameters* parameters = nullptr;
-  const RobotModel* model = nullptr;
-};
-
-/**
- * @brief Base class for estimator blocks (matches Cheetah's interface).
- */
-template <typename T>
-class GenericEstimator {
- public:
-  virtual ~GenericEstimator() = default;
-  virtual void run() = 0;
-  virtual void setup() = 0;
-
-  void setData(StateEstimatorData<T> data) { _stateEstimatorData = data; }
-
- protected:
-  StateEstimatorData<T> _stateEstimatorData;
-};
-
-/**
  * @brief Quaternion helper utilities (Eigen-based reimplementation).
  */
 namespace ori {
@@ -178,23 +87,6 @@ Vec4<T> quaternionToVector(const Eigen::Quaternion<T>& q) {
 }
 
 template <typename T>
-Vec3<T> quatToRPY(const Vec4<T>& qvec) {
-  Eigen::Quaternion<T> q(qvec(0), qvec(1), qvec(2), qvec(3));
-  q.normalize();
-  Eigen::Matrix<T, 3, 1> rpy;
-  rpy(0) = std::atan2(2.0 * (q.w() * q.x() + q.y() * q.z()),
-                      1.0 - 2.0 * (q.x() * q.x() + q.y() * q.y()));
-  T sinp = 2.0 * (q.w() * q.y() - q.z() * q.x());
-  if (std::abs(sinp) >= 1.0)
-    rpy(1) = std::copysign(static_cast<T>(M_PI / 2.0), sinp);
-  else
-    rpy(1) = std::asin(sinp);
-  rpy(2) = std::atan2(2.0 * (q.w() * q.z() + q.x() * q.y()),
-                      1.0 - 2.0 * (q.y() * q.y() + q.z() * q.z()));
-  return rpy;
-}
-
-template <typename T>
 Vec4<T> rpyToQuat(const Vec3<T>& rpy) {
   Eigen::AngleAxis<T> roll(rpy(0), Vec3<T>::UnitX());
   Eigen::AngleAxis<T> pitch(rpy(1), Vec3<T>::UnitY());
@@ -204,41 +96,6 @@ Vec4<T> rpyToQuat(const Vec3<T>& rpy) {
 }
 
 }  // namespace ori
-
-/**
- * @brief Container orchestrating all estimator stages.
- */
-template <typename T>
-class StateEstimatorContainer {
- public:
-  explicit StateEstimatorContainer(StateEstimatorData<T> data) : _data(data) {}
-
-  template <typename EstimatorToAdd>
-  EstimatorToAdd* addEstimator() {
-    auto* estimator = new EstimatorToAdd();
-    estimator->setData(_data);
-    estimator->setup();
-    _estimators.push_back(estimator);
-    return estimator;
-  }
-
-  void run() {
-    for (auto* estimator : _estimators) {
-      estimator->run();
-    }
-  }
-
-  ~StateEstimatorContainer() {
-    for (auto* estimator : _estimators) {
-      delete estimator;
-    }
-    _estimators.clear();
-  }
-
- private:
-  StateEstimatorData<T> _data;
-  std::vector<GenericEstimator<T>*> _estimators;
-};
 
 }  // namespace quadruped
 

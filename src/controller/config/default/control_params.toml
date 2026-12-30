@@ -38,13 +38,18 @@ foot_sensor_noise_velocity = 0.1
 foot_height_sensor_noise = 0.001
 # Runs the momentum contact observer; logs foot_force_est and contact_prob.
 contact_observer_enable = false
-# Runs the contact-consistent disturbance estimator (WBIC::_GetDisturbance,
-# Ozden et al. CASE 2024) after each WBC solve; logs dist_foot_force,
-# dist_body_force and dist_joint_acc.
+# Runs the contact-consistent disturbance estimator (MdlWBIC, Ozden et al. CASE
+# 2024) after each WBC solve; logs dist_foot_force, dist_body_force and
+# dist_joint_acc.
 contact_consistent_estimator_enable = false
 # The stacked foot/body force solve of that estimator; when false, only the
 # momentum observer tau_d and the per-leg force solve run.
 contact_consistent_stacked_solve_enable = true
+# Foot force of that estimator for the bump reflex and the estimated contact
+# flags:
+#   "per_leg"   - from each leg's own joints.
+#   "foot_body" - from the stacked solve, which is then always on.
+foot_force_source = "per_leg"
 # Momentum-observer cut-off of that estimator, rad/s.
 contact_consistent_cut_off_freq = 500.0
 # Blends contact_prob into the KF foot trust. Needs contact_observer_enable.
@@ -87,9 +92,9 @@ use_wbc = 1
 # Convex-MPC swing foot placement.
 cmpc_bonus_swing = 0
 
-# SHARED. Friction coefficient used by the WBIC contact cone
-# (SingleContact) and the convex-MPC force constraints. A tuned value, below the
-# simulator's 1.0 (models/go2: floor geom).
+# SHARED. Friction coefficient used by the WBIC contact cone and the convex-MPC
+# force constraints. A tuned value, below the simulator's 1.0 (models/go2: floor
+# geom).
 contact_mu = 0.45
 
 # SHARED. Commanded trunk height (m), issued as pBody_des[2] by both

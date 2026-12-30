@@ -13,10 +13,10 @@
 #include "hardware/IMUHW.hh"
 #include "hardware/MotorHW.hh"
 #include "hardware/SimStateProvider.hh"
+#include "control/core/base_state.hh"
 #include "dynamics/ParseURDFtoQuadruped.h"
 #include "estimators/MomentumContactObserver.hh"
 #include "estimators/StateEstimatorTypes.hh"
-#include "estimators/StateEstimators.hh"
 #include "rtcore/Module.hh"
 
 namespace rtcore {
@@ -30,11 +30,10 @@ namespace quadruped {
 /**
  * @brief Module wrapper for the quadruped state estimator.
  *
- * The module ports the Mini Cheetah/MIT quadruped estimator math into the
- * quadcontrol framework. It periodically consumes IMU and joint data,
- * computes the leg kinematics, and runs the staged estimators (contact,
- * orientation, position/velocity). The resulting body state can be queried by
- * other modules.
+ * It periodically consumes IMU and joint data, computes the leg kinematics
+ * and runs the estimator of control/core/base_state.hh (orientation from the
+ * IMU, position and velocity from a Kalman filter). The resulting body state
+ * can be queried by other modules.
  */
 class MdlStateEstimator : public rtcore::Module {
  public:
@@ -63,7 +62,6 @@ class MdlStateEstimator : public rtcore::Module {
 
  private:
   void _loadConfig();
-  void _initializeModel();
   void _updateImuMeasurement();
   void _updateLegKinematics();
   void _updateContactObserver();
@@ -74,11 +72,11 @@ class MdlStateEstimator : public rtcore::Module {
   void _applyCheaterState();
   // Uniform half-width noise for the kNoisyTruth state source.
   double _truthNoise(double half_width);
-  // (Re)builds the staged estimator container and caches the KF handle.
-  void _buildEstimatorStack();
+  // Puts the filter at rest at the origin with its initial covariance.
+  void _clearFilter();
   // Finds the sim driver's SimStateProvider interface, once.
   bool _resolveSimStateProvider();
-  // Seeds the estimate and the KF from the information available right now:
+  // Seeds the estimate and the filter from the information available right now:
   // the current IMU orientation and leg kinematics, plus the simulator's
   // base state when running against MdlSimDriver.
   void _initializeEstimateFromCurrentState();
@@ -92,24 +90,25 @@ class MdlStateEstimator : public rtcore::Module {
   Quadruped<float>* _quadruped = nullptr;
   std::unique_ptr<Quadruped<float>> _quadruped_storage;
 
-  RobotModel _model;
   RobotControlParameters _params;
 
-  StateEstimate<double> _stateEstimate;
-  ImuMeasurement _imuMeasurement;
-  LegEstimate<double> _legData[kNumLegs];
-  Vec4<double> _contactPhase = Vec4<double>::Ones();
+  // The estimator's own state, and the copy the other modules read.
+  StateEstimate<float> _estimate;
   StateEstimate<float> _cheetahEstimate;
-  Vec4<float> _cheetahContactPhase = Vec4<float>::Ones();
+  ula::core::BaseFilterState<float> _filter;
+  Quat<double> _imuOrientation{1, 0, 0, 0};  // (w, x, y, z), unit
+  Vec3<float> _gyro = Vec3<float>::Zero();
+  Vec3<float> _accelerometer = Vec3<float>::Zero();
+  Vec3<float> _footBody[4];      // feet from the trunk's origin
+  Vec3<float> _footVelocity[4];  // and their velocities, body frame
+  Vec4<float> _contactPhase = Vec4<float>::Ones();
   Vec4<float> _cheetahContactOverride = Vec4<float>::Zero();
   bool _has_contact_override = false;
 
-  StateEstimatorData<double> _stateData;
-  std::unique_ptr<StateEstimatorContainer<double>> _container;
-  LinearKFPositionVelocityEstimator<double>* _kfEstimator = nullptr;
   // Null unless [state_estimator] contact_observer_enable; log-only.
   std::unique_ptr<MomentumContactObserver> _contactObserver;
-  Vec4<double> _contactProb = Vec4<double>::Zero();  // from the observer's Fz
+  Vec4<float> _contactProb = Vec4<float>::Zero();  // from the observer's Fz
+  bool _useContactProbability = false;  // [state_estimator] kf_use_contact_probability
   // True until the estimate has been seeded from live sensor data; set by
   // init() and resetEstimatorState(), cleared on the first update() that has
   // a valid IMU reading.

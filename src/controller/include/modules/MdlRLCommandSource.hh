@@ -12,6 +12,7 @@
 #include <string>
 
 #include "control/ControlMessages.hh"
+#include "control/core/action.hh"
 #include "rtcore/Module.hh"
 
 namespace quadruped {
@@ -24,9 +25,9 @@ class MdlRLLocomotionState;
 
 class MdlRLCommandSource : public rtcore::Module {
  public:
-  static constexpr std::size_t kPolicyActionDim = 25;
+  static constexpr std::size_t kPolicyActionDim = ula::core::kActionDim;
   // A policy may send one more action, the swing height (0.05 to 0.25 m).
-  static constexpr std::size_t kSwingHeightIdx = kPolicyActionDim;
+  static constexpr std::size_t kSwingHeightIdx = ula::core::kSwingHeightIndex;
   static constexpr std::size_t kMaxPolicyActionDim = kPolicyActionDim + 1;
 
   enum class Mode {
@@ -70,8 +71,6 @@ class MdlRLCommandSource : public rtcore::Module {
   void samplePolicyBaseVelocity_();
   void applyCommand_();
   static std::string normalizeMode_(std::string mode);
-  static float mapRange_(float x, float in_min, float in_max, float out_min,
-                         float out_max);
 
   MdlCtGaitScheduler* _gait_scheduler = nullptr;
   MdlFootstepPlanner* _footstep_planner = nullptr;
@@ -95,20 +94,7 @@ class MdlRLCommandSource : public rtcore::Module {
   std::uint64_t _policy_random_stream = 0;
   bool _policy_seed_initialized = false;
   std::mt19937 _policy_rng;
-  float _policy_linear_limit = 0.5f;
-  float _policy_yaw_limit = 0.3f;
-  float _force_xy_limit = 50.0f;
-  float _force_z_max = 250.0f;
-  float _residual_xy_scale = 0.5f;
-  // Bound on the body-height residual (m), symmetric about the commanded
-  // stance height. 0.05 -> [0.27, 0.37]: the upper end stays 4 cm inside the
-  // 0.411 m kinematic ceiling (thigh 0.213 + calf 0.213 folded at the 0.838 rad
-  // knee stop, + 0.022 foot radius), where the leg is near-singular vertically
-  // and force authority collapses; the lower end keeps 7 cm over the 0.20 m
-  // termination floor.
-  float _height_residual_limit = 0.05f;
-  float _phase_delta_min = 0.0f;
-  float _phase_delta_max = 0.0f;
+  ula::core::ActionConfig _action_config{};
 
   RlDesiredVelocity _fixed_desired{};
   FootForceTargets _fixed_forces{};

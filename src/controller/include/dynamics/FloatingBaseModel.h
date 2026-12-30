@@ -124,9 +124,9 @@ class FloatingBaseModel {
 
   DVec<T> generalizedGravityForce();
   DVec<T> generalizedCoriolisForce();
-  // Fills _C, the Coriolis matrix used by WBIC::_GetDisturbance (Ozden et
-  // al., CASE 2024). Ported from demir-locomotion-sofware acf2456; rotor
-  // terms are not included.
+  // Fills _C, the Coriolis matrix of the force estimator (Ozden et al., CASE
+  // 2024). Ported from demir-locomotion-sofware acf2456; rotor terms are not
+  // included.
   void getCoriolisMatrix();
   DMat<T> massMatrix();
 

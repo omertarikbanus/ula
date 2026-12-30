@@ -2,11 +2,11 @@
  * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
-// Port of the contact-consistent disturbance estimator (Ozden et al., CASE
-// 2024; WBIC::_GetDisturbance) against the model's own dynamics:
+// The contact-consistent disturbance estimator (Ozden et al., CASE 2024;
+// ula::core::DisturbanceEstimator) against the model's own dynamics:
 //  - the ported Coriolis matrix C: C nu against generalizedCoriolisForce(),
 //    and Mdot against C + C^T;
-//  - the body-centre Jacobian built in _GetDisturbance against the model's
+//  - the body-centre Jacobian built in the estimator against the model's
 //    Jacobian of a contact point at the base origin;
 //  - a static stance with known foot forces and four feet in contact.
 
@@ -19,12 +19,12 @@
 #include <string>
 #include <vector>
 
-#include "controllers/wbc/ContactSpec.hpp"
-#include "controllers/wbc/WBC_Ctrl/ContactSet/SingleContact.hpp"
-#include "controllers/wbc/WBIC/WBIC.hpp"
+#include "control/core/force_observer.hh"
 #include "dynamics/ParseURDFtoQuadruped.h"
 #include "dynamics/Quadruped.h"
+#include "estimators/DisturbanceEstimator.hh"
 #include "math/orientation_tools.h"
+#include "utilities/pseudoInverse.h"
 
 namespace {
 
@@ -79,9 +79,7 @@ void testCoriolisMatrix() {
             std::to_string(cqd.norm()) + ")",
         err);
 
-  // M depends on the joint angles only (body coordinates). The Mdot check
-  // fails with the ported C: see the known-issue note at the base row in
-  // FloatingBaseModel::getCoriolisMatrix.
+  // M depends on the joint angles only (body coordinates).
   const double eps = 1e-6;
   FBModelState<double> sp = s, sm = s;
   sp.q += eps * s.qd;
@@ -124,10 +122,7 @@ void testStaticStance() {
   const FBModelState<double> s = stance(-1.5);
   model.setState(s);
   model.contactJacobians();
-  const DMat<double> A = model.massMatrix();
   const DVec<double> grav = model.generalizedGravityForce();
-  const DVec<double> cori = model.generalizedCoriolisForce();
-  model.getCoriolisMatrix();
 
   Eigen::Matrix<double, 6, 12> Jb;
   for (int leg = 0; leg < 4; ++leg) {
@@ -142,22 +137,18 @@ void testStaticStance() {
            f.segment<3>(3 * leg);
   }
 
-  std::vector<SingleContact<double>*> contacts;
-  const size_t feet[4] = {linkID::FR, linkID::FL, linkID::HR, linkID::HL};
-  for (int leg = 0; leg < 4; ++leg) {
-    auto* c = new SingleContact<double>(&model, feet[leg]);
-    c->foot_id = leg;
-    c->UpdateContactSpec();
-    contacts.push_back(c);
-  }
-  std::vector<ContactSpec<double>*> contact_list(contacts.begin(),
-                                                 contacts.end());
-  std::vector<Task<double>*> task_list;
-  WBIC<double> wbic(18, &contact_list, &task_list);
-  wbic.UpdateSetting(A, A.inverse(), cori, grav);
-
+  ula::core::RobotState<double> state{s.bodyOrientation, s.bodyPosition,
+                                      s.bodyVelocity.head<3>(), s.bodyVelocity.tail<3>(),
+                                      s.q, s.qd};
+  ula::core::Dynamics<double> dynamics;
+  ula::core::computeDynamics(quad.robotModel(), state, dynamics);
+  ula::core::ForceObserverState<double> observer;
+  ula::core::DisturbanceEstimator<double> estimator;
   DVec<double> est;
-  for (int k = 0; k < 2000; ++k) est = wbic._GetDisturbance(tau, model, 0.002);
+  for (int k = 0; k < 2000; ++k) {
+    ula::core::updateForceObserver<double>(observer, state, dynamics, tau, 500, 0.002);
+    est = estimator.solve(state, dynamics, observer.tau_d, tau, Vec4<double>::Ones());
+  }
 
   double foot_err = 0, fz_sum = 0;
   for (int leg = 0; leg < 4; ++leg) {
@@ -174,9 +165,8 @@ void testStaticStance() {
   check(foot_err < 0.05 * weight / 4, "static: max foot force error [N]", foot_err);
   check(est.tail<3>().norm() < 0.02 * weight, "static: body force [N]",
         est.tail<3>().norm());
-  check(wbic.disturbanceJointAcc().norm() < 1e-3, "static: joint acc",
-        wbic.disturbanceJointAcc().norm());
-  for (auto* c : contacts) delete c;
+  check(estimator.jointAcc().norm() < 1e-3, "static: joint acc",
+        estimator.jointAcc().norm());
 }
 
 void buildAugmentedSystem(float knee, DMat<float>& A_con,
@@ -263,7 +253,8 @@ void testDisturbanceSolveAgreement() {
     DMat<float> A_inv;
     pseudoInverse(A, kCutoff, A_inv);
     const DVec<float> x_ref = A_inv * b;
-    const DVec<float> x_sol = WBIC<float>::solveDisturbanceSystem(A, b);
+    const DVec<float> x_sol =
+        ula::core::DisturbanceEstimator<float>::solveDisturbanceSystem(A, b);
     const double denom = std::max(1e-12, static_cast<double>(x_ref.norm()));
     return static_cast<double>((x_sol - x_ref).norm()) / denom;
   };

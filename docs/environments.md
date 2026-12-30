@@ -44,10 +44,11 @@ Indices are zero-based and inclusive. In all tables the leg order is FR, FL, RR,
 `--obs-blocks` is a comma-separated list with no spaces (empty by default). Disabled blocks are
 zero-filled; width stays fixed. Force observations are rotated into the body frame and bounded
 to ±500 N per component. v2/v3 enable the disturbance observer; the stacked solve is skipped
-when neither `est_foot` nor `est_body` is selected. `--contact-flags` selects `schedule` (default),
-`none` (zeros), `truth` (world vertical foot force >1 N), or `estimate` (per-leg estimate,
-35 N on / 20 N off by default). Tune `contact_est_on_n` / `contact_est_off_n` only with a calibration
-record; `src/training/calibrate_contact.py` compares against simulator truth. PD observations
+when neither `est_foot` nor `est_body` is selected and `foot_force_source` is `per_leg`.
+`--contact-flags` selects `schedule` (default), `none` (zeros), `truth` (world vertical foot
+force >1 N), or `estimate` (vertical force of the `foot_force_source` estimate, 35 N on / 20 N off
+by default). Tune `contact_est_on_n` / `contact_est_off_n` only with a calibration record;
+`src/training/calibrate_contact.py` compares against simulator truth. PD observations
 include training noise by default and are clipped to ±100.
 
 The estimator pilot compares B (no extra inputs), E1 (estimated feet), E2 (estimated feet/body),

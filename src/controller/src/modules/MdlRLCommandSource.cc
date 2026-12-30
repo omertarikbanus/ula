@@ -17,6 +17,32 @@
 
 namespace quadruped {
 
+namespace {
+
+// The defaults of [rl_command_source].
+ula::core::ActionConfig defaultActionConfig() {
+  ula::core::ActionConfig config;
+  config.linear_limit = 0.5f;
+  config.yaw_limit = 0.3f;
+  config.force_xy_limit = 50.0f;
+  config.force_z_max = 250.0f;
+  config.residual_xy_scale = 0.5f;
+  // Bound on the body-height residual (m), symmetric about the commanded
+  // stance height. 0.05 -> [0.27, 0.37]: the upper end stays 4 cm inside the
+  // 0.411 m kinematic ceiling (thigh 0.213 + calf 0.213 folded at the 0.838 rad
+  // knee stop, + 0.022 foot radius), where the leg is near-singular vertically
+  // and force authority collapses; the lower end keeps 7 cm over the 0.20 m
+  // termination floor.
+  config.height_limit = 0.05f;
+  config.phase_delta_min = 0.0f;
+  config.phase_delta_max = ula::core::kMaxPhaseDelta;
+  config.use_range_cap = false;
+  config.range_cap.setZero();
+  return config;
+}
+
+}  // namespace
+
 MdlRLCommandSource::MdlRLCommandSource()
     : Module(RLCOMMANDSOURCE_NAME, 0, MULTI_USER) {
   std::random_device rd;
@@ -25,8 +51,8 @@ MdlRLCommandSource::MdlRLCommandSource()
   _policy_base_desired.body_velocity.setZero();
   _fixed_forces.reset();
   _fixed_residuals.reset();
-  _fixed_phase_delta = MdlCtGaitScheduler::kDefaultPhaseDelta;
-  _phase_delta_max = MdlCtGaitScheduler::kMaxPhaseDelta;
+  _fixed_phase_delta = ula::core::kDefaultPhaseDelta;
+  _action_config = defaultActionConfig();
   _effective_desired.body_velocity.setZero();
 }
 
@@ -94,14 +120,6 @@ std::string MdlRLCommandSource::normalizeMode_(std::string mode) {
   return mode;
 }
 
-float MdlRLCommandSource::mapRange_(float x, float in_min, float in_max,
-                                    float out_min, float out_max) {
-  if (in_max == in_min) {
-    return out_min;
-  }
-  return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
-}
-
 void MdlRLCommandSource::loadConfig_() {
   _mode = Mode::kPolicy;
   _policy_base_desired.body_velocity.setZero();
@@ -113,18 +131,11 @@ void MdlRLCommandSource::loadConfig_() {
   _policy_random_yaw_min = -0.3f;
   _policy_random_yaw_max = 0.3f;
   _policy_random_seed = -1;
-  _policy_linear_limit = 0.5f;
-  _policy_yaw_limit = 0.3f;
-  _force_xy_limit = 50.0f;
-  _force_z_max = 250.0f;
-  _residual_xy_scale = 0.5f;
-  _height_residual_limit = 0.05f;
-  _phase_delta_min = 0.0f;
-  _phase_delta_max = MdlCtGaitScheduler::kMaxPhaseDelta;
+  _action_config = defaultActionConfig();
   _fixed_desired.body_velocity.setZero();
   _fixed_forces.reset();
   _fixed_residuals.reset();
-  _fixed_phase_delta = MdlCtGaitScheduler::kDefaultPhaseDelta;
+  _fixed_phase_delta = ula::core::kDefaultPhaseDelta;
 
   if (!_mgr) {
     _config_loaded = true;
@@ -198,29 +209,36 @@ void MdlRLCommandSource::loadConfig_() {
     samplePolicyBaseVelocity_();
   }
 
-  _policy_linear_limit = static_cast<float>(
-      cfg.getDouble("policy_linear_limit", _policy_linear_limit));
-  _policy_yaw_limit = static_cast<float>(
-      cfg.getDouble("policy_yaw_limit", _policy_yaw_limit));
-  _force_xy_limit =
-      static_cast<float>(cfg.getDouble("force_xy_limit", _force_xy_limit));
-  _force_z_max =
-      static_cast<float>(cfg.getDouble("force_z_max", _force_z_max));
-  _residual_xy_scale = static_cast<float>(
-      cfg.getDouble("residual_xy_scale", _residual_xy_scale));
-  _height_residual_limit = static_cast<float>(
-      cfg.getDouble("height_residual_limit", _height_residual_limit));
+  auto read_float = [&](const char* key, float& value) {
+    value = static_cast<float>(cfg.getDouble(key, value));
+  };
+  read_float("policy_linear_limit", _action_config.linear_limit);
+  read_float("policy_yaw_limit", _action_config.yaw_limit);
+  read_float("force_xy_limit", _action_config.force_xy_limit);
+  read_float("force_z_max", _action_config.force_z_max);
+  read_float("residual_xy_scale", _action_config.residual_xy_scale);
+  read_float("height_residual_limit", _action_config.height_limit);
 
-  _phase_delta_min = static_cast<float>(
-      cfg.getDouble("phase_delta_min", _phase_delta_min));
-  _phase_delta_max = static_cast<float>(
-      cfg.getDouble("phase_delta_max", _phase_delta_max));
-  if (_phase_delta_max < _phase_delta_min) {
-    std::swap(_phase_delta_min, _phase_delta_max);
+  read_float("phase_delta_min", _action_config.phase_delta_min);
+  read_float("phase_delta_max", _action_config.phase_delta_max);
+  if (_action_config.phase_delta_max < _action_config.phase_delta_min) {
+    std::swap(_action_config.phase_delta_min, _action_config.phase_delta_max);
   }
 
+  _action_config.use_range_cap = _policy_random_velocity_enabled;
+  auto finite_abs = [](float value) -> float {
+    return std::isfinite(value) ? std::abs(value) : 0.0f;
+  };
+  _action_config.range_cap = Vec3<float>(
+      std::max(finite_abs(_policy_random_vx_min),
+               finite_abs(_policy_random_vx_max)),
+      std::max(finite_abs(_policy_random_vy_min),
+               finite_abs(_policy_random_vy_max)),
+      std::max(finite_abs(_policy_random_yaw_min),
+               finite_abs(_policy_random_yaw_max)));
+
   _fixed_phase_delta = static_cast<float>(
-      cfg.getDouble("phase_delta", MdlCtGaitScheduler::kDefaultPhaseDelta));
+      cfg.getDouble("phase_delta", ula::core::kDefaultPhaseDelta));
 
   rtcore::ConfigArray force_rows;
   if (cfg.getArray("foot_forces", force_rows)) {
@@ -282,120 +300,22 @@ void MdlRLCommandSource::samplePolicyBaseVelocity_() {
 }
 
 void MdlRLCommandSource::applyCommand_() {
-  const bool use_fixed = (_mode == Mode::kTomlFixed);
-
-  RlDesiredVelocity desired{};
-  FootForceTargets forces{};
-  FootstepResiduals residuals{};
-  desired.body_velocity.setZero();
-  forces.reset();
-  residuals.reset();
-  float phase_delta = MdlCtGaitScheduler::kDefaultPhaseDelta;
-
-  if (use_fixed) {
-    desired = _fixed_desired;
-    forces = _fixed_forces;
-    residuals = _fixed_residuals;
-    phase_delta = _fixed_phase_delta;
-  } else if (_policy_action_count >= kPolicyActionDim) {
-    auto read_action = [&](std::size_t idx) -> float {
-      if (idx >= _policy_action_count) {
-        return 0.0f;
-      }
-      const float value = _policy_action[idx];
-      return std::isfinite(value) ? value : 0.0f;
-    };
-
-    const float residual_vx =
-        mapRange_(read_action(0), -1.0f, 1.0f, -_policy_linear_limit,
-                  _policy_linear_limit);
-    const float residual_vy =
-        mapRange_(read_action(1), -1.0f, 1.0f, -_policy_linear_limit,
-                  _policy_linear_limit);
-    const float residual_yaw = mapRange_(read_action(2), -1.0f, 1.0f,
-                                         -_policy_yaw_limit, _policy_yaw_limit);
-
-    desired.body_velocity[0] = _policy_base_desired.body_velocity[0] + residual_vx;
-    desired.body_velocity[1] = _policy_base_desired.body_velocity[1] + residual_vy;
-    desired.body_velocity[2] =
-        _policy_base_desired.body_velocity[2] + residual_yaw;
-
-    for (int leg = 0; leg < 4; ++leg) {
-      const int force_base = 3 + leg * 3;
-      const int residual_base = 15 + leg * 2;
-      forces.forces[leg][0] = mapRange_(read_action(force_base + 0), -1.0f, 1.0f,
-                                        -_force_xy_limit, _force_xy_limit);
-      forces.forces[leg][1] = mapRange_(read_action(force_base + 1), -1.0f, 1.0f,
-                                        -_force_xy_limit, _force_xy_limit);
-      forces.forces[leg][2] =
-          mapRange_(read_action(force_base + 2), -1.0f, 1.0f, 0.0f, _force_z_max);
-      residuals.offsets[leg][0] = read_action(residual_base + 0) * _residual_xy_scale;
-      residuals.offsets[leg][1] = read_action(residual_base + 1) * _residual_xy_scale;
-      residuals.offsets[leg][2] = 0.0f;
-    }
-
-    if (_policy_action_count > kSwingHeightIdx) {
-      residuals.swing_height =
-          mapRange_(read_action(kSwingHeightIdx), -1.0f, 1.0f, 0.05f, 0.25f);
-    }
-
-    // Body-height residual: the only action that reaches pBody_des[2].
-    desired.height_residual =
-        mapRange_(read_action(23), -1.0f, 1.0f, -_height_residual_limit,
-                  _height_residual_limit);
-
-    phase_delta = mapRange_(
-        read_action(kPolicyActionDim - 1), -1.0f, 1.0f, _phase_delta_min,
-        _phase_delta_max);
+  ula::core::ActionCommand command;
+  if (_mode == Mode::kTomlFixed) {
+    command.desired = _fixed_desired;
+    command.forces = _fixed_forces;
+    command.residuals = _fixed_residuals;
+    command.phase_delta = _fixed_phase_delta;
   } else {
-    // No full action yet: the base command alone.
-    desired.body_velocity += _policy_base_desired.body_velocity;
+    command = ula::core::decodeAction(
+        _action_config, _policy_action.data(),
+        static_cast<int>(_policy_action_count),
+        _policy_base_desired.body_velocity);
   }
-
-  if (!use_fixed) {
-    auto finite_abs = [](float value) -> float {
-      if (!std::isfinite(value)) {
-        return 0.0f;
-      }
-      return std::abs(value);
-    };
-    auto finite_abs_cap_from_range = [&](float lo, float hi) -> float {
-      return std::max(finite_abs(lo), finite_abs(hi));
-    };
-    auto non_negative_finite = [](float value) -> float {
-      if (!std::isfinite(value) || value < 0.0f) {
-        return 0.0f;
-      }
-      return value;
-    };
-
-    float base_vx_cap = 0.0f;
-    float base_vy_cap = 0.0f;
-    float base_yaw_cap = 0.0f;
-    if (_policy_random_velocity_enabled) {
-      base_vx_cap =
-          finite_abs_cap_from_range(_policy_random_vx_min, _policy_random_vx_max);
-      base_vy_cap =
-          finite_abs_cap_from_range(_policy_random_vy_min, _policy_random_vy_max);
-      base_yaw_cap = finite_abs_cap_from_range(_policy_random_yaw_min,
-                                               _policy_random_yaw_max);
-    } else {
-      base_vx_cap = finite_abs(_policy_base_desired.body_velocity[0]);
-      base_vy_cap = finite_abs(_policy_base_desired.body_velocity[1]);
-      base_yaw_cap = finite_abs(_policy_base_desired.body_velocity[2]);
-    }
-
-    const float vx_abs_cap = base_vx_cap + non_negative_finite(_policy_linear_limit);
-    const float vy_abs_cap = base_vy_cap + non_negative_finite(_policy_linear_limit);
-    const float yaw_abs_cap = base_yaw_cap + non_negative_finite(_policy_yaw_limit);
-
-    desired.body_velocity[0] =
-        std::clamp(desired.body_velocity[0], -vx_abs_cap, vx_abs_cap);
-    desired.body_velocity[1] =
-        std::clamp(desired.body_velocity[1], -vy_abs_cap, vy_abs_cap);
-    desired.body_velocity[2] =
-        std::clamp(desired.body_velocity[2], -yaw_abs_cap, yaw_abs_cap);
-  }
+  const RlDesiredVelocity& desired = command.desired;
+  const FootForceTargets& forces = command.forces;
+  const FootstepResiduals& residuals = command.residuals;
+  const float phase_delta = command.phase_delta;
 
   _effective_desired = desired;
   if (_gait_scheduler) _gait_scheduler->setPhaseDelta(phase_delta);

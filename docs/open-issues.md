@@ -75,10 +75,14 @@ not part of the repository.
 
 ## Controller and estimator
 
-- **Cutoff weight:** `WBIC::_GetDisturbance` gives the new observer term weight
+- **Cutoff weight:** `updateForceObserver` gives the new observer term weight
   `exp(-freq * dt)`, so increasing `contact_consistent_cut_off_freq` increases smoothing.
   At 500 rad/s and 2 ms, effective time constant is about 4.4 ms, rather than 2 ms.
   A fix changes inputs to policies trained with estimated forces; remeasure and retrain.
+- **Invalid reading stays in the state filter:** after one NaN sensor value the base filter keeps
+  the NaN until the next reset. The motors get zero commands from then on, so a robot goes limp
+  until the program restarts. The filter before it did the same. Skipping the filter update for
+  such a tick would fix it.
 - **Tiny physics step:** `MdlSimDriver::_integrate` can take a near-zero remainder step
   after two nominal 1 ms physics updates in a 2 ms tick. The recorded run averaged 2.25
   steps/tick (`data/bughunt/sonnet/05_sim_driver.md`). Confirm with a physics-step count.

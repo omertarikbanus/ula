@@ -42,7 +42,6 @@ cc_library(
     ),
     includes = ["include"],
     deps = [
-        "//third-party/Goldfarb_Optimizer:goldfarb",
         "@eigen",
         "@rtrobot//:rtclient",
         "@rtrobot//:rtcore",
@@ -83,7 +82,6 @@ cc_library(
     srcs = [
         "src/estimators/DisturbanceEstimator.cc",
         "src/estimators/MomentumContactObserver.cc",
-        "src/estimators/StateEstimators.cc",
     ],
     deps = [
         ":dynamics",
@@ -91,17 +89,16 @@ cc_library(
     ],
 )
 
-# Leg controller, swing trajectories and WBC/WBIC.
+# Leg controller and swing trajectories.
 cc_library(
     name = "controllers",
     srcs = [
         "src/controllers/FootSwingTrajectory.cpp",
         "src/controllers/LegController.cpp",
-    ] + glob(["src/controllers/wbc/**/*.cpp"]),
+    ],
     deps = [
         ":dynamics",
         ":headers",
-        "//third-party/Goldfarb_Optimizer:goldfarb",
     ],
 )
 
@@ -391,21 +388,10 @@ cc_binary(
 cc_test(
     name = "test_core",
     srcs = ["src/tests/test_core.cc"],
+    # -c opt defines NDEBUG, which compiles the test's assert()s out.
     copts = ["-UNDEBUG"],
     data = ["models/go2/go2.urdf"],
     deps = [
-        ":dynamics",
-        ":headers",
-    ],
-)
-
-cc_test(
-    name = "test_contact_friction",
-    srcs = ["src/tests/test_contact_friction.cc"],
-    # -c opt defines NDEBUG, which compiles the test's assert()s out.
-    copts = ["-UNDEBUG"],
-    deps = [
-        ":controllers",
         ":dynamics",
         ":headers",
     ],
@@ -417,7 +403,6 @@ cc_test(
     copts = ["-UNDEBUG"],
     data = ["models/go2/go2.urdf"],
     deps = [
-        ":controllers",
         ":dynamics",
         ":estimators",
         ":headers",
@@ -430,8 +415,8 @@ cc_test(
     copts = ["-UNDEBUG"],
     data = ["models/go2/go2.urdf"],
     deps = [
-        ":controllers",
         ":dynamics",
+        ":estimators",
         ":headers",
     ],
 )

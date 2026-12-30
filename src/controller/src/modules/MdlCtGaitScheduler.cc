@@ -4,14 +4,21 @@
 
 #include "modules/MdlCtGaitScheduler.hh"
 
-#include <algorithm>
-#include <cmath>
-
 #include "modules/MdlControlParams.hh"
 #include "modules/MdlStateEstimator.hh"
 #include "rtcore/ModuleManager.hh"
 
 namespace quadruped {
+
+namespace {
+
+// Trot: offsets and contact durations of FR, FL, HR, HL.
+constexpr ula::core::GaitConfig kTrot{{0.0f, 0.5f, 0.5f, 0.0f},
+                                      {0.5f, 0.5f, 0.5f, 0.5f}};
+// The control period the gait is reset with, before the parameters are read.
+constexpr float kResetDt = 0.002f;
+
+}  // namespace
 
 MdlCtGaitScheduler::MdlCtGaitScheduler()
     : Module(CTGAITSCHEDULER_NAME, 0, MULTI_USER) {
@@ -46,53 +53,15 @@ void MdlCtGaitScheduler::update() {
     }
   }
 
-  float delta_theta = kDefaultPhaseDelta;
-  if (_has_phase_delta) {
-    delta_theta = _phase_delta_input;
-  }
-  delta_theta = std::clamp(delta_theta, 0.0f, kMaxPhaseDelta);
-
-  const float dt = std::max(control_dt_, 1e-6f);
-  const float safe_delta = std::max(delta_theta, 1e-5f);
-
-  const float inst_cycle = std::clamp(dt / safe_delta, 0.02f, 2.0f);
-  constexpr float kAlpha = 0.1f;
-  cycle_time_seconds_ =
-      (1.0f - kAlpha) * cycle_time_seconds_ + kAlpha * inst_cycle;
-
-  const float prev_theta = theta_;
-  theta_ = wrapUnitInterval_(theta_ + delta_theta);
-
-  time_into_cycle_ += dt;
-  if (theta_ < prev_theta) {
-    const float measured = std::clamp(time_into_cycle_, 0.02f, 2.0f);
-    constexpr float kBeta = 0.5f;
-    cycle_time_seconds_ =
-        (1.0f - kBeta) * cycle_time_seconds_ + kBeta * measured;
-    time_into_cycle_ = 0.0f;
-  }
-
-  updateStates_();
-
-  GaitSchedule schedule{};
-  schedule.contact_state = contact_state_;
-  schedule.contact_phase = contact_phase_;
-  schedule.swing_phase = swing_phase_;
-  for (int leg = 0; leg < kNumLegs; ++leg) {
-    schedule.stance_duration[leg] =
-        contact_durations_[leg] * cycle_time_seconds_;
-    schedule.swing_duration[leg] =
-        swing_durations_[leg] * cycle_time_seconds_;
-  }
-  schedule.gait_phase = theta_;
-  schedule.delta_theta = delta_theta;
+  const GaitSchedule schedule = ula::core::stepGait(
+      kTrot, state_, _phase_delta_input, control_dt_);
 
   _last_schedule = schedule;
   _has_schedule = true;
 
   Vec4<float> contact_phase;
-  for (int leg = 0; leg < kNumLegs; ++leg) {
-    contact_phase[leg] = contact_state_[leg];
+  for (int leg = 0; leg < ula::core::kLegs; ++leg) {
+    contact_phase[leg] = schedule.contact_state[leg];
   }
   _contact_phase_vec = contact_phase;
   if (_state_estimator) {
@@ -102,58 +71,15 @@ void MdlCtGaitScheduler::update() {
 
 void MdlCtGaitScheduler::setPhaseDelta(float delta) {
   _phase_delta_input = delta;
-  _has_phase_delta = true;
-}
-
-float MdlCtGaitScheduler::wrapUnitInterval_(float value) {
-  float wrapped = std::fmod(value, 1.0f);
-  if (wrapped < 0.0f) {
-    wrapped += 1.0f;
-  }
-  return wrapped;
-}
-
-void MdlCtGaitScheduler::updateStates_() {
-  for (int leg = 0; leg < kNumLegs; ++leg) {
-    const float duration = contact_durations_[leg];
-    float contact_progress = 0.0f;
-    if (duration > 1e-5f) {
-      const float shifted = wrapUnitInterval_(theta_ - phase_offsets_[leg]);
-      if (shifted < duration) {
-        contact_progress = shifted / duration;
-      }
-      contact_state_[leg] = (shifted < duration) ? 1.0f : 0.0f;
-    } else {
-      contact_state_[leg] = 0.0f;
-    }
-    contact_phase_[leg] = contact_progress;
-
-    const float swing_duration = swing_durations_[leg];
-    const float swing_offset =
-        wrapUnitInterval_(phase_offsets_[leg] + contact_durations_[leg]);
-    float swing_progress = 0.0f;
-    if (swing_duration > 1e-5f) {
-      const float shifted = wrapUnitInterval_(theta_ - swing_offset);
-      if (shifted < swing_duration) {
-        swing_progress = shifted / swing_duration;
-      }
-    }
-    swing_phase_[leg] = swing_progress;
-  }
 }
 
 void MdlCtGaitScheduler::reset_() {
-  cycle_time_seconds_ = std::max(control_dt_ * 40.0f, 1e-4f);
-  time_into_cycle_ = 0.0f;
-  theta_ = 0.0f;
+  control_dt_ = kResetDt;
+  ula::core::resetGait(state_, control_dt_);
+  _phase_delta_input = ula::core::kDefaultPhaseDelta;
   _has_schedule = false;
-  _has_phase_delta = false;
-  for (int leg = 0; leg < kNumLegs; ++leg) {
-    phase_offsets_[leg] = wrapUnitInterval_(phase_offsets_[leg]);
-    contact_durations_[leg] = std::clamp(contact_durations_[leg], 0.0f, 1.0f);
-    swing_durations_[leg] = 1.0f - contact_durations_[leg];
-  }
-  updateStates_();
+  _last_schedule = GaitSchedule{};
+  _contact_phase_vec.setZero();
 }
 
 }  // namespace quadruped

@@ -9,7 +9,7 @@
  *   luca.digaspero@uniud.it
  *   http://www.diegm.uniud.it/digaspero/
  * It may be modified and distributed under the terms of the MIT license, see
- * third-party/Goldfarb_Optimizer/LICENSE.txt.
+ * THIRD_PARTY_NOTICES.md.
  */
 
 #ifndef ULA_CONTROL_CORE_FRICTION_QP_HH

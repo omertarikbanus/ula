@@ -34,21 +34,28 @@ actuator via the leg controller's next update. Stand-up commands come from `MdlS
 
 ## Estimation and control
 
-- `MdlStateEstimator` reads IMU and leg kinematics. `ImuOrientationEstimator` removes the initial
-  yaw offset; the linear position/velocity Kalman filter uses IMU acceleration and foot
-  kinematics with contact-dependent trust. `[state_estimator] state_source` selects `estimator`,
-  `truth` or `noisy_truth` where simulator state is available; Go2 uses `estimator`. A
-  simulation with noisy truth is not a test of the hardware estimator.
+- `MdlStateEstimator` reads IMU and leg kinematics. The orientation is the IMU's, in the IMU's
+  world frame; the linear position/velocity Kalman filter (one 6-state filter per axis) uses IMU
+  acceleration and foot kinematics with contact-dependent trust. `[state_estimator] state_source`
+  selects `estimator`, `truth` or `noisy_truth` where simulator state is available; Go2 uses
+  `estimator`. A simulation with noisy truth is not a test of the hardware estimator.
+- The leg kinematics and joint commands (`include/control/core/leg.hh`) and the state estimate
+  (`base_state.hh`) are plain functions that also compile for the GPU; `MdlLegController` and
+  `MdlStateEstimator` hold the state and call them. A NaN in the joint angles or a leg command
+  gives a zero motor command.
 - `contact_observer_enable` turns on `MomentumContactObserver`, which estimates reaction forces
   and contact probabilities. `kf_use_contact_probability` opts those probabilities into the
   filter's foot trust. Both are off in the shared defaults.
-- Separately, `contact_consistent_estimator_enable` enables WBIC's generalized-momentum
+- Separately, `contact_consistent_estimator_enable` enables `MdlWBIC`'s generalized-momentum
   disturbance observer (CASE 2024). It uses measured joint torques and the floating-base model.
   It estimates per-leg forces; the optional stacked solve separates foot reactions and a body
   disturbance using scheduled contacts. It uses a double-precision eigensolve of the normal
   matrix and discards singular directions at or below `1e-3`. The force output is filtered;
   the body estimate has an additional moving average. This path does not select WBIC stance
-  contacts. The policy contact flags change the policy input only.
+  contacts. The policy contact flags change the policy input only. `foot_force_source` selects the
+  foot force of the bump reflex and the estimated contact flags: `per_leg` (default) or
+  `foot_body`, which turns the stacked solve on. In a tick with a non-finite state or joint torque
+  the estimator is skipped and the forces are zero.
 - The control model's `sphere_foot` selects the sphere's lowest point along world down vs. a
   shank-aligned offset from the foot joint. It changes control/estimator kinematics, not the
   MuJoCo collision geometry. The shared EnvPool config leaves it off.
@@ -64,6 +71,17 @@ actuator via the leg controller's next update. Stand-up commands come from `MdlS
   for body and swing feet, stance constraints and floating-base dynamics to form joint commands.
   The leg controller applies joint feedback and enforces torque bounds; the Go2 driver repeats
   the torque check on the wire using fresher state.
+- The dynamics, WBIC and the momentum observer are `dynamics.hh`, `whole_body.hh`, `friction_qp.hh`
+  and `force_observer.hh` in `include/control/core/`, for CPU and GPU; `MdlWBIC` calls them for the
+  MPC, standing and the policy. On the CPU the quadratic program is solved in double precision. The
+  stacked solve (`DisturbanceEstimator`) is CPU only. If a solve fails or gives a
+  non-finite number, `MdlWBIC::hasValidCommand()` is false and the leg controller sends zero
+  commands.
+- The maths from the policy's action to the foot and body targets is in `include/control/core/`
+  (`action.hh`, `gait.hh`, `footsteps.hh`, `swing.hh`, `body_targets.hh`), as plain functions that
+  also compile for the GPU. `MdlRLCommandSource`, `MdlCtGaitScheduler`, `MdlFootstepPlanner` and
+  `MdlRLLocomotionState` hold the configuration and state and call them; the MPC's swing curve
+  (`FootSwingTrajectory`) is the same function.
 - The footstep planner has two options for uneven ground, both off by default (`[footstep_planner]`):
   - `follow_ground` estimates the ground's slope from the stance feet, using joint angles and IMU
     attitude only. The trunk tilts with the slope and the feet aim at it.

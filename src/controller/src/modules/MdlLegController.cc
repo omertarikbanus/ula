@@ -4,7 +4,6 @@
 
 #include "modules/MdlLegController.hh"
 
-#include "estimators/StateEstimatorTypes.hh"
 #include "modules/LoadRobotModel.hh"
 #include "modules/MdlControlParams.hh"
 #include "modules/MdlWBIC.hh"
@@ -12,7 +11,6 @@
 #include "rtcore/LogServer.hh"
 #include "rtcore/ModuleManager.hh"
 
-#include <algorithm>
 #include <iterator>
 
 namespace quadruped {
@@ -142,15 +140,15 @@ void MdlLegController::_updateLegData() {
   if (_quadruped->_sphereFoot) {
     IMUHW::imudata_t imu;
     if (_imuhw && _imuhw->getLastReading(0, imu)) {
-      Eigen::Quaterniond orientation(imu.q.v[0], imu.q.v[1], imu.q.v[2],
-                                     imu.q.v[3]);
+      Quat<double> orientation(imu.q.v[0], imu.q.v[1], imu.q.v[2],
+                               imu.q.v[3]);
       orientation.normalize();
-      down = (ori::quaternionToRotationMatrix(
-                  ori::quaternionToVector(orientation)) *
-              Eigen::Vector3d(0, 0, -1))
+      down = (ula::core::rotationFromQuat<double>(orientation) *
+              Vec3<double>(0, 0, -1))
                  .cast<float>();
     }
   }
+  const auto geometry = _quadruped->legGeometry();
   for (int leg = 0; leg < 4; ++leg) {
     auto& data = _legController->datas[leg];
     for (int joint = 0; joint < 3; ++joint) {
@@ -161,8 +159,8 @@ void MdlLegController::_updateLegData() {
       data.tauEstimate(joint) = static_cast<float>(_jointState[axis].tau);
     }
 
-    computeLegJacobianAndPosition<float>(*_quadruped, data.q, &data.J, &data.p,
-                                         leg, down);
+    ula::core::legKinematics<float>(geometry, leg, data.q, down, data.p,
+                                    data.J);
     data.v = data.J * data.qd;
   }
 }
@@ -174,37 +172,21 @@ void MdlLegController::applyCommands() {
     auto& cmd = _legController->commands[leg];
     auto& data = _legController->datas[leg];
 
-    Vec3<float> legTorque = cmd.tauFeedForward;
-    Vec3<float> footForce = cmd.forceFeedForward;
-
-    footForce += cmd.kpCartesian * (cmd.pDes - data.p);
-    footForce += cmd.kdCartesian * (cmd.vDes - data.v);
-
-    legTorque += data.J.transpose() * footForce;
-
-    data.tauEstimate = legTorque + cmd.kpJoint * (cmd.qDes - data.q) +
-                       cmd.kdJoint * (cmd.qdDes - data.qd);
+    const auto joints = ula::core::jointCommand<float>(
+        cmd, data.q, data.qd, data.p, data.v, data.J, _max_torque);
+    data.tauEstimate = joints.tau_total;
 
     for (int joint = 0; joint < 3; ++joint) {
       int axis = leg * 3 + joint;
-      const float kp = static_cast<float>(cmd.kpJoint(joint, joint));
-      const float kd = static_cast<float>(cmd.kdJoint(joint, joint));
-      const float q_err = static_cast<float>(cmd.qDes(joint) - data.q(joint));
-      const float qd_err = static_cast<float>(cmd.qdDes(joint) - data.qd(joint));
-      float total_tau = data.tauEstimate(joint);
-      const float limit = _max_torque(joint);
-      if (limit > 0.0f) {
-        total_tau = std::clamp(total_tau, -limit, limit);
-      }
-      data.tauEstimate(joint) = total_tau;
-      const float tau_ff = total_tau - kp * q_err - kd * qd_err;
-      _last_tau_ff[axis] = tau_ff;
+      _last_tau_ff[axis] = joints.tau_ff[joint];
+      _log_q_des[axis] = joints.q_des[joint];
+      _log_qd_des[axis] = joints.qd_des[joint];
       MotorHW::cmd_t motor_cmd;
-      motor_cmd.pos = static_cast<double>(cmd.qDes(joint));
-      motor_cmd.vel = static_cast<double>(cmd.qdDes(joint));
-      motor_cmd.tau = static_cast<double>(tau_ff);
-      motor_cmd.kp = static_cast<double>(kp);
-      motor_cmd.kd = static_cast<double>(kd);
+      motor_cmd.pos = static_cast<double>(joints.q_des[joint]);
+      motor_cmd.vel = static_cast<double>(joints.qd_des[joint]);
+      motor_cmd.tau = static_cast<double>(joints.tau_ff[joint]);
+      motor_cmd.kp = static_cast<double>(joints.kp[joint]);
+      motor_cmd.kd = static_cast<double>(joints.kd[joint]);
       _motorhw->setCommand(axis, motor_cmd);
     }
   }
@@ -234,14 +216,11 @@ void MdlLegController::_updateLogBuffers() {
 
   for (int leg = 0; leg < 4; ++leg) {
     const auto& data = _legController->datas[leg];
-    const auto& cmd = _legController->commands[leg];
     for (int joint = 0; joint < 3; ++joint) {
       const int idx = leg * 3 + joint;
       _log_q[idx] = data.q(joint);
       _log_qd[idx] = data.qd(joint);
       _log_tau_cmd[idx] = data.tauEstimate(joint);
-      _log_q_des[idx] = cmd.qDes(joint);
-      _log_qd_des[idx] = cmd.qdDes(joint);
       _log_tau_ff[idx] = _last_tau_ff[idx];
     }
   }

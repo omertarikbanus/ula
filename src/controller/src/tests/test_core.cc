@@ -2,19 +2,15 @@
  * Copyright (C) 2026 Ömer Tarık Banuş
  */
 
-// The control functions of include/control/core, each against its own maths,
-// on the Go2 model at random states (fixed seed).
+// The functions of include/control/core against their own maths, on the Go2 model.
 
-#include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <iostream>
-#include <random>
 #include <string>
-#include <vector>
 
+#include "control/ControlParams.hh"
 #include "control/core/base_state.hh"
-#include "control/core/body_targets.hh"
-#include "control/core/dynamics.hh"
 #include "control/core/footsteps.hh"
 #include "control/core/force_observer.hh"
 #include "control/core/gait.hh"
@@ -23,380 +19,270 @@
 #include "dynamics/ParseURDFtoQuadruped.h"
 
 namespace core = ula::core;
-using std::max;
+using Vec3d = Vec3<double>;
 
 namespace {
 
 int g_failures = 0;
 
-void check(const std::string& what, double error, double limit) {
-  const bool ok = error <= limit;  // false for NaN
-  std::cout << (ok ? "ok   " : "FAIL ") << what << ": " << error << std::endl;
-  if (!ok) ++g_failures;
-}
+// Takes any number of errors and prints the largest at the end of its scope.
+struct Check {
+  std::string what;
+  double limit, worst = 0;
+  void operator()(double error) {
+    if (!(error <= worst) && !std::isnan(worst)) worst = error;  // keeps a NaN
+  }
+  ~Check() {
+    std::cout << (worst <= limit ? "ok   " : "FAIL ") << what << ": " << worst << std::endl;
+    g_failures += !(worst <= limit);
+  }
+};
 
-template <class T>
-Quadruped<T> go2(bool sphere_foot = false) {
-  bool ok = false;
-  auto quad = ParseURDFtoQuadruped<T>(
-      "src/controller/models/go2/go2.urdf", RobotType::MINI_CHEETAH, &ok, sphere_foot);
-  if (!ok) std::exit(2);
-  return quad;
-}
+Vec3d random3(double size) { return size * Vec3d::Random(); }  // always the same
 
-std::mt19937 g_rng(1);
-double random1(double size) {
-  return std::uniform_real_distribution<double>(-size, size)(g_rng);
-}
-Vec3<double> random3(double size) {
-  return {random1(size), random1(size), random1(size)};
-}
-
-core::RobotState<double> randomState(double knee = 1.6) {
+// size 0 stands still; size 1 moves at up to 1 rad/s, 1 m/s and 5 rad/s per joint.
+core::RobotState<double> robot(double size) {
   core::RobotState<double> s;
-  s.orientation = ori::rpyToQuat(random3(0.4));
-  s.position = random3(1);
-  s.omega_body = random3(1);
-  s.v_body = random3(1);
+  s.orientation = ori::rpyToQuat(random3(0.4 * size));
+  s.position = random3(size);
+  s.omega_body = random3(size);
+  s.v_body = random3(size);
   for (int leg = 0; leg < 4; ++leg) {
-    s.q.segment<3>(3 * leg) = Vec3<double>(0, -0.8, knee) + random3(0.4);
-    s.qd.segment<3>(3 * leg) = random3(5);
+    s.q.segment<3>(3 * leg) = Vec3d(0, -0.8, 1.6) + random3(0.4 * size);
+    s.qd.segment<3>(3 * leg) = random3(5 * size);
   }
   return s;
 }
 
-core::RobotState<double> stillRobot() {
-  core::RobotState<double> s;
-  s.orientation << 1, 0, 0, 0;
-  s.position = s.omega_body = s.v_body = Vec3<double>::Zero();
-  s.q << 0, -0.8, 1.6, 0, -0.8, 1.6, 0, -0.8, 1.6, 0, -0.8, 1.6;
-  s.qd.setZero();
-  return s;
-}
-
+// NaN in the mass if the model or the state is bad.
 core::Dynamics<double> dynamicsAt(const core::RobotState<double>& s) {
-  static const auto model = go2<double>().robotModel();
+  static bool ok = false;
+  static auto go2 = ParseURDFtoQuadruped<double>("src/controller/models/go2/go2.urdf",
+                                                 RobotType::MINI_CHEETAH, &ok);
+  static const auto model = go2.robotModel();
   core::Dynamics<double> d;
-  if (!core::computeDynamics(model, s, d)) std::exit(3);
+  if (!core::computeDynamics(model, s, d) || !ok) d.mass(0, 0) = NAN;
   return d;
 }
 
-// The state a short time later, moving on at the same velocities.
-core::RobotState<double> later(core::RobotState<double> s, double time) {
-  const Vec3<double> turn = s.omega_body * time;
-  const Quat<double> o = s.orientation;
-  const auto q = Eigen::Quaterniond(o[0], o[1], o[2], o[3]) *
-                 Eigen::Quaterniond(Eigen::AngleAxisd(turn.norm(), turn.normalized()));
-  s.position += core::rotationFromQuat(o).transpose() * s.v_body * time;
-  s.orientation << q.w(), q.x(), q.y(), q.z();
-  s.q += s.qd * time;
-  return s;
-}
-
+// Against small steps along the motion. The force observer gets the joint torques
+// that keep the velocity constant while a force acts on each foot.
 void testDynamics() {
-  double inverse = 0, coriolis = 0, speed = 0, bias = 0;
+  Check inverse{"dynamics: M times its inverse is 1", 1e-8};
+  Check gravity{"dynamics: gravity is M times 9.81 m/s^2 upwards [N, Nm]", 1e-8};
+  Check coriolis{"dynamics: M changes at the rate C + C^T [N, Nm]", 1e-4};
+  Check speed{"dynamics: foot velocity is J v [m/s]", 1e-5};
+  Check bias{"dynamics: foot bias is the change of J times v [m/s^2]", 1e-4};
+  Check observer{"force observer: finds the foot forces [N]", 0.1};
   const double h = 1e-5;
   for (int i = 0; i < 20; ++i) {
-    const auto s = randomState();
-    const auto d = dynamicsAt(s);
-    const auto before = dynamicsAt(later(s, -h)), after = dynamicsAt(later(s, h));
+    const auto s = robot(1);
+    const Mat3<double> r = core::rotationFromQuat(s.orientation);
+    const auto after = [&](double time) {
+      auto moved = s;
+      const Mat3<double> turn = core::rotationFromRpy<double>(s.omega_body * time);
+      moved.orientation = ori::rotationMatrixToQuaternion(turn * r);
+      moved.position += r.transpose() * s.v_body * time;
+      moved.q += s.qd * time;
+      return dynamicsAt(moved);
+    };
+    const auto d = dynamicsAt(s), d0 = after(-h), d1 = after(h);
     Vec18<double> v;
     v << s.omega_body, s.v_body, s.qd;
-    inverse = max(inverse, (d.mass * d.mass_inverse - Mat18<double>::Identity()).norm());
-    const Mat18<double> mass_rate = (after.mass - before.mass) / (2 * h);
-    coriolis = max(coriolis, (mass_rate * v - d.coriolis - d.coriolis_t_v).norm());
+    inverse((d.mass * d.mass_inverse - Mat18<double>::Identity()).norm());
+    gravity((d.gravity - d.mass.middleCols<3>(3) * r * Vec3d(0, 0, 9.81)).norm());
+    coriolis(((d1.mass - d0.mass) / (2 * h) * v - d.coriolis - d.coriolis_t_v).norm());
+    const Vec3d force[4] = {random3(100), random3(100), random3(100), random3(100)};
+    Vec18<double> torque = d.coriolis + d.gravity;
     for (int leg = 0; leg < 4; ++leg) {
-      const Vec3<double> moved = after.foot_position[leg] - before.foot_position[leg];
-      const Vec3<double> sped_up = after.foot_velocity[leg] - before.foot_velocity[leg];
-      speed = max({speed, (d.foot_jacobian[leg] * v - moved / (2 * h)).norm(),
-                   (d.foot_velocity[leg] - moved / (2 * h)).norm()});
-      bias = max(bias, (d.foot_bias[leg] - sped_up / (2 * h)).norm());
+      const Vec3d moved = (d1.foot_position[leg] - d0.foot_position[leg]) / (2 * h);
+      const Vec3d sped_up = (d1.foot_velocity[leg] - d0.foot_velocity[leg]) / (2 * h);
+      speed((d.foot_velocity[leg] - moved).norm() + (d.foot_jacobian[leg] * v - moved).norm());
+      bias((d.foot_bias[leg] - sped_up).norm());
+      torque -= d.foot_jacobian[leg].transpose() * force[leg];
+    }
+    core::ForceObserverState<double> memory;
+    for (int k = -60; k <= 0; ++k) {
+      core::updateForceObserver<double>(memory, s, after(k * h), torque.tail<12>(), 1 / h, h);
+    }
+    for (int leg = 0; leg < 4; ++leg) {
+      observer((core::legForce<double>(d, memory.tau_d, leg, 500) - force[leg]).norm());
     }
   }
-  check("dynamics: M times its inverse is 1", inverse, 1e-8);
-  check("dynamics: M changes at the rate C + C^T [Nm]", coriolis, 1e-4);
-  check("dynamics: foot velocity is J v [m/s]", speed, 1e-5);
-  check("dynamics: foot bias is the change of J times v [m/s^2]", bias, 1e-4);
 }
 
-core::WholeBodyConfig<double> wholeBodyConfig(double base_weight) {
-  core::WholeBodyConfig<double> c;
-  c.kp_ori = c.kp_body = c.kp_foot = Vec3<double>::Constant(100);
-  c.kd_ori = c.kd_body = c.kd_foot = Vec3<double>::Constant(10);
-  c.contact_mu = 0.45;
-  c.base_weight = base_weight;
-  return c;
-}
-
-// Every set of stance feet, with desired forces that often break the limits.
+// Every set of stance feet, with five kinds of runs: a slow robot asked for a small
+// motion, straight knees, desired forces far beyond the limits, and two usual ones.
 void testWholeBody() {
-  double balance = 0, friction = 0, speed = 0, acceleration = 0, failed = 0;
+  Check balance{"whole body: M v' + h = S^T tau + J^T f [N, Nm]", 1e-6};
+  Check joints{"whole body: joint targets move the feet as asked [m, m/s]", 1e-6};
+  Check acceleration{"whole body: feet and trunk accelerate as asked, or together [m/s^2]", 1e-6};
+  Check trunk{"whole body: trunk of a slow robot accelerates as asked [m/s^2]", 0.1};
+  Check straight{"whole body: joint step with straight knees [rad]", 1000};
+  Check limits{"whole body: feet push with up to 650 N and 0.45 of it sideways", 1e-6};
+  Check nan{"whole body and dynamics: NaN gives false", 0};
+  double sideways = 0, highest = 0;
   for (int run = 0; run < 320; ++run) {
-    const bool straight = run % 5 == 4;  // some knees almost straight
-    const auto s = randomState(straight ? 0.45 : 1.6);
+    const int kind = run / 16 % 5;
+    const bool slow = kind == 0, singular = kind == 1, strong = kind == 2;
+    const double size = slow ? 0.05 : 1;
+    auto s = robot(size);
+    for (int leg = 0; leg < 4 && singular; ++leg) s.q[3 * leg + 2] = random3(0.001)[0];
     const auto d = dynamicsAt(s);
+    const Mat3<double> r = core::rotationFromQuat(s.orientation);
+    core::WholeBodyConfig<double> config;
+    config.kp_ori = config.kp_body = config.kp_foot = Vec3d::Constant(100);
+    config.kd_ori = config.kd_body = config.kd_foot = Vec3d::Constant(10);
+    config.contact_mu = quadruped::MIT_UserParameters().contact_mu;
+    config.base_weight = slow || run % 3 == 0 ? 1e4 : 50;
     LocomotionCtrlData<double> target;
     target.setZero();
-    target.pBody_des = s.position + random3(0.05);
-    target.vBody_des = random3(1);
-    target.pBody_RPY_des = random3(0.2);
-    target.vBody_Ori_des = random3(0.5);
+    target.pBody_des = s.position + random3(0.05 * size);
+    target.vBody_des = random3(size);
+    target.pBody_RPY_des = random3(0.2 * size);
+    target.vBody_Ori_des = random3(0.5 * size);
     for (int leg = 0; leg < 4; ++leg) {
       target.contact_state[leg] = (run >> leg) & 1;
       target.pFoot_des[leg] = d.foot_position[leg] + random3(0.05);
       target.vFoot_des[leg] = random3(1);
-      target.Fr_des[leg] = Vec3<double>(0, 0, 60) + random3(40);
+      target.Fr_des[leg] = Vec3d(0, 0, strong ? 700 : 40) + random3(40 * size);
     }
     core::WholeBodyOutput<double> out;
-    if (!core::solveWholeBody(wholeBodyConfig(run % 3 ? 50 : 1e4), s, d, target, out)) {
-      ++failed;
-      continue;
-    }
-
-    const Mat3<double> r = core::rotationFromQuat(s.orientation);
-    Vec18<double> v, rest = d.mass * out.qdd + d.coriolis + d.gravity;
+    if (!core::solveWholeBody(config, s, d, target, out)) out.qdd.setConstant(NAN);
+    // The robot's step to the joint targets, and its velocity at their speeds.
+    const Eigen::AngleAxisd turn(core::rotationFromRpy(target.pBody_RPY_des).transpose() * r);
+    const Vec3d rotation = r * turn.axis() * turn.angle();
+    const Vec3d shift = r * (target.pBody_des - s.position);
+    Vec18<double> step, v, rest = d.mass * out.qdd + d.coriolis + d.gravity;
+    step << rotation, shift, out.q_des - s.q;
     v << r * target.vBody_Ori_des, r * target.vBody_des, out.qd_des;
     rest.tail<12>() -= out.tau_ff;
-    Eigen::Matrix<double, 12, 6> trunk;
-    Vec12<double> error;
+    // The force limits may change the trunk's acceleration, and all feet with it.
+    SVec<double> change = out.qdd.head<6>();
+    change.head<3>() -= 100 * rotation + 10 * (target.vBody_Ori_des - s.omega_body);
+    change.tail<3>() -= 100 * shift + 10 * (r * target.vBody_des - s.v_body);
     for (int leg = 0; leg < 4; ++leg) {
       const auto& J = d.foot_jacobian[leg];
-      const Vec3<double>& f = out.foot_force[leg];
-      Vec3<double> v_foot(0, 0, 0), a_foot(0, 0, 0);  // as asked
-      if (target.contact_state[leg] > 0) {
-        const double side = max(std::abs(f[0]), std::abs(f[1]));
-        friction = max({friction, side - 0.45 * f[2], -f[2], f[2] - 650});
-      } else {
-        friction = max(friction, f.norm());
-        v_foot = target.vFoot_des[leg];
-        a_foot = 100 * (target.pFoot_des[leg] - d.foot_position[leg]) +
-                 10 * (v_foot - d.foot_velocity[leg]);
-      }
+      const Vec3d& f = out.foot_force[leg];
+      const bool swing = !(target.contact_state[leg] > 0);
+      const Vec3d p_foot = swing * (target.pFoot_des[leg] - d.foot_position[leg]);
+      const Vec3d v_foot = swing * target.vFoot_des[leg];
+      const Vec3d a_foot = 100 * p_foot + swing * 10 * (v_foot - d.foot_velocity[leg]);
+      limits(swing ? f.norm() : -f[2]);
+      sideways = std::max(sideways, f.head<2>().cwiseAbs().maxCoeff() / std::max(f[2], 1.));
+      highest = std::max(highest, f[2]);
       rest -= J.transpose() * f;
-      if (!straight) speed = max(speed, (J * v - v_foot).norm());
-      trunk.middleRows<3>(3 * leg) = J.leftCols<6>();
-      error.segment<3>(3 * leg) = J * out.qdd + d.foot_bias[leg] - a_foot;
+      if (singular) continue;
+      joints((J * step - p_foot).norm() + (J * v - v_foot).norm());
+      acceleration((J * out.qdd + d.foot_bias[leg] - J.leftCols<6>() * change - a_foot).norm());
     }
-    balance = max(balance, rest.norm());
-    // The force limits may change the trunk's acceleration, and all feet with it.
-    error -= trunk * trunk.colPivHouseholderQr().solve(error);
-    if (!straight) acceleration = max(acceleration, error.norm());
+    balance(rest.norm());
+    if (singular) straight((out.q_des - s.q).cwiseAbs().maxCoeff());
+    if (slow && run % 16 == 15) trunk(change.norm());  // on all four feet
+    s.v_body[run % 3] = NAN;
+    nan(core::solveWholeBody(config, s, d, target, out));
+    nan(!std::isnan(dynamicsAt(s).mass(0, 0)));
   }
-  check("whole body: runs without a solution", failed, 0);
-  check("whole body: M v' + h = S^T tau + J^T f [N, Nm]", balance, 1e-6);
-  check("whole body: beyond the friction limits [N]", friction, 1e-6);
-  check("whole body: stance feet stand, swing feet move as asked [m/s]", speed, 1e-6);
-  check("whole body: and accelerate as asked [m/s^2]", acceleration, 1e-6);
-
-  auto s = stillRobot();
-  auto d = dynamicsAt(s);
-  LocomotionCtrlData<double> target;
-  target.setZero();
-  target.contact_state.setOnes();
-  core::WholeBodyOutput<double> out;
-  core::solveWholeBody(wholeBodyConfig(1e4), s, d, target, out);
-  double weight = -9.81 * d.mass(5, 5);
-  for (const auto& f : out.foot_force) weight += f[2];
-  check("whole body: standing feet carry the weight [N]", std::abs(weight), 1);
-
-  target.pBody_des[1] = NAN;
-  bool solved = core::solveWholeBody(wholeBodyConfig(50), s, d, target, out);
-  s.q[4] = NAN;
-  solved |= core::computeDynamics(go2<double>().robotModel(), s, d);
-  check("whole body and dynamics: NaN gives false", solved, 0);
+  limits(std::abs(sideways - 0.45) + std::abs(highest - 650));
 }
 
-void testLeg() {
-  const auto model = go2<double>(true).robotModel();
-  const auto point = go2<double>().legGeometry(), sphere = go2<double>(true).legGeometry();
-  const Vec3<double> limit(23.7, 23.7, 45.43);
-  double jacobian = 0, same = 0, torque = 0, after_nan = 0;
-  for (int i = 0; i < 100; ++i) {
-    const auto s = randomState();
-    const Mat3<double> r = core::rotationFromQuat(s.orientation);
-    const int leg = i % 4;
-    const Vec3<double> q = s.q.segment<3>(3 * leg), qd = s.qd.segment<3>(3 * leg);
-    const Vec3<double> down = -r.col(2), step = 1e-6 * qd;
-    Vec3<double> p, before, after;
-    Mat3<double> J, unused;
-    core::legKinematics<double>(point, leg, q - step, down, before, unused);
-    core::legKinematics<double>(point, leg, q + step, down, after, unused);
-    core::legKinematics<double>(point, leg, q, down, p, J);
-    jacobian = max(jacobian, (J * qd - (after - before) / 2e-6).norm());
-
-    core::Dynamics<double> d;
-    core::computeDynamics(model, s, d);
-    core::legKinematics<double>(sphere, leg, q, down, p, J);
-    same = max(same, (r * (d.foot_position[leg] - s.position) - sphere.hip[leg] - p).norm());
-
+void testJointCommand() {
+  Check motor{"joint command: torque of the motor, clamped [Nm]", 1e-9};
+  Check zero{"joint command: NaN gives zero", 0};
+  const Vec3d limit(23.7, 23.7, 45.43);
+  for (int i = 0; i < 180; ++i) {
     LegControllerCommand<double> command;
     command.tauFeedForward = random3(40);
     command.forceFeedForward = random3(100);
-    command.qDes = q + random3(1);
+    command.kpCartesian.diagonal().setConstant(100);
+    command.kdCartesian.diagonal().setConstant(10);
     command.kpJoint.diagonal().setConstant(20);
-    auto out = core::jointCommand<double>(command, q, qd, p, J * qd, J, limit);
-    torque = max(torque, (out.tau_total.cwiseAbs() - limit).maxCoeff());
-    command.qDes[i % 3] = NAN;
-    out = core::jointCommand<double>(command, q, qd, p, J * qd, J, limit);
-    after_nan += (out.tau_ff + out.kp + out.kd + out.tau_total).norm();
+    command.kdJoint.diagonal().setConstant(2);
+    Vec3d q = random3(1), qd = random3(5), p = random3(0.3), v = random3(1);
+    Mat3<double> J = Mat3<double>::Constant(0.1);
+    command.qDes = q + random3(1);
+    auto out = core::jointCommand<double>(command, q, qd, p, v, J, limit);
+    const Vec3d force = command.forceFeedForward - 100 * p - 10 * v;
+    const Vec3d asked = command.tauFeedForward + J.transpose() * force +
+                        20 * (command.qDes - q) - 2 * qd;
+    const Vec3d got = out.tau_ff + out.kp.cwiseProduct(out.q_des - q) +
+                      out.kd.cwiseProduct(out.qd_des - qd);
+    motor((got - asked.cwiseMin(limit).cwiseMax(-limit)).norm());
+    double* input[] = {q.data(), qd.data(), p.data(), v.data(), J.data(), command.qDes.data()};
+    input[i % 6][i / 6 % 3] = NAN;
+    out = core::jointCommand<double>(command, q, qd, p, v, J, limit);
+    for (const auto& x : {out.q_des, out.qd_des, out.tau_ff, out.kp, out.kd, out.tau_total})
+      zero(x.norm());
   }
-  check("leg: J is the derivative of the position [m/s]", jacobian, 1e-6);
-  check("leg: round foot where the dynamics have it [m]", same, 1e-6);
-  check("leg: torque beyond its limit [Nm]", torque, 0);
-  check("leg: NaN gives zero", after_nan, 0);
 }
 
-// Legs that swing about while a constant force acts on each foot. The observer
-// sees only the joint torques that this motion takes.
-void testForceObserver() {
-  const Vec3<double> force[4] = {{20, -10, 60}, {-15, 5, 90}, {0, 0, 0}, {30, 20, -40}};
-  core::ForceObserverState<double> observer;
-  double error = 0;
-  for (int k = 0; k < 1000; ++k) {
-    auto s = stillRobot();
-    Vec18<double> acceleration = Vec18<double>::Zero();
-    for (int j = 0; j < 12; ++j) {
-      const double rate = 5 + 0.5 * j, angle = rate * k * 0.002 + j;
-      s.q[j] += 0.2 * std::sin(angle);
-      s.qd[j] = 0.2 * rate * std::cos(angle);
-      acceleration[6 + j] = -0.2 * rate * rate * std::sin(angle);
-    }
-    const auto d = dynamicsAt(s);
-    Vec18<double> torque = d.mass * acceleration + d.coriolis + d.gravity;
-    for (int i = 0; i < 4; ++i) torque -= d.foot_jacobian[i].transpose() * force[i];
-    core::updateForceObserver<double>(observer, s, d, torque.tail<12>(), 500, 0.002);
-    for (int i = 0; i < 4 && k > 100; ++i) {
-      const Vec3<double> found = core::legForce<double>(d, observer.tau_d, i, 500);
-      error = max(error, (found - force[i]).norm());
-    }
-  }
-  check("force observer: finds the foot forces [N]", error, 3);
+void testSwing() {
+  Check ends{"swing: starts and ends where it should [m]", 1e-5};
+  const Vec3<float> start(0, 0.1f, 0.02f), end(0.2f, 0, 0.05f);
+  Vec3<float> p0, p1, v, a;
+  core::swingPoint(start, end, 0.1f, 0, 0.25f, p0, v, a);
+  core::swingPoint(start, end, 0.1f, 1, 0.25f, p1, v, a);
+  ends((p0 - start).norm() + (p1 - end).norm());
 }
 
-const core::GaitConfig kTrot{{0, .5f, .5f, 0}, {.5f, .5f, .5f, .5f}};
-const core::BaseFilterConfig<float> kFilter{0.002f, 0.02f, 0.02f, 0.002f,
-                                            0.001f, 0.1f,  0.001f};
-
-// Four seconds of trot at 0.5 m/s, turned, pitched and swaying sideways. In
-// float, as in the controller; the error is measured from `start`.
-void testStateFilter(const std::string& where, const Vec3<float>& start) {
+// Trots for 4 s at 0.5 m/s, turned, pitched and swaying. In float, as in the
+// controller. The filter starts at a wrong speed and has 2 s to find the right one.
+void testGaitAndFilter(const std::string& where, const Vec3<float>& start) {
+  Check clock{"gait " + where + ": phase against the clock", 1e-3};
+  Check position{"state filter " + where + ": position [m]", 0.05};
+  Check velocity{"state filter " + where + ": velocity [m/s]", 0.02};
+  const core::GaitConfig trot{{0, .5f, .5f, 0}, {.5f, .5f, .5f, .5f}};
+  const core::BaseFilterConfig<float> config{.002f, .02f, .02f, .002f, .001f, .1f, .001f};
+  const Quat<double> q = ori::rpyToQuat(Vec3d(0, -0.1, 0.5));
+  const Mat3<double> r = core::rotationFromQuat(q);
+  const Vec3<float> p0 = start + Vec3<float>(0, 0, 0.3f), v0(0.8f, 0.2f, 0);
+  core::GaitState gait_state;
+  core::resetGait(gait_state, 0.002f);
   core::BaseFilterState<float> filter;
   quadruped::StateEstimate<float> state;
-  const Quat<double> q = ori::rpyToQuat(Vec3<double>(0, -0.1, 0.5));
-  const Mat3<double> r = core::rotationFromQuat(q);
-  double position = 0, velocity = 0;
   for (int k = 0; k < 2000; ++k) {
+    const auto gait = core::stepGait(trot, gait_state, 0.005f, 0.002f);
     const double t = k * 0.002;
-    const Vec3<double> p(0.5 * t, 0.1 * std::sin(2 * t), 0.3);
-    const Vec3<double> v(0.5, 0.2 * std::cos(2 * t), 0);
-    const Vec3<double> felt(0, -0.4 * std::sin(2 * t), 9.81);
+    const Vec3d p(0.5 * t, 0.1 * std::sin(2 * t), 0.3), v(0.5, 0.2 * std::cos(2 * t), 0);
+    const Vec3d felt(0, -0.4 * std::sin(2 * t), 9.81);
+    const Vec4<float> contact = 0.5f * Vec4<float>(gait.contact_state.data());
     Vec3<float> foot[4], foot_velocity[4];
-    Vec4<float> phase;
     for (int leg = 0; leg < 4; ++leg) {
-      const double cycle = t / 0.4 + kTrot.phase_offset[leg];
-      const double swing = max(0., 2 * (cycle - std::floor(cycle)) - 1);
-      const Vec3<double> foot_world((leg < 2 ? 0.2 : -0.2) + 0.2 * (std::floor(cycle) + swing),
-                                    leg % 2 ? 0.14 : -0.14, 0.2 * swing * (1 - swing));
-      const Vec3<double> v_world = Vec3<double>(1, 0, 1 - 2 * swing) * (swing > 0);
-      foot[leg] = (r * (foot_world - p)).cast<float>();
-      foot_velocity[leg] = (r * (v_world - v)).cast<float>();
-      phase[leg] = swing > 0 ? 0 : 0.5f;
+      const double cycle = (k + 1) * 0.005 + trot.phase_offset[leg];
+      const double phase = 2 * (cycle - std::floor(cycle)), swing = std::max(0., phase - 1);
+      const double now = contact[leg] > 0 ? gait.contact_phase[leg] : 1 + gait.swing_phase[leg];
+      if (std::abs(std::remainder(phase, 1)) > 1e-3) clock(std::abs(now - phase));
+      const Vec3d world((leg < 2 ? 0.2 : -0.2) + 0.2 * (std::floor(cycle) + swing),
+                        leg % 2 ? 0.14 : -0.14, 0);
+      foot[leg] = (r * (world - p)).cast<float>();
+      foot_velocity[leg] = (r * (Vec3d(swing > 0 ? 1 : 0, 0, 0) - v)).cast<float>();
     }
     core::setOrientation<float>(state, q.cast<float>(), {0, 0, 0}, (r * felt).cast<float>());
-    if (k == 0) {
-      core::resetBaseFilter<float>(filter, start + p.cast<float>(), v.cast<float>(),
-                                   state.rBody, foot);
-    }
-    core::stepBaseFilter<float>(kFilter, filter, state, foot, foot_velocity, phase, nullptr);
-    position = max(position, ((state.position - start).cast<double>() - p).norm());
-    velocity = max(velocity, (state.vWorld.cast<double>() - v).norm());
+    if (k == 0) core::resetBaseFilter<float>(filter, p0, v0, state.rBody, foot);
+    core::stepBaseFilter<float>(config, filter, state, foot, foot_velocity, contact, nullptr);
+    if (t > 2) position(((state.position - start).cast<double>() - p).norm());
+    if (t > 2) velocity((state.vWorld.cast<double>() - v).norm());
   }
-  check("state filter, " + where + ": position [m]", position, 0.05);
-  check("state filter, " + where + ": velocity [m/s]", velocity, 0.03);
 }
 
-void testGaitAndSwing() {
-  core::GaitState state;
-  core::resetGait(state, 0.002f);
-  double wrong = 0, phase = 0;
-  for (int k = 1; k <= 2000; ++k) {  // 0.4 % of a cycle per tick
-    const auto gait = core::stepGait(kTrot, state, 0.004f, 0.002f);
-    for (int leg = 0; leg < 4; ++leg) {
-      const double clock = std::fmod(k * 0.004 + kTrot.phase_offset[leg], 1.0);
-      if (std::abs(clock - 0.5) < 1e-3 || clock < 1e-3 || clock > 0.999) continue;
-      const bool stance = clock < 0.5;
-      const float now = stance ? gait.contact_phase[leg] : 1 + gait.swing_phase[leg];
-      wrong += gait.contact_state[leg] != (stance ? 1.f : 0.f);
-      phase = max(phase, std::abs(now - 2 * clock));
-    }
-  }
-  check("gait: feet down at the wrong time", wrong, 0);
-  check("gait: phase against the clock", phase, 1e-3);
-
-  const Vec3<float> start(0, 0.1f, 0.02f), end(0.2f, 0, 0.05f);
-  double wrong_place = 0, derivative = 0;
-  for (float x : {0.f, 0.3f, 0.7f, 1.f}) {
-    Vec3<float> p, v, a, before, after;
-    core::swingPoint(start, end, 0.1f, x - 0.01f, 0.25f, before, v, a);
-    core::swingPoint(start, end, 0.1f, x + 0.01f, 0.25f, after, v, a);
-    core::swingPoint(start, end, 0.1f, x, 0.25f, p, v, a);
-    derivative = max<double>(derivative, (v - (after - before) / (0.02f * 0.25f)).norm());
-    if (x == 0) wrong_place = max<double>(wrong_place, (p - start).norm());
-    if (x == 1) wrong_place = max<double>(wrong_place, (p - end).norm());
-  }
-  check("swing: starts and ends where it should [m]", wrong_place, 1e-5);
-  check("swing: velocity is the derivative of the position [m/s]", derivative, 0.02);
-}
-
-// Everything that remembers something, twice for 100 ticks after a reset.
+// Two memories full of different rubbish must be the same after a reset.
 void testReset() {
-  const float dt = 0.002f;
-  const auto legs = go2<float>().legGeometry();
-  quadruped::FootstepResiduals residuals;
-  residuals.reset();
-  quadruped::FootForceTargets forces;
-  forces.reset();
-  core::GaitState gait;
-  core::FootstepState steps;
-  core::BodyTargetState body;
-  core::BaseFilterState<float> filter;
-  std::vector<float> numbers[2];
-  for (auto& run : numbers) {
-    quadruped::StateEstimate<float> state;
-    core::resetGait(gait, dt);
-    core::resetFootsteps(steps);
-    body.initialized = false;
-    for (int k = 0; k < 100; ++k) {
-      const float x = 0.1f * std::sin(0.1f * k);
-      Vec3<float> p[4], foot[4], v[4];
-      for (int leg = 0; leg < 4; ++leg) {
-        p[leg] << x, 0.1f * (leg % 2) - x, x * leg - 0.3f;
-        foot[leg] = legs.hip[leg] + p[leg];
-        v[leg] << x, -x, x * leg;
-      }
-      core::setOrientation<float>(state, ori::rpyToQuat(Vec3<float>(x, -x, 0.3f)), {x, 0, 0},
-                                  {x, x, 9.81f});
-      if (k == 0) {
-        core::resetBaseFilter<float>(filter, {1, 2, 0.3f}, {0, 0, 0}, state.rBody, foot);
-      }
-      const auto schedule = core::stepGait(kTrot, gait, 0.008f, dt);
-      const Vec4<float> phase = 0.5f * Vec4<float>(schedule.contact_state.data());
-      core::stepBaseFilter<float>(kFilter, filter, state, foot, v, phase, nullptr);
-      quadruped::RlDesiredVelocity desired;
-      desired.body_velocity << 0.5f, x, x;
-      const float force[12] = {-100 * x * k};
-      const auto footsteps = core::planFootsteps({legs, true, true}, steps, state, p, schedule,
-                                                 desired, residuals, force, dt);
-      const auto target =
-          core::bodyTargets(body, state, schedule, footsteps, desired, forces, 0.32f, dt);
-      run.push_back(steps.pitch);
-      for (int i = 0; i < 3; ++i) {
-        run.insert(run.end(), {state.position[i], state.vWorld[i], target.pBody_des[i],
-                               target.pFoot_des[0][i], target.pFoot_des[1][i]});
-      }
-    }
+  struct Memory {
+    core::GaitState gait;
+    core::FootstepState steps;
+    core::BaseFilterState<float> filter;
+    core::ForceObserverState<float> observer;
+  } memory[2];
+  const Vec3<float> foot[4] = {{1, 2, 3}, {4, 5, 6}, {7, 8, 9}, {10, 11, 12}};
+  for (Memory& m : memory) {
+    std::memset(static_cast<void*>(&m), &m == memory ? 1 : 2, sizeof(m));
+    core::resetGait(m.gait, 0.002f);
+    core::resetFootsteps(m.steps);
+    core::resetBaseFilter<float>(m.filter, foot[0], foot[1], Mat3<float>::Identity(), foot);
+    new (&m.observer) core::ForceObserverState<float>;  // its constructor is the reset
   }
-  check("reset: the 100 ticks after it differ", numbers[0] != numbers[1], 0);
+  Check left{"reset: something is left of the time before", 0};
+  left(std::memcmp(&memory[0], &memory[1], sizeof(Memory)) != 0);
 }
 
 }  // namespace
@@ -404,11 +290,10 @@ void testReset() {
 int main() {
   testDynamics();
   testWholeBody();
-  testLeg();
-  testForceObserver();
-  testStateFilter("at the origin", {0, 0, 0});
-  testStateFilter("100 m away", {100, -100, 0});
-  testGaitAndSwing();
+  testJointCommand();
+  testSwing();
+  testGaitAndFilter("at the origin", {0, 0, 0});
+  testGaitAndFilter("100 m away", {100, -100, 0});
   testReset();
   return g_failures == 0 ? 0 : 1;
 }

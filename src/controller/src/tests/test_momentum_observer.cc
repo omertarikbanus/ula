@@ -12,7 +12,7 @@
 #include <iostream>
 #include <string>
 
-#include "controllers/LegController.h"
+#include "control/core/leg.hh"
 #include "dynamics/ParseURDFtoQuadruped.h"
 #include "estimators/MomentumContactObserver.hh"
 
@@ -27,10 +27,11 @@ void check(bool ok, const std::string& what, double value) {
   if (!ok) ++g_failures;
 }
 
-Quadruped<double> parseGo2() {
+Quadruped<double> parseGo2(bool sphere_foot = false) {
   bool ok = false;
   Quadruped<double> quad = ParseURDFtoQuadruped<double>(
-      "src/controller/models/go2/go2.urdf", RobotType::MINI_CHEETAH, &ok);
+      "src/controller/models/go2/go2.urdf", RobotType::MINI_CHEETAH, &ok,
+      sphere_foot);
   if (!ok) std::exit(2);
   return quad;
 }
@@ -71,9 +72,10 @@ D3Mat<double> footJacobian(FloatingBaseModel<double>& m, int leg) {
 }
 
 // One foot model: the analytic leg kinematics and FloatingBaseModel give the
-// same sphere-foot contact point and Jacobian, with the body tilted.
-void testFootKinematicsMatch() {
-  Quadruped<double> quad = parseGo2();
+// same contact point and Jacobian of a point or sphere foot, with the body tilted.
+void testFootKinematicsMatch(bool sphere_foot) {
+  Quadruped<double> quad = parseGo2(sphere_foot);
+  const auto geometry = quad.legGeometry();
   FloatingBaseModel<double> model = quad.buildModel();
   FBModelState<double> s = stance(-1.2);
   s.bodyOrientation = ori::rpyToQuat(Vec3<double>(0.2, -0.3, 0.5));
@@ -88,7 +90,7 @@ void testFootKinematicsMatch() {
     Vec3<double> q = s.q.segment<3>(3 * leg);
     Mat3<double> J;
     Vec3<double> p;
-    computeLegJacobianAndPosition(quad, q, &J, &p, leg, down);
+    ula::core::legKinematics(geometry, leg, q, down, p, J);
     const int gc = model._footIndicesGC[leg];
     const Vec3<double> p_model =
         E * (model._pGC[gc] - s.bodyPosition) - quad.getHipLocation(leg);
@@ -218,7 +220,8 @@ void testDynamic(double dt, double force_tol, double residual_tol) {
 }  // namespace
 
 int main() {
-  testFootKinematicsMatch();
+  testFootKinematicsMatch(false);
+  testFootKinematicsMatch(true);
   testStatic();
   testDynamic(1e-4, 1.0, 0.1);
   testDynamic(2e-3, 2.0, 0.5);

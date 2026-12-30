@@ -9,6 +9,7 @@
 #include "rtcore/LogServer.hh"
 #include "control/ControlMessages.hh"
 #include "control/LocomotionCtrlData.hh"
+#include "control/core/body_targets.hh"
 
 namespace quadruped {
 
@@ -40,7 +41,6 @@ class MdlRLLocomotionState : public rtcore::Module {
   float loadFloatingBaseWeight_();
   void _registerLogs();
 
-  bool _initialized = false;
   bool _configured_weight = false;
   // WBIC QP cost on relaxing floating-base acceleration, against _W_rf = 1 on
   // deviating from Fr_des. At 1000 the QP sacrifices the commanded foot forces
@@ -50,8 +50,7 @@ class MdlRLLocomotionState : public rtcore::Module {
   // MIT_UserParameters::floating_base_weight (50); loadFloatingBaseWeight_()
   // still honours an explicit [rl_command_source] override.
   float _floating_base_weight = 50.0f;
-  Vec3<float> _v_body_des = Vec3<float>::Zero();
-  Vec3<float> _world_position_desired = Vec3<float>::Zero();
+  ula::core::BodyTargetState _body_state{};
 
   MdlControlParams* _control_params = nullptr;
   MdlCtGaitScheduler* _gait_scheduler = nullptr;
@@ -59,10 +58,9 @@ class MdlRLLocomotionState : public rtcore::Module {
   MdlStateEstimator* _state_estimator = nullptr;
   MdlWBIC* _wbic = nullptr;
 
+  // Set by the command source; zero until then.
   RlDesiredVelocity _desired{};
-  bool _has_desired = false;
   FootForceTargets _foot_forces{};
-  bool _has_forces = false;
 
   // Commanded body pose actually sent to WBIC (cmd.pBody_des / pBody_RPY_des
   // in update()), logged the same way MdlConvexMPC logs mpc_body_pos_cmd /

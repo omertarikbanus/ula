@@ -66,6 +66,16 @@ ULA_HD Mat3<T> rotationFromRpy(const Vec3<T>& rpy) {
   return r;
 }
 
+// Quaternion (w, x, y, z) of the same rotation, yaw * pitch * roll.
+template <class T>
+ULA_HD Quat<T> quatFromRpy(const Vec3<T>& rpy) {
+  const T sr = std::sin(rpy[0] / 2), cr = std::cos(rpy[0] / 2);
+  const T sp = std::sin(rpy[1] / 2), cp = std::cos(rpy[1] / 2);
+  const T sy = std::sin(rpy[2] / 2), cy = std::cos(rpy[2] / 2);
+  return Quat<T>(cr * cp * cy + sr * sp * sy, sr * cp * cy - cr * sp * sy,
+                 cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy);
+}
+
 template <class T>
 ULA_HD Mat3<T> crossMatrix(const Vec3<T>& v) {
   Mat3<T> m;

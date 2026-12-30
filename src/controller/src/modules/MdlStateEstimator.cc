@@ -47,7 +47,6 @@ void MdlStateEstimator::init() {
   if (!_quadruped_storage) return;
   _quadruped = _quadruped_storage.get();
 
-  _initializeModel();
   _loadConfig();
 
   ConfigTable se_config;
@@ -57,28 +56,23 @@ void MdlStateEstimator::init() {
     if (!quad) return;
     _contactObserver =
         std::make_unique<MomentumContactObserver>(quad->buildModel());
-    if (se_config.getBool("kf_use_contact_probability", false)) {
-      _stateData.contactProbability = &_contactProb;
-    }
+    _useContactProbability =
+        se_config.getBool("kf_use_contact_probability", false);
   }
 
   _logserver = dynamic_cast<LogServer*>(_mgr->findModule(LOGSERVER_NAME, 0));
   _registerLogs();
 
-  // Initialize estimator data structures
-  _stateEstimate.orientation << 1.0, 0.0, 0.0, 0.0;
-  _stateEstimate.rBody.setIdentity();
+  _estimate.orientation << 1.f, 0.f, 0.f, 0.f;
+  _estimate.rBody.setIdentity();
   _cheetahEstimate.orientation << 1.f, 0.f, 0.f, 0.f;
   _cheetahEstimate.rBody.setIdentity();
 
-  _stateData.result = &_stateEstimate;
-  _stateData.imuMeasurement = &_imuMeasurement;
-  _stateData.legData = _legData;
-  _stateData.contactPhase = &_contactPhase;
-  _stateData.parameters = &_params;
-  _stateData.model = &_model;
-
-  _buildEstimatorStack();
+  for (int leg = 0; leg < ula::core::kLegs; ++leg) {
+    _footBody[leg].setZero();
+    _footVelocity[leg].setZero();
+  }
+  _clearFilter();
   // The estimate is seeded on the first update() that sees live sensors,
   // not here: at init() time the sensor caches may still be empty.
   _needsInitialization = true;
@@ -87,7 +81,6 @@ void MdlStateEstimator::init() {
 void MdlStateEstimator::uninit() {
   _unregisterLogs();
   _logserver = nullptr;
-  _container.reset();
   _quadruped = nullptr;
   _quadruped_storage.reset();
 }
@@ -123,11 +116,7 @@ void MdlStateEstimator::update() {
   if (_has_contact_override) {
     // The KF trust logic expects phase in [0,1] with maximum trust near 0.5.
     // MPC/WBIC contact override is binary (0/1), so map stance(1)->0.5.
-    _contactPhase =
-        (static_cast<double>(0.5) *
-         _cheetahContactOverride.cast<double>()
-             .cwiseMax(0.0)
-             .cwiseMin(1.0));
+    _contactPhase = 0.5f * _cheetahContactOverride.cwiseMax(0.f).cwiseMin(1.f);
   } else {
     auto* control_params = _mgr
                                 ? dynamic_cast<MdlControlParams*>(
@@ -138,12 +127,26 @@ void MdlStateEstimator::update() {
       if (params) {
         const auto mode = toControlMode(params->control_mode);
         if (mode == ControlMode::kPassive) {
-          _contactPhase = Vec4<double>::Constant(0.5);
+          _contactPhase = Vec4<float>::Constant(0.5f);
         }
       }
     }
   }
-  if (_container) _container->run();
+  if (_quadruped) {
+    ula::core::setOrientation<float>(_estimate, _imuOrientation.cast<float>(),
+                                     _gyro, _accelerometer);
+    const ula::core::BaseFilterConfig<float> config{
+        static_cast<float>(_params.controller_dt),
+        static_cast<float>(_params.imu_process_noise_position),
+        static_cast<float>(_params.imu_process_noise_velocity),
+        static_cast<float>(_params.foot_process_noise_position),
+        static_cast<float>(_params.foot_sensor_noise_position),
+        static_cast<float>(_params.foot_sensor_noise_velocity),
+        static_cast<float>(_params.foot_height_sensor_noise)};
+    ula::core::stepBaseFilter<float>(
+        config, _filter, _estimate, _footBody, _footVelocity, _contactPhase,
+        _useContactProbability ? &_contactProb : nullptr);
+  }
   // Before the truth override: the observer sees the estimator's own state.
   if (_contactObserver) _updateContactObserver();
   _applyCheaterState();
@@ -196,39 +199,39 @@ void MdlStateEstimator::_unregisterLogs() {
 }
 
 void MdlStateEstimator::_updateLogBuffers() {
-  _logPosition[0] = static_cast<float>(_stateEstimate.position(0));
-  _logPosition[1] = static_cast<float>(_stateEstimate.position(1));
-  _logPosition[2] = static_cast<float>(_stateEstimate.position(2));
+  _logPosition[0] = _estimate.position(0);
+  _logPosition[1] = _estimate.position(1);
+  _logPosition[2] = _estimate.position(2);
 
-  _logVelWorld[0] = static_cast<float>(_stateEstimate.vWorld(0));
-  _logVelWorld[1] = static_cast<float>(_stateEstimate.vWorld(1));
-  _logVelWorld[2] = static_cast<float>(_stateEstimate.vWorld(2));
+  _logVelWorld[0] = _estimate.vWorld(0);
+  _logVelWorld[1] = _estimate.vWorld(1);
+  _logVelWorld[2] = _estimate.vWorld(2);
 
-  _logVelBody[0] = static_cast<float>(_stateEstimate.vBody(0));
-  _logVelBody[1] = static_cast<float>(_stateEstimate.vBody(1));
-  _logVelBody[2] = static_cast<float>(_stateEstimate.vBody(2));
+  _logVelBody[0] = _estimate.vBody(0);
+  _logVelBody[1] = _estimate.vBody(1);
+  _logVelBody[2] = _estimate.vBody(2);
 
-  _logRpy[0] = static_cast<float>(_stateEstimate.rpy(0));
-  _logRpy[1] = static_cast<float>(_stateEstimate.rpy(1));
-  _logRpy[2] = static_cast<float>(_stateEstimate.rpy(2));
+  _logRpy[0] = _estimate.rpy(0);
+  _logRpy[1] = _estimate.rpy(1);
+  _logRpy[2] = _estimate.rpy(2);
 
-  _logABody[0] = static_cast<float>(_stateEstimate.aBody(0));
-  _logABody[1] = static_cast<float>(_stateEstimate.aBody(1));
-  _logABody[2] = static_cast<float>(_stateEstimate.aBody(2));
-  _logOmegaBody[0] = static_cast<float>(_stateEstimate.omegaBody(0));
-  _logOmegaBody[1] = static_cast<float>(_stateEstimate.omegaBody(1));
-  _logOmegaBody[2] = static_cast<float>(_stateEstimate.omegaBody(2));
+  _logABody[0] = _estimate.aBody(0);
+  _logABody[1] = _estimate.aBody(1);
+  _logABody[2] = _estimate.aBody(2);
+  _logOmegaBody[0] = _estimate.omegaBody(0);
+  _logOmegaBody[1] = _estimate.omegaBody(1);
+  _logOmegaBody[2] = _estimate.omegaBody(2);
 
-  _logOmegaWorld[0] = static_cast<float>(_stateEstimate.omegaWorld(0));
-  _logOmegaWorld[1] = static_cast<float>(_stateEstimate.omegaWorld(1));
-  _logOmegaWorld[2] = static_cast<float>(_stateEstimate.omegaWorld(2));
+  _logOmegaWorld[0] = _estimate.omegaWorld(0);
+  _logOmegaWorld[1] = _estimate.omegaWorld(1);
+  _logOmegaWorld[2] = _estimate.omegaWorld(2);
 
-  _logQuat[0] = static_cast<float>(_stateEstimate.orientation(0));
-  _logQuat[1] = static_cast<float>(_stateEstimate.orientation(1));
-  _logQuat[2] = static_cast<float>(_stateEstimate.orientation(2));
-  _logQuat[3] = static_cast<float>(_stateEstimate.orientation(3));
+  _logQuat[0] = _estimate.orientation(0);
+  _logQuat[1] = _estimate.orientation(1);
+  _logQuat[2] = _estimate.orientation(2);
+  _logQuat[3] = _estimate.orientation(3);
   for (int i = 0; i < 4; ++i) {
-    _logContact[i] = static_cast<float>(_cheetahContactPhase(i));
+    _logContact[i] = _cheetahEstimate.contactEstimate(i);
   }
 }
 
@@ -238,11 +241,10 @@ double MdlStateEstimator::_truthNoise(double half_width) {
       _truth_noise_rng);
 }
 
-void MdlStateEstimator::_buildEstimatorStack() {
-  _container = std::make_unique<StateEstimatorContainer<double>>(_stateData);
-  _container->addEstimator<ContactEstimator<double>>();
-  _container->addEstimator<ImuOrientationEstimator<double>>();
-  _kfEstimator = _container->addEstimator<LinearKFPositionVelocityEstimator<double>>();
+void MdlStateEstimator::_clearFilter() {
+  ula::core::resetBaseFilter<float>(_filter, Vec3<float>::Zero(),
+                                    Vec3<float>::Zero(),
+                                    Mat3<float>::Identity(), _footBody);
 }
 
 bool MdlStateEstimator::_resolveSimStateProvider() {
@@ -255,39 +257,33 @@ bool MdlStateEstimator::_resolveSimStateProvider() {
 
 void MdlStateEstimator::_initializeEstimateFromCurrentState() {
   // Orientation: the current IMU reading defines the world frame.
-  _stateEstimate.orientation = ori::quaternionToVector(_imuMeasurement.orientation);
-  _stateEstimate.rBody = ori::quaternionToRotationMatrix(_stateEstimate.orientation);
-  _stateEstimate.rpy = ori::quatToRPY(_stateEstimate.orientation);
+  ula::core::setOrientation<float>(_estimate, _imuOrientation.cast<float>(),
+                                   _gyro, _accelerometer);
 
   // Base position/velocity: in simulation the reset state is known exactly,
   // so the filter starts from the robot's actual pose. On hardware there is
   // no absolute position reference; the estimate then starts from rest at
   // the origin, which is the proprioceptive-only behavior.
-  Vec3<double> position = Vec3<double>::Zero();
-  Vec3<double> velocity = Vec3<double>::Zero();
+  Vec3<float> position = Vec3<float>::Zero();
+  Vec3<float> velocity = Vec3<float>::Zero();
   SimBaseState sim_state;
   if (_resolveSimStateProvider() &&
       _sim_state_provider->getSimBaseState(sim_state)) {
-    position << sim_state.position[0], sim_state.position[1],
-        sim_state.position[2];
-    velocity << sim_state.v_world[0], sim_state.v_world[1],
-        sim_state.v_world[2];
+    for (int i = 0; i < 3; ++i) {
+      position[i] = static_cast<float>(sim_state.position[i]);
+      velocity[i] = static_cast<float>(sim_state.v_world[i]);
+    }
   }
 
-  _stateEstimate.position = position;
-  _stateEstimate.vWorld = velocity;
-  _stateEstimate.vBody = _stateEstimate.rBody * velocity;
-  _stateEstimate.omegaBody = _imuMeasurement.gyro;
-  _stateEstimate.omegaWorld =
-      _stateEstimate.rBody.transpose() * _stateEstimate.omegaBody;
+  _estimate.position = position;
+  _estimate.vWorld = velocity;
+  _estimate.vBody = _estimate.rBody * velocity;
 
-  // Seed the Kalman filter's base state and per-foot world positions. The
-  // foot states must match the stance measurement model, so this relies on
+  // The foot states must match the stance measurement model, so this relies on
   // rBody and the leg kinematics being current (both refreshed above and in
   // update()).
-  if (_kfEstimator) {
-    _kfEstimator->initialize(position, velocity);
-  }
+  ula::core::resetBaseFilter<float>(_filter, position, velocity,
+                                    _estimate.rBody, _footBody);
 }
 
 void MdlStateEstimator::_applyCheaterState() {
@@ -300,36 +296,30 @@ void MdlStateEstimator::_applyCheaterState() {
   if (!_sim_state_provider->getSimBaseState(sim_state)) return;
 
   const bool noisy = (_params.state_source == StateSource::kNoisyTruth);
-  const double np = noisy ? _params.truth_noise_position : 0.0;
-  const double no = noisy ? _params.truth_noise_orientation : 0.0;
-  const double nv = noisy ? _params.truth_noise_velocity : 0.0;
-  const double nw = noisy ? _params.truth_noise_angular_velocity : 0.0;
-
-  _stateEstimate.position << sim_state.position[0] + _truthNoise(np),
-      sim_state.position[1] + _truthNoise(np),
-      sim_state.position[2] + _truthNoise(np);
-  _stateEstimate.orientation << sim_state.orientation[0], sim_state.orientation[1],
-      sim_state.orientation[2], sim_state.orientation[3];
-
-  // Orientation noise is applied in RPY and the quaternion rebuilt from it, so
-  // the perturbation is a bounded rotation rather than an off-manifold nudge of
-  // the quaternion components.
-  _stateEstimate.rpy = ori::quatToRPY(_stateEstimate.orientation);
-  if (noisy && no > 0.0) {
-    for (int i = 0; i < 3; ++i) _stateEstimate.rpy[i] += _truthNoise(no);
-    _stateEstimate.orientation = ori::rpyToQuat(_stateEstimate.rpy);
+  // Position, orientation (roll-pitch-yaw), velocity, angular velocity.
+  const double half_width[4] = {
+      noisy ? _params.truth_noise_position : 0.0,
+      noisy ? _params.truth_noise_orientation : 0.0,
+      noisy ? _params.truth_noise_velocity : 0.0,
+      noisy ? _params.truth_noise_angular_velocity : 0.0};
+  // Drawn in this order; a zero half-width takes nothing from the stream.
+  float noise[12];
+  for (int i = 0; i < 12; ++i) {
+    noise[i] = static_cast<float>(_truthNoise(half_width[i / 3]));
   }
-  _stateEstimate.rBody = ori::quaternionToRotationMatrix(_stateEstimate.orientation);
 
-  _stateEstimate.vWorld << sim_state.v_world[0] + _truthNoise(nv),
-      sim_state.v_world[1] + _truthNoise(nv),
-      sim_state.v_world[2] + _truthNoise(nv);
-  _stateEstimate.vBody = _stateEstimate.rBody * _stateEstimate.vWorld;
-
-  _stateEstimate.omegaBody << sim_state.omega_body[0] + _truthNoise(nw),
-      sim_state.omega_body[1] + _truthNoise(nw),
-      sim_state.omega_body[2] + _truthNoise(nw);
-  _stateEstimate.omegaWorld = _stateEstimate.rBody.transpose() * _stateEstimate.omegaBody;
+  Vec3<float> position, v_world, omega_body;
+  Quat<float> orientation;
+  for (int i = 0; i < 3; ++i) {
+    position[i] = static_cast<float>(sim_state.position[i]);
+    v_world[i] = static_cast<float>(sim_state.v_world[i]);
+    omega_body[i] = static_cast<float>(sim_state.omega_body[i]);
+  }
+  for (int i = 0; i < 4; ++i) {
+    orientation[i] = static_cast<float>(sim_state.orientation[i]);
+  }
+  ula::core::setTruth<float>(_estimate, position, orientation, v_world,
+                             omega_body, noise);
 }
 
 void MdlStateEstimator::_loadConfig() {
@@ -395,33 +385,22 @@ void MdlStateEstimator::_loadConfig() {
   }
 }
 
-void MdlStateEstimator::_initializeModel() {
-  if (_quadruped) {
-    for (int i = 0; i < kNumLegs; ++i) {
-      const auto hip = _quadruped->getHipLocation(i);
-      _model.hipLocations[i] = Eigen::Vector3d(hip[0], hip[1], hip[2]);
-    }
-  } else if (_mgr) {
-    _mgr->warning("MdlStateEstimator", "Quadruped model unavailable; hip locations remain zero");
-  }
-}
-
 void MdlStateEstimator::_updateImuMeasurement() {
   if (!_imuhw) return;
 
   IMUHW::imudata_t reading;
   if (_imuhw->getLastReading(0, reading)) {
-    _imuMeasurement.accelerometer << reading.acc.v[0], reading.acc.v[1],
-        reading.acc.v[2];
-    _imuMeasurement.gyro << reading.gyro.v[0], reading.gyro.v[1], reading.gyro.v[2];
-    _imuMeasurement.orientation =
-        Eigen::Quaterniond(reading.q.v[0], reading.q.v[1], reading.q.v[2],
-                           reading.q.v[3])
-            .normalized();
+    for (int i = 0; i < 3; ++i) {
+      _accelerometer[i] = static_cast<float>(reading.acc.v[i]);
+      _gyro[i] = static_cast<float>(reading.gyro.v[i]);
+    }
+    _imuOrientation = Quat<double>(reading.q.v[0], reading.q.v[1],
+                                   reading.q.v[2], reading.q.v[3])
+                          .normalized();
     _haveImuData = true;
   } else if (!_haveImuData) {
     // Ensure estimator starts with a valid orientation even if the first read fails.
-    _imuMeasurement.orientation = Eigen::Quaterniond::Identity();
+    _imuOrientation = Quat<double>(1, 0, 0, 0);
   }
 }
 
@@ -440,12 +419,12 @@ void MdlStateEstimator::_updateLegKinematics() {
   // World down in body coordinates, only used when sphere_foot is on.
   Vec3<float> down(0.f, 0.f, -1.f);
   if (_quadruped->_sphereFoot) {
-    down = (ori::quaternionToRotationMatrix(
-                ori::quaternionToVector(_imuMeasurement.orientation)) *
-            Eigen::Vector3d(0, 0, -1))
+    down = (ula::core::rotationFromQuat<double>(_imuOrientation) *
+            Vec3<double>(0, 0, -1))
                .cast<float>();
   }
-  for (int leg = 0; leg < kNumLegs; ++leg) {
+  const auto geometry = _quadruped->legGeometry();
+  for (int leg = 0; leg < ula::core::kLegs; ++leg) {
     Eigen::Vector3d q = Eigen::Vector3d::Zero();
     Eigen::Vector3d qd = Eigen::Vector3d::Zero();
 
@@ -460,28 +439,28 @@ void MdlStateEstimator::_updateLegKinematics() {
     Vec3<float> qdf = qd.cast<float>();
     Vec3<float> footpos = Vec3<float>::Zero();
     Mat3<float> J = Mat3<float>::Zero();
-    computeLegJacobianAndPosition<float>(*_quadruped, qf, &J, &footpos, leg, down);
-    _legData[leg].p = footpos.cast<double>();
-    _legData[leg].v = (J * qdf).cast<double>();
+    ula::core::legKinematics<float>(geometry, leg, qf, down, footpos, J);
+    _footBody[leg] = geometry.hip[leg] + footpos;
+    _footVelocity[leg] = J * qdf;
   }
 }
 
 void MdlStateEstimator::_updateContactObserver() {
   MomentumContactObserver::Input in;
-  in.orientation = _stateEstimate.orientation;
-  in.omegaBody = _stateEstimate.omegaBody;
-  in.vBody = _stateEstimate.vBody;
-  for (int axis = 0; axis < 3 * kNumLegs; ++axis) {
+  in.orientation = _estimate.orientation.cast<double>();
+  in.omegaBody = _estimate.omegaBody.cast<double>();
+  in.vBody = _estimate.vBody.cast<double>();
+  for (int axis = 0; axis < 3 * ula::core::kLegs; ++axis) {
     in.q(axis) = _jointState[axis].pos;
     in.qd(axis) = _jointState[axis].vel;
     in.tau(axis) = _jointState[axis].tau;
   }
   _contactObserver->update(in, _params.controller_dt);
-  for (int leg = 0; leg < kNumLegs; ++leg) {
+  for (int leg = 0; leg < ula::core::kLegs; ++leg) {
     const Eigen::Vector3d& f = _contactObserver->footForceWorld(leg);
-    _contactProb(leg) =
-        0.5 * std::erfc(-(f(2) - kContactForceMean) / (kContactForceStd * std::sqrt(2.0)));
-    _logContactProb[leg] = static_cast<float>(_contactProb(leg));
+    _contactProb(leg) = static_cast<float>(
+        0.5 * std::erfc(-(f(2) - kContactForceMean) / (kContactForceStd * std::sqrt(2.0))));
+    _logContactProb[leg] = _contactProb(leg);
     for (int i = 0; i < 3; ++i) {
       _logFootForceEst[3 * leg + i] = static_cast<float>(f(i));
     }
@@ -489,22 +468,10 @@ void MdlStateEstimator::_updateContactObserver() {
 }
 
 void MdlStateEstimator::_updateCheetahEstimate() {
-  if (_has_contact_override) {
-    _cheetahContactPhase = _cheetahContactOverride;
-  } else {
-    _cheetahContactPhase = _contactPhase.cast<float>();
-  }
-  _cheetahEstimate.contactEstimate = _cheetahContactPhase;
-  _cheetahEstimate.position = _stateEstimate.position.cast<float>();
-  _cheetahEstimate.vBody = _stateEstimate.vBody.cast<float>();
-  _cheetahEstimate.orientation = _stateEstimate.orientation.cast<float>();
-  _cheetahEstimate.omegaBody = _stateEstimate.omegaBody.cast<float>();
-  _cheetahEstimate.rBody = _stateEstimate.rBody.cast<float>();
-  _cheetahEstimate.rpy = _stateEstimate.rpy.cast<float>();
-  _cheetahEstimate.omegaWorld = _stateEstimate.omegaWorld.cast<float>();
-  _cheetahEstimate.vWorld = _stateEstimate.vWorld.cast<float>();
-  _cheetahEstimate.aBody = _stateEstimate.aBody.cast<float>();
-  _cheetahEstimate.aWorld = _stateEstimate.aWorld.cast<float>();
+  _cheetahEstimate = _estimate;
+  // The filter is given half the override; the others read it as it was set.
+  _cheetahEstimate.contactEstimate =
+      _has_contact_override ? _cheetahContactOverride : _contactPhase;
 }
 
 void MdlStateEstimator::setContactOverride(const Vec4<float>& contact) {
@@ -521,36 +488,22 @@ void MdlStateEstimator::resetEstimatorState() {
   _cheetahContactOverride.setZero();
   _haveImuData = false;
 
-  _stateEstimate = StateEstimate<double>{};
-  _stateEstimate.position.setZero();
-  _stateEstimate.vWorld.setZero();
-  _stateEstimate.vBody.setZero();
-  _stateEstimate.aWorld.setZero();
-  _stateEstimate.aBody.setZero();
-  _stateEstimate.omegaBody.setZero();
-  _stateEstimate.omegaWorld.setZero();
-  _stateEstimate.rpy.setZero();
-  _stateEstimate.orientation << 1.0, 0.0, 0.0, 0.0;
-  _stateEstimate.rBody.setIdentity();
+  _estimate = StateEstimate<float>{};
+  _estimate.orientation << 1.f, 0.f, 0.f, 0.f;
 
-  _imuMeasurement = ImuMeasurement{};
-  _imuMeasurement.orientation = Eigen::Quaterniond::Identity();
+  _imuOrientation = Quat<double>(1, 0, 0, 0);
+  _gyro.setZero();
+  _accelerometer.setZero();
 
-  for (int leg = 0; leg < kNumLegs; ++leg) {
-    _legData[leg] = LegEstimate<double>{};
+  for (int leg = 0; leg < ula::core::kLegs; ++leg) {
+    _footBody[leg].setZero();
+    _footVelocity[leg].setZero();
   }
-  _contactPhase = Vec4<double>::Ones();
-  _cheetahContactPhase = Vec4<float>::Ones();
+  _contactPhase = Vec4<float>::Ones();
+  _contactProb.setZero();
   _cheetahEstimate = StateEstimate<float>{};
 
-  _stateData.result = &_stateEstimate;
-  _stateData.imuMeasurement = &_imuMeasurement;
-  _stateData.legData = _legData;
-  _stateData.contactPhase = &_contactPhase;
-  _stateData.parameters = &_params;
-  _stateData.model = &_model;
-
-  _buildEstimatorStack();
+  _clearFilter();
   if (_contactObserver) _contactObserver->reset();
   // Re-seed from the (post-reset) robot state on the next update() with
   // live sensors.

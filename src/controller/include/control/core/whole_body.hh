@@ -221,13 +221,9 @@ ULA_HD void solveHierarchy(const StanceFeet<T>& stance,
 template <class T>
 ULA_HD Vec3<T> orientationError(const Vec3<T>& rpy_des,
                                 const Quat<T>& orientation) {
-  const Vec3<T> half = rpy_des * T(0.5);
-  const T sr = std::sin(half[0]), cr = std::cos(half[0]);
-  const T sp = std::sin(half[1]), cp = std::cos(half[1]);
-  const T sy = std::sin(half[2]), cy = std::cos(half[2]);
-  const T w_des = cr * cp * cy + sr * sp * sy;
-  const Vec3<T> v_des(sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy,
-                      cr * cp * sy - sr * sp * cy);
+  const Quat<T> desired = quatFromRpy<T>(rpy_des);
+  const T w_des = desired[0];
+  const Vec3<T> v_des = desired.template tail<3>();
   // desired times inverse of current
   const T w = orientation[0];
   const Vec3<T> v = -orientation.template tail<3>();

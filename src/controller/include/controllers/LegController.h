@@ -50,8 +50,4 @@ class LegController {
   Quadruped<T>& _quadruped;
 };
 
-template <typename T>
-void computeLegJacobianAndPosition(Quadruped<T>& quad, Vec3<T>& q, Mat3<T>* J,
-                                   Vec3<T>* p, int leg, const Vec3<T>& down);
-
 #endif  // PROJECT_LEGCONTROLLER_H

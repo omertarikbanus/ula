@@ -358,7 +358,7 @@ class QuadrupedWBCEnvFns {
         "bump_reflex"_.Bind(false),
         // Source of inputs 34-37: schedule (the gait schedule), none (zeros),
         // truth (floor force on the foot above kContactForceN) or estimate
-        // (hysteresis on distLegForce() world z).
+        // (hysteresis on footForce() world z).
         "contact_flags"_.Bind(std::string("schedule")),
         // Hysteresis thresholds of the estimated contact flag [N]. The 35/20
         // defaults come from data/contact_calibration; changing them changes
@@ -1280,9 +1280,11 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     const quadruped::MdlWBIC* wbic = runtime_->wbic();
     const std::array<float, 12> leg_force =
         wbic ? wbic->distLegForce() : std::array<float, 12>{};
-    // Estimated contact: hysteresis on the world-z force of each leg.
+    // Estimated contact: hysteresis on the world-z force of each foot.
+    const std::array<float, 12> foot_force_est =
+        wbic ? wbic->footForce() : std::array<float, 12>{};
     for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
-      const float fz = leg_force[3 * leg + 2];
+      const float fz = foot_force_est[3 * leg + 2];
       if (fz > contact_est_on_n_) {
         contact_est_[leg] = true;
       } else if (fz < contact_est_off_n_) {

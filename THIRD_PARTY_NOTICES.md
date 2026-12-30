@@ -6,14 +6,14 @@ ULA contains code by other people. This page lists it with its license.
 |---|---|---|
 | `src/controller`: rigid-body dynamics, leg controller, gait and swing code, convex MPC, WBC and WBIC, math helpers, gamepad input, parts of the state estimator | [Cheetah-Software](https://github.com/mit-biomimetics/Cheetah-Software), MIT Biomimetic Robotics Lab | MIT, text below |
 | `src/controller`: entry point, supervisor, MuJoCo driver, module setup, motor, IMU and clock interfaces (`MotorHW.hh`, `IMUHW.hh`, `SimMotorHW.*`, `SimIMUHW.*` and every file that says so), base of the default configs | Uluç Saranlı, RoboMETU | All rights reserved |
-| `src/controller`: force estimator (`WBIC::_GetDisturbance`, `FloatingBaseModel::getCoriolisMatrix`), after Ozden et al., CASE 2024 | `demir-locomotion-sofware` | No public license |
+| `src/controller`: force estimator (`control/core/force_observer.hh`, `DisturbanceEstimator`, `coriolis_t_v` in `control/core/dynamics.hh`, `FloatingBaseModel::getCoriolisMatrix`), after Ozden et al., CASE 2024 | `demir-locomotion-sofware` | No public license |
+| `src/controller/include/control/core/friction_qp.hh`: quadratic-program solver, fixed-size port of `QuadProg++.cc` | [QuadProg++](https://github.com/liuq/QuadProgpp), Luca Di Gaspero | MIT, text below |
 | `src/controller/models/go2`: geometry, masses and meshes | `go2_description` in [unitree_ros](https://github.com/unitreerobotics/unitree_ros), Unitree Robotics | BSD 3-Clause, text below |
 | `src/rl_env`: structure of the environment classes, after `envpool/mujoco/gym/humanoid.h` | [EnvPool](https://github.com/sail-sg/envpool), Garena Online Private Limited | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0), modified |
 
-The libraries in `third-party/` keep their own license files: qpOASES (LGPL 2.1),
-Goldfarb_Optimizer (MIT), and the submodules EnvPool (Apache 2.0), rsl_rl, unitree_sdk2 and
-unitree_mujoco (BSD 3-Clause). `rtrobot` (Uluç Saranlı, all rights reserved) is not distributed
-with ULA.
+The libraries in `third-party/` keep their own license files: qpOASES (LGPL 2.1), and the
+submodules EnvPool (Apache 2.0), rsl_rl, unitree_sdk2 and unitree_mujoco (BSD 3-Clause).
+`rtrobot` (Uluç Saranlı, all rights reserved) is not distributed with ULA.
 
 ## Cheetah-Software
 
@@ -21,6 +21,32 @@ with ULA.
 MIT License
 
 Copyright (c) 2019 MIT Biomimetic Robotics Lab
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## QuadProg++
+
+```
+MIT License
+
+Copyright (c) 2007-2016 Luca Di Gaspero
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

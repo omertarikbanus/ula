@@ -46,7 +46,7 @@ ULA_HD Quat<T> unitQuat(const Quat<T>& q) {
   return out;
 }
 
-// As quadruped::ori::quatToRPY of the state estimator.
+// Roll, pitch and yaw (ZYX order) of a quaternion.
 template <class T>
 ULA_HD Vec3<T> rpyFromQuat(const Quat<T>& quat) {
   const Quat<T> q = unitQuat<T>(quat);
@@ -61,20 +61,6 @@ ULA_HD Vec3<T> rpyFromQuat(const Quat<T>& quat) {
   }
   rpy[2] = std::atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z));
   return rpy;
-}
-
-// yaw * pitch * roll as a unit (w, x, y, z) quaternion.
-template <class T>
-ULA_HD Quat<T> quatFromRpy(const Vec3<T>& rpy) {
-  const T sr = std::sin(rpy[0] / 2), cr = std::cos(rpy[0] / 2);
-  const T sp = std::sin(rpy[1] / 2), cp = std::cos(rpy[1] / 2);
-  const T sy = std::sin(rpy[2] / 2), cy = std::cos(rpy[2] / 2);
-  Quat<T> q;
-  q[0] = cr * cp * cy + sr * sp * sy;
-  q[1] = sr * cp * cy - cr * sp * sy;
-  q[2] = cr * sp * cy + sr * cp * sy;
-  q[3] = cr * cp * sy - sr * sp * cy;
-  return unitQuat<T>(q);
 }
 
 // P <- A P A' + Q for one axis; A adds dt * velocity to the position.
@@ -149,6 +135,8 @@ ULA_HD void resetBaseFilter(BaseFilterState<T>& filter,
 
 // One filter tick. Reads rBody, omegaBody and aWorld of the estimate (see
 // setOrientation) and sets its position, vWorld, vBody and contactEstimate.
+// contactEstimate is the phase the filter used; with a contact override the
+// caller writes the override there afterwards.
 // contact_probability may be null; foot_body is measured from the trunk's
 // origin and foot_velocity is its rate in the body frame.
 template <class T>
@@ -277,7 +265,7 @@ ULA_HD void setTruth(StateEstimate<T>& estimate, const Vec3<T>& position,
   estimate.rpy = detail::rpyFromQuat<T>(orientation);
   if (noise[3] != 0 || noise[4] != 0 || noise[5] != 0) {
     for (int i = 0; i < 3; ++i) estimate.rpy[i] += noise[3 + i];
-    estimate.orientation = detail::quatFromRpy<T>(estimate.rpy);
+    estimate.orientation = detail::unitQuat<T>(quatFromRpy<T>(estimate.rpy));
   }
   estimate.rBody = rotationFromQuat<T>(detail::unitQuat<T>(estimate.orientation));
   for (int i = 0; i < 3; ++i) estimate.vWorld[i] = v_world[i] + noise[6 + i];

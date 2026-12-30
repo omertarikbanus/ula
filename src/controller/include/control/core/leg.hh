@@ -98,19 +98,11 @@ struct JointCommand {
   Vec3<T> q_des, qd_des, tau_ff, kp, kd, tau_total;
 };
 
-template <class Derived>
-ULA_HD bool anyNan(const Eigen::MatrixBase<Derived>& m) {
-  for (int i = 0; i < m.size(); ++i) {
-    if (std::isnan(m.derived().coeff(i))) return true;
-  }
-  return false;
-}
-
 // Adds the Cartesian and joint feedback of `command` to its feed-forward
 // torque and clamps the total to torque_limit (where the limit is positive).
 // tau_ff is what the motor must add to its own joint PD to give that total.
-// Only the diagonals of the joint gains go to the motor. A NaN in q or in the
-// command gives an all-zero result.
+// Only the diagonals of the joint gains go to the motor. The result is all
+// zero if any of its numbers would not be finite, or if a torque limit is NaN.
 template <class T>
 ULA_HD JointCommand<T> jointCommand(const LegControllerCommand<T>& command,
                                     const Vec3<T>& q, const Vec3<T>& qd,
@@ -118,20 +110,6 @@ ULA_HD JointCommand<T> jointCommand(const LegControllerCommand<T>& command,
                                     const Mat3<T>& J,
                                     const Vec3<T>& torque_limit) {
   JointCommand<T> out;
-  if (anyNan(q) || anyNan(command.tauFeedForward) ||
-      anyNan(command.forceFeedForward) || anyNan(command.qDes) ||
-      anyNan(command.qdDes) || anyNan(command.pDes) || anyNan(command.vDes) ||
-      anyNan(command.kpCartesian) || anyNan(command.kdCartesian) ||
-      anyNan(command.kpJoint) || anyNan(command.kdJoint)) {
-    out.q_des.setZero();
-    out.qd_des.setZero();
-    out.tau_ff.setZero();
-    out.kp.setZero();
-    out.kd.setZero();
-    out.tau_total.setZero();
-    return out;
-  }
-
   Vec3<T> legTorque = command.tauFeedForward;
   Vec3<T> footForce = command.forceFeedForward;
   footForce += command.kpCartesian * (command.pDes - p);
@@ -154,6 +132,24 @@ ULA_HD JointCommand<T> jointCommand(const LegControllerCommand<T>& command,
     out.tau_ff[joint] =
         tau - kp * (command.qDes[joint] - q[joint]) -
         kd * (command.qdDes[joint] - qd[joint]);
+  }
+
+  bool finite = true;
+  for (int joint = 0; joint < 3; ++joint) {
+    finite = finite && std::isfinite(out.q_des[joint]) &&
+             std::isfinite(out.qd_des[joint]) &&
+             std::isfinite(out.tau_ff[joint]) && std::isfinite(out.kp[joint]) &&
+             std::isfinite(out.kd[joint]) &&
+             std::isfinite(out.tau_total[joint]) &&
+             !std::isnan(torque_limit[joint]);  // would not clamp
+  }
+  if (!finite) {
+    out.q_des.setZero();
+    out.qd_des.setZero();
+    out.tau_ff.setZero();
+    out.kp.setZero();
+    out.kd.setZero();
+    out.tau_total.setZero();
   }
   return out;
 }
