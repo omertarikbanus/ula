@@ -7,14 +7,14 @@
 
 #include <Eigen/Dense>
 
-#include "dynamics/FloatingBaseModel.h"
+#include "control/core/dynamics.hh"
 
 namespace quadruped {
 
 /**
  * @brief Generalized-momentum observer and per-leg ground force estimate.
  *
- * With nu = [omega_B; v_B; qd] (FloatingBaseModel body coordinates) and
+ * With nu = [omega_B; v_B; qd] (body coordinates, see dynamics.hh) and
  * u = [0_6; tau]:  M nu_dot + c + g = u + d,  d = sum_i J_i^T f_i + ...
  * For p = M nu, p_dot = u - g - c + Mdot nu + d exactly, so
  *
@@ -48,20 +48,21 @@ class MomentumContactObserver {
 
   static constexpr double kCutoffHz = 40.0;
 
-  explicit MomentumContactObserver(const FloatingBaseModel<double>& model);
+  explicit MomentumContactObserver(
+      const ula::core::RobotModel<double>& model);
 
   /** The next update() reseeds the filter. */
   void reset() { _seeded = false; }
 
-  /** Advances by dt seconds; returns false while (re)seeding. */
+  /** Advances by dt seconds; returns false while (re)seeding. A non-finite
+   *  input is skipped and the next one reseeds. */
   bool update(const Input& in, double dt);
 
   const Vec18& residual() const { return _r; }
   const Eigen::Vector3d& footForceWorld(int leg) const { return _f[leg]; }
 
  private:
-  FloatingBaseModel<double> _model;
-  FBModelState<double> _state;
+  ula::core::RobotModel<double> _model;
 
   bool _seeded = false;
   Mat18 _M_prev = Mat18::Zero();

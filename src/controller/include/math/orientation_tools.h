@@ -20,7 +20,6 @@
 #include <iostream>
 #include <type_traits>
 
-#include "math/MathUtilities.h"
 #include "types/cppTypes.h"
 
 namespace ori {
@@ -71,17 +70,6 @@ Mat3<T> coordinateRotation(CoordinateAxis axis, T theta) {
   }
 
   return R;
-}
-
-template<typename T>
-Mat3<typename T::Scalar> crossMatrix(const Eigen::MatrixBase<T>& v) {
-  static_assert(T::ColsAtCompileTime == 1 && T::RowsAtCompileTime == 3,
-    "must have 3x1 vector");
-  Mat3<typename T::Scalar> m;
-  m << 0, -v(2), v(1),
-       v(2), 0, -v(0),
-       -v(1), v(0), 0;
-  return m;
 }
 
 /*!
@@ -185,26 +173,6 @@ Mat3<typename T::Scalar> quaternionToRotationMatrix(
   return R;
 }
 
-/*!
- * Convert a quaternion to RPY.  Uses ZYX order (yaw-pitch-roll), but returns
- * angles in (roll, pitch, yaw).
- */
-template <typename T>
-Vec3<typename T::Scalar> quatToRPY(const Eigen::MatrixBase<T>& q) {
-  static_assert(T::ColsAtCompileTime == 1 && T::RowsAtCompileTime == 4,
-                "Must have 4x1 quat");
-  Vec3<typename T::Scalar> rpy;
-  typename T::Scalar as = std::min(-2. * (q[1] * q[3] - q[0] * q[2]), .99999);
-  rpy(2) =
-      std::atan2(2 * (q[1] * q[2] + q[0] * q[3]),
-                 square(q[0]) + square(q[1]) - square(q[2]) - square(q[3]));
-  rpy(1) = std::asin(as);
-  rpy(0) =
-      std::atan2(2 * (q[2] * q[3] + q[0] * q[1]),
-                 square(q[0]) - square(q[1]) - square(q[2]) + square(q[3]));
-  return rpy;
-}
-
 template <typename T>
 Quat<typename T::Scalar> rpyToQuat(const Eigen::MatrixBase<T>& rpy) {
   static_assert(T::ColsAtCompileTime == 1 && T::RowsAtCompileTime == 3,
@@ -212,40 +180,6 @@ Quat<typename T::Scalar> rpyToQuat(const Eigen::MatrixBase<T>& rpy) {
   Mat3<typename T::Scalar> R = rpyToRotMat(rpy);
   Quat<typename T::Scalar> q = rotationMatrixToQuaternion(R);
   return q;
-}
-
-/*!
- * Take the product of two quaternions
- */
-template <typename T>
-Quat<typename T::Scalar> quatProduct(const Eigen::MatrixBase<T>& q1,
-                                     const Eigen::MatrixBase<T>& q2) {
-  typename T::Scalar r1 = q1[0];
-  typename T::Scalar r2 = q2[0];
-  Vec3<typename T::Scalar> v1(q1[1], q1[2], q1[3]);
-  Vec3<typename T::Scalar> v2(q2[1], q2[2], q2[3]);
-
-  typename T::Scalar r = r1 * r2 - v1.dot(v2);
-  Vec3<typename T::Scalar> v = r1 * v2 + r2 * v1 + v1.cross(v2);
-  Quat<typename T::Scalar> q(r, v[0], v[1], v[2]);
-  return q;
-}
-
-template <typename T>
-void quaternionToso3(const Quat<T> quat, Vec3<T>& so3) {
-  so3[0] = quat[1];
-  so3[1] = quat[2];
-  so3[2] = quat[3];
-
-  T theta =
-      2.0 * asin(sqrt(so3[0] * so3[0] + so3[1] * so3[1] + so3[2] * so3[2]));
-
-  if (fabs(theta) < 0.0000001) {
-    so3.setZero();
-    return;
-  }
-  so3 /= sin(theta / 2.0);
-  so3 *= theta;
 }
 
 }  // namespace ori

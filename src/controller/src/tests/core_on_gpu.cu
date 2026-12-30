@@ -109,5 +109,7 @@ __global__ void checkWholeBody(const RobotModel<float>* model,
                              .002f);
   const Vec3<float> force =
       legForce<float>(dynamics, observer->tau_d, 0, 500.f);
-  out[0] = ok ? result.tau_ff[0] + force[0] : 0.f;
+  Vec3<float> joints[12];
+  jointPositions<float>(*model, *state, joints);
+  out[0] = ok ? result.tau_ff[0] + force[0] + joints[0][0] : 0.f;
 }

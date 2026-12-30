@@ -3,44 +3,18 @@
  *
  *  This file contains the Quadruped class.  This stores all the parameters for
  * a quadruped robot.  There are utility functions to generate Quadruped objects
- * for Cheetah 3 (and eventually mini-cheetah). There is a buildModel() method
- * which can be used to create a floating-base dynamics model of the quadruped.
+ * for Cheetah 3 (and eventually mini-cheetah). robotModel() and legGeometry()
+ * give the numbers the control functions in control/core need.
  */
 
 #ifndef LIBBIOMIMETICS_QUADRUPED_H
 #define LIBBIOMIMETICS_QUADRUPED_H
 
-#include <vector>
+#include <cassert>
+
 #include "control/core/dynamics.hh"
 #include "control/core/leg.hh"
-#include "dynamics/FloatingBaseModel.h"
 #include "dynamics/SpatialInertia.h"
-
-#include <Eigen/StdVector>
-#include <stdlib.h>
-
-
-/*!
- * Basic parameters for a cheetah-shaped robot
- */
-namespace cheetah {
-constexpr size_t num_act_joint = 12;
-constexpr size_t dim_config = 18;
-constexpr size_t num_leg = 4;
-constexpr size_t num_leg_joint = 3;
-}  // namespace cheetah
-
-/*!
- * Link indices for cheetah-shaped robots
- */
-namespace linkID {
-constexpr size_t FR = 9;   // Front Right Foot
-constexpr size_t FL = 11;  // Front Left Foot
-constexpr size_t HR = 13;  // Hind Right Foot
-constexpr size_t HL = 15;  // Hind Left Foot
-}  // namespace linkID
-
-using std::vector;
 
 /*!
  * Representation of a quadruped robot's physical properties.
@@ -67,11 +41,8 @@ class Quadruped {
       _hipRotorInertia, _kneeRotorInertia, _bodyInertia;
   Vec3<T> _abadLocation, _abadRotorLocation, _hipLocation, _hipRotorLocation,
       _kneeLocation, _kneeRotorLocation;
-  FloatingBaseModel<T> buildModel();
   ula::core::LegGeometry<T> legGeometry();
   ula::core::RobotModel<T> robotModel();
-  FloatingBaseModel<T> _model;
-  bool buildModel(FloatingBaseModel<T>& model);
 
   /*!
    * Get if the i-th leg is on the left (+) or right (-) of the robot.

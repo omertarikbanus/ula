@@ -11,10 +11,8 @@
 #include <type_traits>
 
 #include "math/orientation_tools.h"
-#include "spatial.h"
 
 using namespace ori;
-using namespace spatial;
 
 /*!
  * Representation of Rigid Body Inertia as a 6x6 Spatial Inertia Tensor

@@ -73,10 +73,10 @@ actuator via the leg controller's next update. Stand-up commands come from `MdlS
   the torque check on the wire using fresher state.
 - The dynamics, WBIC and the momentum observer are `dynamics.hh`, `whole_body.hh`, `friction_qp.hh`
   and `force_observer.hh` in `include/control/core/`, for CPU and GPU; `MdlWBIC` calls them for the
-  MPC, standing and the policy. On the CPU the quadratic program is solved in double precision. The
-  stacked solve (`DisturbanceEstimator`) is CPU only. If a solve fails or gives a
-  non-finite number, `MdlWBIC::hasValidCommand()` is false and the leg controller sends zero
-  commands.
+  MPC, standing and the policy. `MomentumContactObserver` (in double precision) and the simulator's
+  drawing use the same dynamics. On the CPU the quadratic program is solved in double precision. The
+  stacked solve (`DisturbanceEstimator`) is CPU only. If a solve fails or gives a non-finite number,
+  `MdlWBIC::hasValidCommand()` is false and the leg controller sends zero commands.
 - The maths from the policy's action to the foot and body targets is in `include/control/core/`
   (`action.hh`, `gait.hh`, `footsteps.hh`, `swing.hh`, `body_targets.hh`), as plain functions that
   also compile for the GPU. `MdlRLCommandSource`, `MdlCtGaitScheduler`, `MdlFootstepPlanner` and

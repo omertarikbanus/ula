@@ -212,6 +212,26 @@ ULA_HD bool invertMass(const Mat18<T>& mass, Mat18<T>& inverse) {
 
 }  // namespace detail
 
+// World positions of the 12 joints, in the order of state.q.
+template <class T>
+ULA_HD void jointPositions(const RobotModel<T>& model,
+                           const RobotState<T>& state, Vec3<T> position[12]) {
+  const Mat3<T> base = rotationFromQuat<T>(state.orientation);
+  for (int leg = 0; leg < kLegs; ++leg) {
+    Mat3<T> r = base;  // world to link
+    Vec3<T> origin = state.position;
+    for (int joint = 0; joint < 3; ++joint) {
+      const int i = 3 * leg + joint;
+      origin += r.transpose() * model.joint_position[leg][joint];
+      position[i] = origin;
+      const Mat3<T> turn =
+          detail::jointRotation<T>(detail::jointAxis(joint), state.q[i]) *
+          model.joint_rotation[joint];
+      r = Mat3<T>(turn * r);
+    }
+  }
+}
+
 // Returns false if a result is not finite.
 template <class T>
 ULA_HD bool computeDynamics(const RobotModel<T>& model,

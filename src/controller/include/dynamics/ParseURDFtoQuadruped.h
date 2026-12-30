@@ -10,7 +10,6 @@
 #ifndef PARSEURDFTOQUADRUPED_H
 #define PARSEURDFTOQUADRUPED_H
 
-#include <dynamics/FloatingBaseModel.h>
 #include <dynamics/Quadruped.h>
 #include <math.h>
 

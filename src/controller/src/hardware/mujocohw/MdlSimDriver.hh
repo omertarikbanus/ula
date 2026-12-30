@@ -33,9 +33,12 @@
 #define MDLSIMDRIVER_NAME "MdlSimDriver"
 
 template <typename T>
-class FloatingBaseModel;
-template <typename T>
 class Quadruped;
+
+namespace ula::core {
+template <class T>
+struct RobotModel;
+}  // namespace ula::core
 
 namespace quadruped {
 class MdlStateEstimator;
@@ -397,7 +400,7 @@ private:
   quadruped::MdlStateEstimator* _viz_state_estimator = nullptr;
   quadruped::MdlLegController* _viz_leg_controller = nullptr;
   Quadruped<float>* _viz_quadruped = nullptr;
-  std::unique_ptr<FloatingBaseModel<float>> _viz_model;
+  std::unique_ptr<ula::core::RobotModel<float>> _viz_model;
   std::vector<PendingSphere> _viz_spheres;
   std::vector<PendingArrow> _viz_arrows;
   

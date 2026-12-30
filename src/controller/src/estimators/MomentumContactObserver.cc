@@ -9,26 +9,30 @@
 namespace quadruped {
 
 MomentumContactObserver::MomentumContactObserver(
-    const FloatingBaseModel<double>& model)
+    const ula::core::RobotModel<double>& model)
     : _model(model) {
-  _state.bodyPosition.setZero();  // enters none of M, c, g or the Jacobians
   for (auto& f : _f) f.setZero();
 }
 
 bool MomentumContactObserver::update(const Input& in, double dt) {
-  _state.bodyOrientation = in.orientation;
-  _state.bodyVelocity << in.omegaBody, in.vBody;
-  _state.q = in.q;
-  _state.qd = in.qd;
-  _model.setState(_state);
-  const Mat18 M = _model.massMatrix();
-  const DVec<double> g = _model.generalizedGravityForce();
-  const DVec<double> c = _model.generalizedCoriolisForce();
-  _model.contactJacobians();
+  ula::core::RobotState<double> state;
+  state.orientation = in.orientation;
+  state.position.setZero();  // enters none of M, c, g or the Jacobians
+  state.omega_body = in.omegaBody;
+  state.v_body = in.vBody;
+  state.q = in.q;
+  state.qd = in.qd;
+  ula::core::Dynamics<double> dynamics;
+  if (!ula::core::computeDynamics<double>(_model, state, dynamics) ||
+      !in.tau.allFinite()) {
+    _seeded = false;
+    return false;
+  }
 
+  const Mat18& M = dynamics.mass;
   Vec18 nu;
   nu << in.omegaBody, in.vBody, in.qd;
-  const Vec18 b = -(g + c);
+  const Vec18 b = -(dynamics.gravity + dynamics.coriolis);
 
   if (_seeded) {
     const Vec18 nu_bar = 0.5 * (nu + _nu_prev);
@@ -51,8 +55,8 @@ bool MomentumContactObserver::update(const Input& in, double dt) {
   // straight knee (e.g. at spawn), where J is singular.
   constexpr double kDamping = 1e-3;  // m
   for (int leg = 0; leg < 4; ++leg) {
-    const auto& Jc = _model._Jc[_model._footIndicesGC[leg]];  // 3 x 18
-    const Eigen::Matrix3d J = Jc.block<3, 3>(0, 6 + 3 * leg);
+    const Eigen::Matrix3d J =
+        dynamics.foot_jacobian[leg].block<3, 3>(0, 6 + 3 * leg);
     const Eigen::Matrix3d JJt =
         J * J.transpose() + kDamping * kDamping * Eigen::Matrix3d::Identity();
     _f[leg] = JJt.ldlt().solve(J * _r.segment<3>(6 + 3 * leg));

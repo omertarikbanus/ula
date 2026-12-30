@@ -55,7 +55,7 @@ void MdlStateEstimator::init() {
     const auto quad = loadRobotModel<double>(_mgr, STATEESTIMATOR_NAME);
     if (!quad) return;
     _contactObserver =
-        std::make_unique<MomentumContactObserver>(quad->buildModel());
+        std::make_unique<MomentumContactObserver>(quad->robotModel());
     _useContactProbability =
         se_config.getBool("kf_use_contact_probability", false);
   }

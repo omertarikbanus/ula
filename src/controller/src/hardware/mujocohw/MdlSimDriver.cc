@@ -41,7 +41,7 @@
 #include "SimClockHW.hh"
 #include "rtcore/ModuleManager.hh"
 #include "rtcore/quaternion.h"
-#include "dynamics/FloatingBaseModel.h"
+#include "control/core/dynamics.hh"
 #include "modules/MdlLegController.hh"
 
 #ifdef MDL_SIM_OSMESA
@@ -2438,21 +2438,17 @@ void MdlSimDriver::_updateVisualization() {
 
   if (have_est && quad && leg_controller) {
     if (!_viz_model || _viz_quadruped != quad) {
-      _viz_model = std::make_unique<FloatingBaseModel<float>>(quad->buildModel());
+      _viz_model =
+          std::make_unique<ula::core::RobotModel<float>>(quad->robotModel());
       _viz_quadruped = quad;
     }
 
     if (_viz_model) {
-      FBModelState<float> state;
-      state.bodyOrientation = state_est.orientation;
-      state.bodyPosition = state_est.position;
-      state.bodyVelocity.setZero();
-      for (int i = 0; i < 3; ++i) {
-        state.bodyVelocity[i] = state_est.omegaBody(i);
-        state.bodyVelocity[i + 3] = state_est.vBody(i);
-      }
-      state.q = DVec<float>::Zero(cheetah::num_act_joint);
-      state.qd = DVec<float>::Zero(cheetah::num_act_joint);
+      ula::core::RobotState<float> state;
+      state.orientation = state_est.orientation;
+      state.position = state_est.position;
+      state.omega_body = state_est.omegaBody;
+      state.v_body = state_est.vBody;
       for (int leg = 0; leg < 4; ++leg) {
         for (int joint = 0; joint < 3; ++joint) {
           const int idx = leg * 3 + joint;
@@ -2461,24 +2457,19 @@ void MdlSimDriver::_updateVisualization() {
         }
       }
 
-      _viz_model->setState(state);
-      _viz_model->contactJacobians();
-
       if (_viz_show_joints) {
-        for (int leg = 0; leg < 4; ++leg) {
-          for (int axis = 0; axis < 3; ++axis) {
-            const Vec3<float> joint_pos =
-                _viz_model->getPosition(6 + leg * 3 + axis);
-            mjtNum pos[3] = {joint_pos[0], joint_pos[1], joint_pos[2]};
-            _queueSphere(pos, _viz_joint_radius, _viz_joint_rgba);
-          }
+        Vec3<float> joints[12];
+        ula::core::jointPositions<float>(*_viz_model, state, joints);
+        for (const auto& joint : joints) {
+          mjtNum pos[3] = {joint[0], joint[1], joint[2]};
+          _queueSphere(pos, _viz_joint_radius, _viz_joint_rgba);
         }
       }
 
       if (_viz_show_contacts) {
-        for (size_t idx : _viz_model->_footIndicesGC) {
-          if (idx >= _viz_model->_pGC.size()) continue;
-          const auto& foot = _viz_model->_pGC[idx];
+        ula::core::Dynamics<float> dynamics;
+        ula::core::computeDynamics<float>(*_viz_model, state, dynamics);
+        for (const auto& foot : dynamics.foot_position) {
           mjtNum pos[3] = {foot[0], foot[1], foot[2]};
           _queueSphere(pos, _viz_contact_radius, _viz_contact_rgba);
         }
