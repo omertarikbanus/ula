@@ -28,7 +28,10 @@ def git(repo: Path, *args: str) -> str:
     a private global config is supplied instead of editing the container's.
     """
     with tempfile.NamedTemporaryFile("w", suffix=".gitconfig") as cfg:
-        cfg.write(f"[safe]\n\tdirectory = {repo}\n")
+        cfg.write(f"[safe]\n\tdirectory = {repo}\n"
+                  # An uploaded index has the inodes of the machine it came from;
+                  # compare size and mtime only, or git rereads every file.
+                  "[core]\n\tcheckStat = minimal\n\ttrustctime = false\n")
         cfg.flush()
         env = dict(os.environ, GIT_CONFIG_GLOBAL=cfg.name)
         try:
