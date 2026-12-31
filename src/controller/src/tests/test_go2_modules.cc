@@ -4,9 +4,14 @@
 
 // Modules of the Go2 program on a robot whose readings the test writes.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <memory>
+#include <string>
+
+#include <Eigen/Geometry>
 
 #include "control/core/common.hh"
 #include "core/EstopLatch.hh"
@@ -15,6 +20,8 @@
 #include "modules/MdlControlParams.hh"
 #include "modules/MdlGo2Safety.hh"
 #include "modules/MdlLegController.hh"
+#include "modules/MdlRLJointPD.hh"
+#include "modules/MdlRLPolicy.hh"
 #include "modules/MdlStateEstimator.hh"
 #include "rtcore/ClockHW.hh"
 #include "rtcore/ModuleManager.hh"
@@ -70,6 +77,18 @@ struct Driver : rtcore::Module, quadruped::EstopLatch {
   void update() override {}
 };
 
+// In the network's place: keeps what it was shown and answers with 0, 0.1, 0.2, ...
+using Observation = Eigen::Matrix<float, quadruped::MdlRLPolicy::kObsDim, 1>;
+Observation g_shown;
+struct Network : quadruped::RLPolicyBackend {
+  bool forward(const float* obs, std::size_t obs_dim, float* action,
+               std::size_t action_dim) override {
+    std::copy_n(obs, obs_dim, g_shown.data());
+    for (std::size_t i = 0; i < action_dim; ++i) action[i] = 0.1f * i;
+    return true;
+  }
+};
+
 struct Go2 {
   Motors motors;
   Imu imu;
@@ -78,6 +97,8 @@ struct Go2 {
   quadruped::MdlControlParams params;
   quadruped::MdlLegController legs;
   quadruped::MdlStateEstimator estimator;
+  quadruped::MdlRLPolicy policy;
+  quadruped::MdlRLJointPD joint_pd;
   quadruped::MdlGo2Safety safety;
   rtcore::ModuleManager manager;
 
@@ -92,12 +113,19 @@ struct Go2 {
 control_mode = 5
 [simulation]
 urdf_path = "src/controller/models/go2/go2.urdf"
+[rl_policy]
+enabled = true
+model_path = "none"
+decimation = 1
+engage_delay_s = 0.0
+engage_ramp_s = 0.0
+command_vx = 0.4
 )");
     manager.finalizeConfig();
     manager.setStepPeriod(2000);
     int order = 0;
     for (rtcore::Module* module : std::initializer_list<rtcore::Module*>{
-             &params, &legs, &estimator, &safety, &driver}) {
+             &params, &legs, &estimator, &policy, &joint_pd, &safety, &driver}) {
       manager.addModule(module, 1, 0, order++);
       manager.activateModule(module);
     }
@@ -195,11 +223,53 @@ void testFallDetection() {
   check(lies.driver.stops == kFall, "fall detection: not if its state is unknown");
 }
 
+// The policy must be shown what it was shown in training: ComputeObservation() of
+// src/rl_env/quadruped_pd.h, here without its noise. The robot is rolled, pitched
+// and turned, and every reading is different.
+void testObservation() {
+  Go2 robot;
+  robot.run(0.1);  // the policy is on and shall keep the heading 0
+  const Eigen::Vector3d rpy(0.2, -0.3, 1.5);
+  robot.turn(rpy[0], rpy[1], rpy[2]);
+  robot.imu.now.acc.v[0] += 0.5;  // gives the estimate a speed
+  for (int i = 0; i < 3; ++i) robot.imu.now.gyro.v[i] = 0.3 + i;
+  for (int i = 0; i < 12; ++i) robot.motors.joint[i].pos += 0.01 * i;
+  for (int i = 0; i < 12; ++i) robot.motors.joint[i].vel = 1 + i;
+  robot.run(0.2);
+
+  const auto& q = robot.imu.now.q.v;
+  const Eigen::Matrix3d body_to_world =
+      Eigen::Quaterniond(q[0], q[1], q[2], q[3]).toRotationMatrix();
+  Observation trained;
+  trained.segment<3>(0) = 2 * robot.estimator.getCheetahStateEstimate().vBody;
+  trained.segment<3>(6) =
+      (body_to_world.transpose() * Eigen::Vector3d(0, 0, -1)).cast<float>();
+  trained.segment<3>(9) << 2 * 0.4, 0, 0.25 * (0.5 * (0 - rpy[2]));
+  for (int i = 0; i < 3; ++i) trained[3 + i] = 0.25 * robot.imu.now.gyro.v[i];
+  for (int i = 0; i < 12; ++i) {
+    const auto& joint = robot.motors.joint[i];
+    trained[12 + i] = joint.pos - robot.joint_pd.defaultJointPosition()[i];
+    trained[24 + i] = 0.05 * joint.vel;
+    trained[36 + i] = 0.1 * i;
+  }
+  check((g_shown - trained).cwiseAbs().maxCoeff() < 1e-3,
+        "policy: is shown what it was shown in training");
+  for (int i = 0; i < 48; ++i) {
+    if (std::abs(g_shown[i] - trained[i]) < 1e-3) continue;
+    printf("     number %d is %.3f, in training %.3f\n", i, g_shown[i], trained[i]);
+  }
+}
+
 }  // namespace
 
 int main() {
+  quadruped::registerRLPolicyBackendFactory(
+      [](const std::string&) -> std::unique_ptr<quadruped::RLPolicyBackend> {
+        return std::make_unique<Network>();
+      });
   testBadFirstReading();
   testContactsOfPolicy();
   testFallDetection();
+  testObservation();
   return g_failures == 0 ? 0 : 1;
 }

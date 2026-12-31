@@ -253,9 +253,9 @@ void MdlRLPolicy::buildObservation_() {
   for ( int k = 0; k < 3; ++k, ++i ) _obs[i] = est.vBody[k] * kLinVelScale;
   // [3:6) base angular velocity, body frame.
   for ( int k = 0; k < 3; ++k, ++i ) _obs[i] = est.omegaBody[k] * kAngVelScale;
-  // [6:9) projected gravity, body frame: R^T * (0, 0, -1).
+  // [6:9) gravity in the body frame; rBody turns world vectors into it.
   const Eigen::Vector3f gravity =
-      est.rBody.transpose() * Eigen::Vector3f( 0.0f, 0.0f, -1.0f );
+      est.rBody * Eigen::Vector3f( 0.0f, 0.0f, -1.0f );
   for ( int k = 0; k < 3; ++k, ++i ) _obs[i] = gravity[k];
   for ( int k = 0; k < 3; ++k ) _log_obs_slice[k] = gravity[k];
   // [9:12) commands (heading-rate in slot 2).
