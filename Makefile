@@ -148,23 +148,29 @@ test: ## Run all Bazel tests (controller C++ tests) in the container
 	$(call in_container,bazel test --jobs=$(BAZEL_JOBS) //...)
 
 CUDA_IMAGE ?= nvidia/cuda:12.6.3-devel-ubuntu24.04
-EIGEN_DIR  ?= /usr/include/eigen3
 
-cuda-check: ## Compile the shared control functions (include/control/core) with nvcc; needs no GPU
-	docker run --rm -v $(ROOT):$(APP):ro -v $(EIGEN_DIR):/eigen:ro -w $(APP) $(CUDA_IMAGE) \
+# Eigen and tinyxml2 for nvcc, which runs in another container: the versions that Bazel uses.
+# data/gpu is created here so that it belongs to you.
+.PHONY: gpu-headers
+gpu-headers:
+	@mkdir -p data/gpu
+	$(call in_container,install -D -m 0644 -t data/gpu/tinyxml2 \$$(bazel info output_base)/external/*tinyxml2/tinyxml2.h \$$(bazel info output_base)/external/*tinyxml2/tinyxml2.cpp)
+	$(call in_container,mkdir -p data/gpu/eigen && cp -rL \$$(bazel info output_base)/external/eigen+/Eigen data/gpu/eigen/)
+
+cuda-check: gpu-headers ## Compile the shared control functions (include/control/core) with nvcc; needs no GPU
+	docker run --rm -v $(ROOT):$(APP):ro -w $(APP) $(CUDA_IMAGE) \
 		nvcc -std=c++17 --expt-relaxed-constexpr -Werror cross-execution-space-call --diag-suppress=20012 -DEIGEN_DONT_VECTORIZE \
-		-I src/controller/include -I /eigen -c src/controller/src/tests/core_on_gpu.cu -o /dev/null
+		-I src/controller/include -I data/gpu/eigen -c src/controller/src/tests/core_on_gpu.cu -o /dev/null
 
 # The robots of src/rl_env/gpu, for the GPU and (for tests) for the CPU.
 # Architectures: 70 V100, 75 T4, 80 A100, 90 H100 and H200. Each takes most of a minute to build.
 GPU_ARCHS    ?= 70 75 80 90
-GPU_LIB_RUN   = docker run --rm -v $(ROOT):$(APP) -v $(EIGEN_DIR):/eigen:ro -w $(APP) $(CUDA_IMAGE)
-GPU_LIB_FLAGS = -std=c++17 -O3 -shared -DEIGEN_DONT_VECTORIZE -I src/controller/include -I src/controller -I /eigen -I data/gpu/tinyxml2
+GPU_LIB_RUN   = docker run --rm -v $(ROOT):$(APP) -w $(APP) $(CUDA_IMAGE)
+GPU_LIB_FLAGS = -std=c++17 -O3 -shared -DEIGEN_DONT_VECTORIZE -I src/controller/include -I src/controller -I data/gpu/eigen -I data/gpu/tinyxml2
 GPU_LIB_SRC   = src/rl_env/gpu/batch.cu data/gpu/tinyxml2/tinyxml2.cpp
 
 .PHONY: gpu-library gpu-library-cpu gpu-library-cuda gpu-image gpu-bundle kicks-bundle
-gpu-library: ## Build the GPU environment's robot library into data/gpu (GPU_ARCHS="70 75 80 90")
-	$(call in_container,install -D -m 0644 -t data/gpu/tinyxml2 \$$(bazel info output_base)/external/*tinyxml2/tinyxml2.h \$$(bazel info output_base)/external/*tinyxml2/tinyxml2.cpp)
+gpu-library: gpu-headers ## Build the GPU environment's robot library into data/gpu (GPU_ARCHS="70 75 80 90")
 	$(MAKE) --no-print-directory -j2 gpu-library-cpu gpu-library-cuda
 
 gpu-library-cpu:
@@ -178,13 +184,18 @@ gpu-library-cuda:
 gpu-image: ## Build the image for GPU training (V100 and newer) from docker/gpu.Dockerfile
 	docker build -t ula:gpu -f docker/gpu.Dockerfile docker
 
-gpu-bundle: ## Pack the GPU trainer and its library (from gpu-library) into data/gpu/ula-gpu.tgz
-	echo "$$(git rev-parse HEAD)$$(git diff --quiet HEAD || echo ' (dirty)')" > data/gpu/COMMIT
-	tar -czf data/gpu/ula-gpu.tgz --exclude=__pycache__ data/gpu/COMMIT data/gpu/libula_batch.so \
+# The commit of what is packed, marked if something is not committed.
+PACKED_COMMIT = $$(git rev-parse HEAD)$$(git diff --quiet HEAD || echo ' (dirty)')
+
+gpu-bundle: ## Pack the GPU trainer and its libraries (from gpu-library) into data/gpu/ula-gpu.tgz
+	echo "$(PACKED_COMMIT)" > data/gpu/COMMIT
+	tar -czf data/gpu/ula-gpu.tgz --exclude=__pycache__ data/gpu/COMMIT data/gpu/libula_batch.so data/gpu/libula_batch_cpu.so \
 		src/rl_env/gpu src/training/gpu src/training/common src/controller/config src/controller/models/go2
 
-kicks-bundle: ## Pack the kick test and data/ula_envs.whl for experiments/ula-kicks.slurm into data/ula-kicks.tgz
-	git ls-files evaluation src | tar -czf data/ula-kicks.tgz -T - data/ula_envs.whl
+kicks-bundle: build ## Pack the kick test and the environments' wheel for experiments/ula-kicks.slurm into data/ula-kicks.tgz
+	$(call in_container,cp -f \$$(bazel cquery --output=files //src/rl_env:wheel 2>/dev/null | grep whl) data/ula_envs.whl)
+	echo "$(PACKED_COMMIT)" > data/COMMIT
+	git ls-files evaluation src | tar -czf data/ula-kicks.tgz -T - data/ula_envs.whl data/COMMIT
 
 # ---------------------------------------------------------------------------
 # Experiments

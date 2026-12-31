@@ -79,8 +79,9 @@ class NoCallback(BaseCallback):
 @pytest.mark.parametrize("learning_rate, stops", [(1e-5, False), (3e-3, True)])
 def test_rollout_and_update_match_sb3(device, learning_rate, stops, monkeypatch):
     """Two rounds next to SB3's PPO and VecNormalize with the settings of
-    common/utils.py: rollout data, returns, losses, early stop and weights."""
-    rounds, std_max = 2, 0.3005     # low, so that the clamp acts
+    common/utils.py: rollout data, returns, losses, early stop and weights. The
+    second round has a lower learning rate and a lower limit of the std."""
+    rounds, std_max = 2, [0.3005]   # low, so that the clamp acts
     script = ScriptedEnv(rounds * N_STEPS)
     torch.manual_seed(0)
     sb3 = PPO("MlpPolicy", VecNormalize(script, clip_reward=10.0), device="cpu",
@@ -92,11 +93,11 @@ def test_rollout_and_update_match_sb3(device, learning_rate, stops, monkeypatch)
     sb3.set_logger(Logger(None, []))
     log_std = sb3.policy.log_std
     sb3.policy.optimizer.register_step_post_hook(
-        lambda *_: log_std.data.clamp_(np.log(0.05), np.log(std_max)))
+        lambda *_: log_std.data.clamp_(np.log(0.05), np.log(std_max[-1])))
     _, callback = sb3._setup_learn(rounds * N_STEPS * NUM_ENVS, NoCallback())
 
     learner = Learner(NUM_ENVS, NUM_OBS, NUM_ACTIONS, device, n_steps=N_STEPS, batch_size=128,
-                      learning_rate=learning_rate, std_max=std_max)
+                      learning_rate=learning_rate, std_max=std_max[0])
     learner.policy.load_state_dict(sb3.policy.state_dict())
     learner.start(torch.as_tensor(script.reset(), device=device))
 
@@ -104,6 +105,10 @@ def test_rollout_and_update_match_sb3(device, learning_rate, stops, monkeypatch)
         np.testing.assert_allclose(ours.detach().cpu().numpy(), theirs, rtol=1e-4, atol=atol)
 
     for i in range(rounds):
+        if i == 1:
+            std_max.append(0.2990)
+            sb3.lr_schedule = lambda _: learning_rate / 2
+            learner.set_limits(learning_rate / 2, std_max[-1])
         sb3.collect_rollouts(sb3.env, callback, sb3.rollout_buffer, N_STEPS)
         theirs, ours = sb3.rollout_buffer, learner.rollout
         for t in range(N_STEPS):
@@ -134,6 +139,7 @@ def test_rollout_and_update_match_sb3(device, learning_rate, stops, monkeypatch)
         for name, value in (("policy_gradient_loss", stats["policy_loss"]),
                             ("value_loss", stats["value_loss"]),
                             ("entropy_loss", -stats["entropy"]), ("approx_kl", stats["kl"]),
+                            ("explained_variance", stats["explained_variance"]),
                             ("clip_fraction", stats["clip_fraction"]), ("std", stats["std"])):
             assert value == pytest.approx(logged[f"train/{name}"], rel=1e-3, abs=2e-5), name
         steps = [optimizer.state[policy.log_std]["step"].item() for optimizer, policy in (
@@ -148,6 +154,20 @@ def test_rollout_and_update_match_sb3(device, learning_rate, stops, monkeypatch)
         close(ours.mean, theirs.mean, 1e-5)
         close(ours.var, theirs.var, 1e-5)
         assert ours.count == pytest.approx(theirs.count)
+
+
+def test_act():
+    """Sampling, log probability and clipping, which the test above takes from SB3."""
+    learner = Learner(4096, NUM_OBS, NUM_ACTIONS, "cpu", n_steps=1, batch_size=4096)
+    torch.nn.init.normal_(learner.policy.action_net.weight, std=0.1)    # some means near the limits
+    learner.start(torch.randn(4096, NUM_OBS))
+    sent, data = learner.act(), learner.rollout
+    normal = torch.distributions.Normal(learner.policy.mean(data.obs[0]), 0.30)
+    noise = data.actions[0] - normal.mean
+    assert abs(noise.mean()) < 0.01 and abs(noise.std() - 0.30) < 0.01
+    torch.testing.assert_close(data.log_probs[0], normal.log_prob(data.actions[0]).sum(1),
+                               atol=1e-4, rtol=1e-4)
+    assert data.actions.abs().max() > 1 and torch.equal(sent, data.actions[0].clamp(-1, 1))
 
 
 class PointEnv:
@@ -185,19 +205,21 @@ class PointEnv:
 
 def test_train_script_learns_a_toy_task(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "gpu.env", types.SimpleNamespace(GpuEnv=PointEnv))
+    monkeypatch.setenv("ULA_COMMIT", "test")    # the image has no git
     spec = importlib.util.spec_from_file_location("gpu_train", HERE / "train.py")
     train = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(train)
     out = tmp_path / "run"
     args = ["--purpose", "toy", "--out", str(out), "--device", "cpu", "--num-envs", "64",
             "--total-timesteps", "50000", "--checkpoint-freq", "30000", "--batch-size", "256",
-            "--learning-rate", "1e-3"]
+            "--learning-rate", "1e-3", "--learning-rate-final", "2e-4", "--std-final", "0.2"]
     train.main(args)
 
     rows = [json.loads(line) for line in (out / "progress.jsonl").read_text().splitlines()]
     assert rows[-1]["steps"] >= 50000
     assert rows[0]["fall_share"] > 0.9 and rows[-1]["fall_share"] < 0.1
     assert rows[-1]["ep_length"] > 45
+    assert rows[-1]["std"] < 0.21
     assert "- status: finished\n- purpose: toy\n- commit: " in (out / "RUN.md").read_text()
     manifest = json.loads((out / "quadruped_ppo_model_manifest.json").read_text())
     assert (manifest["args"]["obs_blocks"], manifest["args"]["contact_flags"]) == ("", "schedule")

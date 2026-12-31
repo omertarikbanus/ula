@@ -55,14 +55,18 @@ def parse_args(argv):
     parser.add_argument("--time-limit", type=float, default=math.inf, metavar="SECONDS",
                         help="stop and save after this time")
     parser.add_argument("--checkpoint-freq", type=int, default=10_000_000, metavar="N",
-                        help="also save every N steps, as quadruped_ppo_model_ckpt_<steps>")
+                        help="also save every N steps, as quadruped_ppo_model_ckpt_<steps>; 0: never")
     parser.add_argument("--learning-rate", type=float, default=1e-5)
+    parser.add_argument("--learning-rate-final", type=float, metavar="RATE",
+                        help="lower the learning rate linearly to this over the run")
     parser.add_argument("--batch-size", type=int, default=1024, help="transitions per minibatch")
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--ent-coef", type=float, default=0.01)
     parser.add_argument("--std-init", type=float, default=0.30)
     parser.add_argument("--std-min", type=float, default=0.05)
     parser.add_argument("--std-max", type=float, default=0.50)
+    parser.add_argument("--std-final", type=float, metavar="STD",
+                        help="lower the limit of the action noise linearly from --std-max to this")
     return parser.parse_args(argv)
 
 
@@ -143,7 +147,10 @@ def main(argv=None):
     episodes = Episodes(env.num_envs, device)
     learner.start(env.reset())
     model_path = args.out / "quadruped_ppo_model"
-    next_save = args.checkpoint_freq
+    next_save = args.checkpoint_freq or math.inf
+    final = lambda value, start: start if value is None else value
+    rate_final = final(args.learning_rate_final, args.learning_rate)
+    std_final = final(args.std_final, args.std_max)
 
     with open(args.out / "progress.jsonl", "w") as progress:
         while (learner.num_timesteps < args.total_timesteps
@@ -161,6 +168,9 @@ def main(argv=None):
                 policy_s += acted - now
                 now = clock()
                 policy_s += now - stepped
+            left = max(0.0, 1 - learner.num_timesteps / args.total_timesteps)
+            learner.set_limits(rate_final + left * (args.learning_rate - rate_final),
+                               std_final + left * (args.std_max - std_final))
             stats = learner.update()
             end = clock()
 

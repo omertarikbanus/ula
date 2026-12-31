@@ -128,8 +128,9 @@ ssh <username>@172.16.6.16 "cd -P /arf/scratch/<username>/ula && \
 ```
 
 Before each submission, unpack the exact package on the local machine and run the job script with a few
-robots for a few seconds. `/arf` counts files, so a job works in `/tmp` on its node, and a run leaves two
-files: `ula/<run>.tar.gz` and its log. After the [kick test](#kick-test), fetch both and delete them there:
+robots for a few seconds. `/arf` counts files, so a job works in its own folder in `/tmp` on the node and
+deletes it at the end; TRUBA does not. A run leaves two files: `ula/<run>.tar.gz` and its log. After the
+[kick test](#kick-test), fetch both and delete them there:
 
 ```bash
 rsync truba:scratch/ula/<run>.tar.gz truba:scratch/ula/logs/<run>-<job>.out data/ && tar -xzf data/<run>.tar.gz -C data

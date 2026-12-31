@@ -133,7 +133,10 @@ class Learner:
         self.clip_range, self.clip_range_vf = clip_range, clip_range_vf
         self.vf_coef, self.ent_coef, self.max_grad_norm = vf_coef, ent_coef, max_grad_norm
         self.learning_rate = learning_rate
-        self.log_std_range = math.log(std_min), math.log(std_max)
+        # Tensors: the CUDA graph keeps plain numbers as they were at its capture.
+        self._rate = torch.tensor(float(learning_rate), device=device)
+        self._log_std_min = torch.tensor(math.log(std_min), device=device)
+        self._log_std_max = torch.tensor(math.log(std_max), device=device)
 
         self.policy = ActorCritic(num_obs, num_actions, std_init).to(device)
         self.normalizer = Normalizer(num_obs, device)
@@ -145,7 +148,7 @@ class Learner:
         # eps as in SB3. The fused Adam leaves the weights and its state alone
         # while found_inf is 1; PyTorch's GradScaler uses this to skip steps and
         # here it is the early stop.
-        self.optimizer = torch.optim.Adam(self.policy.parameters(), lr=learning_rate, eps=1e-5,
+        self.optimizer = torch.optim.Adam(self.policy.parameters(), lr=self._rate, eps=1e-5,
                                           fused=True, capturable=on_gpu)
         self._stop = self.optimizer.found_inf = torch.zeros((), device=device)
         self._batch = torch.zeros(batch_size, dtype=torch.long, device=device)
@@ -189,10 +192,16 @@ class Learner:
 
     # Update
 
+    def set_limits(self, learning_rate, std_max):
+        """The learning rate and the largest action std from the next update on."""
+        self._rate.fill_(learning_rate)
+        self._log_std_max.fill_(math.log(std_max))
+
     def update(self):
         """Train on the full rollout; returns the means of the losses."""
         with torch.no_grad():
             self.rollout.compute_returns(self.policy.value(self._obs), self.gamma, self.gae_lambda)
+            explained = 1 - self.rollout.advantages.var() / self.rollout.returns.var()
         self._step = 0
         if self._train_step is None:
             self._train_step = self._capture_graph()
@@ -213,6 +222,7 @@ class Learner:
         stats = dict(policy_loss=policy_loss / count, value_loss=value_loss / count,
                      entropy=entropy / count, clip_fraction=clip_fraction / count,
                      kl=epochs[-1][4] / epochs[-1][5],      # of the last epoch, as SB3 logs it
+                     explained_variance=explained.item(),   # of the returns by the value function
                      std=self.policy.log_std.exp().mean().item())
         if not all(map(math.isfinite, stats.values())):
             raise FloatingPointError(f"non-finite PPO update: {stats}")
@@ -254,7 +264,7 @@ class Learner:
         nn.utils.clip_grad_norm_(policy.parameters(), self.max_grad_norm)
         self.optimizer.step()
         with torch.no_grad():
-            policy.log_std.clamp_(*self.log_std_range)
+            policy.log_std.clamp_(self._log_std_min, self._log_std_max)
 
     def _capture_graph(self):
         """_train_minibatch as one ready-made CUDA graph instead of about a hundred

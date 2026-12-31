@@ -1,15 +1,15 @@
 #!/bin/bash
 #SBATCH -p kolyoz-cuda
-#SBATCH -A romer                      # an account with access to kolyoz-cuda
 #SBATCH -C H100
 #SBATCH -x kolyoz1,kolyoz39           # CUDA found no GPU there on 2026-12-30
 #SBATCH -N 1 -n 1 -c 16
 #SBATCH --gres=gpu:1
 #SBATCH --time=0-00:20:00
 #SBATCH -o /arf/scratch/%u/ula/logs/%x-%j.out
-# Usage: sbatch -J <run> ula-train-h100.slurm --purpose "<why>" [train.py args...]
-# <run> as in ula-train.slurm. Needs ~/ula-gpu.tgz (make gpu-bundle) and
-# ~/images/ula-gpu.sif. Later arguments replace the settings below.
+# Usage: sbatch -A <account> -J <run> ula-train-h100.slurm --purpose "<why>" [train.py args...]
+# <account> has access to kolyoz-cuda; <run> as in ula-train.slurm. Needs
+# ~/ula-gpu.tgz (make gpu-bundle) and ~/images/ula-gpu.sif. Later arguments
+# replace the settings below.
 set -euo pipefail
 
 RUN=$SLURM_JOB_NAME
@@ -17,18 +17,21 @@ if [[ ! $RUN =~ ^pi_[0-9]{2}_[0-9]{4}$ && ! $RUN =~ ^[0-9]{6}_[a-z0-9-]+(_[A-Za-
   echo "error: run name must be pi_<family>_<version> or YYMMDD_<campaign>_[<variant>_]s<seed>, got '$RUN'" >&2
   exit 1
 fi
-ROOT=/arf/scratch/$USER/ula
-WORK=/tmp/ula-$SLURM_JOB_ID    # the node's own disk, cleared after the job
-RESULT=$ROOT/$RUN.tar.gz       # all that the run leaves on /arf, besides the log
-if [ -e "$RESULT" ]; then echo "error: $RESULT exists" >&2; exit 1; fi
+ROOT=${ROOT:-/arf/scratch/$USER/ula}
+WORK=/tmp/ula-${SLURM_JOB_ID:?}    # the node's own disk; TRUBA does not clear it
+RESULT=$ROOT/$RUN.tar.gz           # all that the run leaves on /arf, besides the log
+# A run that failed before its first round may be repeated under the same name.
+if tar -tzf "$RESULT" 2>/dev/null | grep -q progress.jsonl; then echo "error: $RESULT exists" >&2; exit 1; fi
 mkdir -p "$ROOT/warp" "$WORK/$RUN"
-trap 'tar -czf "$RESULT" -C "$WORK" "$RUN"' EXIT    # after a failure too
+# After a failure too: pack the run, then clear the node's disk. If packing
+# fails, the run stays there.
+trap 'tar -czf "$RESULT" -C "$WORK" "$RUN" && cd / && rm -rf "/tmp/ula-${SLURM_JOB_ID:?}"' EXIT
 tar -xzf "$HOME/ula-gpu.tgz" -C "$WORK"
 export ULA_COMMIT=$(cat "$WORK/data/gpu/COMMIT") WARP_CACHE_PATH=$ROOT/warp MPLCONFIGDIR=$WORK
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK PYTHONDONTWRITEBYTECODE=1
 
 echo "node: $(hostname), GPU $SLURM_JOB_GPUS, commit: $ULA_COMMIT"
 apptainer exec --nv --no-home --bind "$ROOT" --bind "$WORK" --pwd "$WORK" "$HOME/images/ula-gpu.sif" \
-  python -u src/training/gpu/train.py --out "$WORK/$RUN" --observations v3 --est-leg \
+  python -u src/training/gpu/train.py --out "$WORK/$RUN" --env-name QuadrupedWBC-v3 --obs-blocks est_leg \
   --num-envs 4096 --n-steps 32 --batch-size 4096 --learning-rate 4e-5 \
   --std-init 0.30 --std-max 0.30 --ent-coef 0.05 --total-timesteps 85000000 "$@"
