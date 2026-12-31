@@ -165,8 +165,8 @@ void MdlGo2Safety::update() {
   const auto& est = _estimator->getCheetahStateEstimate();
   const double roll = est.rpy[0];
   const double pitch = est.rpy[1];
-  // Not the estimated height: it drifts while a policy walks, because no gait
-  // schedule tells the filter which feet stand.
+  // Not the estimated height: while a policy walks no gait schedule tells the
+  // filter which feet stand, and without the contact observer it drifts.
   const double height = _estimator->heightOverFeet();
   // A policy walks with the trunk much lower than the other gaits.
   const bool policy = mode == ControlMode::kRlLocomotion;

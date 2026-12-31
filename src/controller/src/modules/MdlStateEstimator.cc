@@ -132,8 +132,11 @@ void MdlStateEstimator::update() {
         if (mode == ControlMode::kPassive) {
           _contactPhase = Vec4<float>::Constant(0.5f);
         } else if (mode == ControlMode::kRlLocomotion) {
-          // No gait schedule tells which feet stand: trust none of them.
-          _contactPhase = Vec4<float>::Ones();
+          // No gait schedule tells which feet stand. Trust each foot by its
+          // contact probability, or none without the observer. The filter's
+          // trust is phase / 0.2 there.
+          _contactPhase = _contactObserver ? Vec4<float>(0.2f * _contactProb)
+                                           : Vec4<float>::Ones();
         }
       }
     }

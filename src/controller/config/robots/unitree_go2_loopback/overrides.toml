@@ -72,6 +72,9 @@ auto_locomotion_time = 10.0
 
 [state_estimator]
 state_source = "estimator"
+# Speed for the policy of stage 5: without it the filter integrates the
+# accelerometer, 0.4 m/s off after a minute; with it 0.07 m/s.
+contact_observer_enable = true
 
 [simulation]
 urdf_path = "../models/go2/go2.urdf"

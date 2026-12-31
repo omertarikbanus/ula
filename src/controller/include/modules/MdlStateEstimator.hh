@@ -118,7 +118,8 @@ class MdlStateEstimator : public rtcore::Module {
   Vec4<float> _cheetahContactOverride = Vec4<float>::Zero();
   bool _has_contact_override = false;
 
-  // Null unless [state_estimator] contact_observer_enable; log-only.
+  // Null unless [state_estimator] contact_observer_enable. Gives the filter its
+  // trust in the feet while a policy walks.
   std::unique_ptr<MomentumContactObserver> _contactObserver;
   Vec4<float> _contactProb = Vec4<float>::Zero();  // from the observer's Fz
   bool _useContactProbability = false;  // [state_estimator] kf_use_contact_probability

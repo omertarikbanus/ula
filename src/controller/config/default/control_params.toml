@@ -36,7 +36,9 @@ foot_process_noise_position = 0.002
 foot_sensor_noise_position = 0.001
 foot_sensor_noise_velocity = 0.1
 foot_height_sensor_noise = 0.001
-# Runs the momentum contact observer; logs foot_force_est and contact_prob.
+# Runs the momentum contact observer; logs foot_force_est and contact_prob. In the
+# mode of a policy without a gait schedule (5) the KF trusts each foot by its
+# contact_prob then, and no foot without the observer.
 contact_observer_enable = false
 # Runs the contact-consistent disturbance estimator (MdlWBIC, Ozden et al. CASE
 # 2024) after each WBC solve; logs dist_foot_force, dist_body_force and

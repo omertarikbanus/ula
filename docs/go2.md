@@ -133,6 +133,10 @@ timing sensitive; run without competing CPU-heavy jobs.
 
 Stage 5 uses `[rl_policy] line = "joint_pd"`, validates deployment dimensions and prewarms
 inference. It holds 1 s then ramps over 2 s before policy control with decimation 10.
+The loopback profile sets `contact_observer_enable`: the policy's forward speed input is then
+0.07 m/s too high on average, because one foot slips; without it the error grows past 0.4 m/s
+within a minute. The real profile does not set it: the observer reads joint torques and has not
+been compared with the contacts of the real robot.
 Missing/bad model fails startup; inference errors can hold the last action. Only the
 joint-PD line is wired into Go2; the residual exporter does not make residual-WBC
 deployable. Use a trusted checkpoint and confirm FK/KF-observation, action, gain and

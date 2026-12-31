@@ -102,7 +102,7 @@ struct Go2 {
   quadruped::MdlGo2Safety safety;
   rtcore::ModuleManager manager;
 
-  Go2() {
+  explicit Go2(const char* config = "") {
     MotorHW::setThreadInstance(&motors);
     IMUHW::setThreadInstance(&imu);
     rtcore::ClockHW::setThreadInstance(&clock);
@@ -121,6 +121,7 @@ engage_delay_s = 0.0
 engage_ramp_s = 0.0
 command_vx = 0.4
 )");
+    manager.appendConfigString(config);
     manager.finalizeConfig();
     manager.setStepPeriod(2000);
     int order = 0;
@@ -183,6 +184,22 @@ void testContactsOfPolicy() {
   check(robot.estimator.getCheetahStateEstimate().contactEstimate ==
             Vec4<float>::Ones(),
         "estimator: a policy does not inherit the contacts of the gait before");
+}
+
+// With the contact observer the filter trusts the feet that carry load while a
+// policy walks. Here all but the first carry 40 N. A phase of 0.2 is full trust, 0
+// is none.
+void testContactsFromObserver() {
+  Go2 robot("[state_estimator]\ncontact_observer_enable = true\n");
+  robot.run(0.002);
+  for (int i = 3; i < 12; ++i) {
+    const auto& jacobian = robot.legs.legController()->datas[i / 3].J;
+    robot.motors.joint[i].tau = -40 * jacobian(2, i % 3);
+  }
+  robot.run(0.5);
+  const Vec4<float> phase = robot.estimator.getCheetahStateEstimate().contactEstimate;
+  check(phase[0] < 0.02 && phase.tail<3>().minCoeff() > 0.18 && phase.maxCoeff() <= 0.2f,
+        "estimator: a policy trusts the feet that carry load");
 }
 
 // In the mode of the deployed policy. In the loopback simulator it walks with the
@@ -269,6 +286,7 @@ int main() {
       });
   testBadFirstReading();
   testContactsOfPolicy();
+  testContactsFromObserver();
   testFallDetection();
   testObservation();
   return g_failures == 0 ? 0 : 1;
