@@ -42,7 +42,8 @@ actuator via the leg controller's next update. Stand-up commands come from `MdlS
 - The leg kinematics and joint commands (`include/control/core/leg.hh`) and the state estimate
   (`base_state.hh`) are plain functions that also compile for the GPU; `MdlLegController` and
   `MdlStateEstimator` hold the state and call them. A number that is not finite, in a reading or a
-  command, gives a zero motor command; the Go2 driver damps the joint then.
+  command, gives a zero motor command; the Go2 driver damps the joint then. The state filter skips
+  such a tick, and the Go2 driver drops a frame with such a reading as a whole.
 - `contact_observer_enable` turns on `MomentumContactObserver`, which estimates reaction forces
   and contact probabilities. `kf_use_contact_probability` opts those probabilities into the
   filter's foot trust. Both are off in the shared defaults.

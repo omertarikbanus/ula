@@ -447,6 +447,23 @@ cc_test(
     deps = [":unitree_joint_map"],
 )
 
+cc_test(
+    name = "test_go2_modules",
+    srcs = ["src/tests/test_go2_modules.cc"],
+    data = ["models/go2/go2.urdf"],
+    deps = [
+        ":headers",
+        ":rl_modules",
+        "@rtrobot//:rtcore",
+    ],
+)
+
+cc_test(
+    name = "test_unitree_driver",
+    srcs = ["src/tests/test_unitree_driver.cc"],
+    deps = [":unitreehw"],
+)
+
 # Pure operator mode arbiter for the isolated Go2/MuJoCo acceptance path.
 # Header-only and free of DDS/motor/policy/platform dependencies, so this
 # test builds and runs without the hardware libraries.

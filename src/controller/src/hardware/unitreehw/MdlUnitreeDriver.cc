@@ -45,6 +45,21 @@ constexpr int kMaxResubscribes = 10;
 // tanh smoothing width for the Coulomb friction term (rad/s): a hard
 // sign(qd) chatters at rest and excites limit cycles.
 constexpr double kFrictionSlope = 0.1;
+
+// True if every number of the frame that the controller reads is finite.
+bool finiteFrame( const LowState_& state ) {
+  bool finite = true;
+  for ( const int index : quadcontrol::unitree::kMotorIndex ) {
+    const auto& motor = state.motor_state()[index];
+    finite = finite && std::isfinite( motor.q() ) &&
+             std::isfinite( motor.dq() ) && std::isfinite( motor.tau_est() );
+  }
+  const auto& imu = state.imu_state();
+  for ( const float x : imu.quaternion() ) finite = finite && std::isfinite( x );
+  for ( const float x : imu.gyroscope() ) finite = finite && std::isfinite( x );
+  for ( const float x : imu.accelerometer() ) finite = finite && std::isfinite( x );
+  return finite;
+}
 }  // namespace
 
 MdlUnitreeDriver::MdlUnitreeDriver()
@@ -281,6 +296,13 @@ void MdlUnitreeDriver::update() {
                    (unsigned)resubscribes );
   }
 
+  if ( _bad_frame.load() && !_bad_frame_warned ) {
+    _bad_frame_warned = true;
+    _mgr->warning( kModuleName,
+                   "dropped a rt/lowstate frame with a number that is not "
+                   "finite; there is no warning for further ones" );
+  }
+
   // State staleness (B5) and remote e-stop. Semantics live with
   // kEstopStateStale in the header.
   quadruped::RemoteState remote;
@@ -334,10 +356,17 @@ void MdlUnitreeDriver::update() {
 // ------------------------------------------------------------ DDS receive
 
 void MdlUnitreeDriver::lowStateHandler_( const void* message ) {
-  // DDS thread: copy, stamp, decode. Never compute here, never keep the
+  // DDS thread: check, copy, stamp, decode. Never compute here, never keep the
   // pointer (the buffer is only valid during the callback).
+  const auto& state = *(const LowState_*)message;
+  // Many modules remember what they read, so such a number would stay in them.
+  // If the bad frames go on, the state gets stale and the robot is damped.
+  if ( !finiteFrame( state ) ) {
+    _bad_frame = true;
+    return;
+  }
   std::lock_guard<std::mutex> lock( _state_mutex );
-  _lowstate = *(const LowState_*)message;
+  _lowstate = state;
   _state_stamp_us = steadyClockUs();
   _state_ever_received = true;
   decodeSnapshotLocked_();

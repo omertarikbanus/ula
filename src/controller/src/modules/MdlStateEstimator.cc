@@ -111,7 +111,10 @@ void MdlStateEstimator::update() {
     // robot that starts (or is reset) away from the origin with a
     // non-identity heading does not begin on a wrong initial condition.
     _initializeEstimateFromCurrentState();
-    _needsInitialization = false;
+    // A seed that is not finite would stay in the filter: seed again next tick.
+    _needsInitialization = !std::all_of(
+        std::begin(_filter.foot), std::end(_filter.foot),
+        [](const Vec3<float>& foot) { return foot.allFinite(); });
   }
   if (_has_contact_override) {
     // The KF trust logic expects phase in [0,1] with maximum trust near 0.5.

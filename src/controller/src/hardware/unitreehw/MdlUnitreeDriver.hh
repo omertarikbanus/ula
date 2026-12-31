@@ -133,6 +133,7 @@ class MdlUnitreeDriver : public rtcore::Module,
   static int64_t steadyClockUs();
 
  private:
+  friend struct UnitreeDriverTest;  // src/tests/test_unitree_driver.cc
   bool readConfig_();
   void lowStateHandler_( const void* message );  // DDS callback thread
   void decodeSnapshotLocked_();                  // caller holds _state_mutex
@@ -220,6 +221,8 @@ class MdlUnitreeDriver : public rtcore::Module,
   int64_t _state_stamp_us = 0;
   // Written by the DDS thread, read by the module and monitor threads.
   std::atomic<bool> _state_ever_received{false};
+  std::atomic<bool> _bad_frame{false};  // a frame was dropped as not finite
+  bool _bad_frame_warned = false;       // module thread only
   std::array<MotorHW::state_t, quadcontrol::unitree::kNumAxes> _axis_state{};
   std::array<uint8_t, quadcontrol::unitree::kNumAxes> _axis_wire_mode{};
   IMUHW::imudata_t _imu{};
