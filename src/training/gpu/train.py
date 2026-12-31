@@ -15,6 +15,7 @@ import os
 import shlex
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 import torch
@@ -25,6 +26,7 @@ sys.path.insert(0, str(SRC / "rl_env"))
 sys.path.append(str(SRC / "training/common"))
 
 from export import save_sb3
+from gpu.config import BLOCKS, CONTACT_FLAGS, OBSERVATIONS
 from gpu.env import GpuEnv
 from ppo import Learner
 from provenance import REPO_ROOT, git
@@ -38,10 +40,12 @@ def parse_args(argv):
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--num-envs", type=int, default=4096)
-    parser.add_argument("--observations", default="v0", choices=("v0", "v2", "v3"),
-                        help="observation of the ULA environment of that name")
-    parser.add_argument("--est-leg", action="store_true",
-                        help="observe the per-leg force estimate (v2, v3)")
+    parser.add_argument("--env-name", default="QuadrupedWBC-v0", choices=OBSERVATIONS,
+                        help="whose observation the policy gets")
+    parser.add_argument("--obs-blocks", default="", metavar="A,B",
+                        help="force blocks of v2 and v3 to observe: " + ", ".join(BLOCKS))
+    parser.add_argument("--contact-flags", default="schedule", choices=CONTACT_FLAGS,
+                        help="source of the four contact inputs")
     parser.add_argument("--sim-config", type=Path, metavar="TOML",
                         help="simulation settings instead of envpool_train_ramp123.toml")
     parser.add_argument("--n-steps", type=int, default=32, help="steps per robot and round")
@@ -72,16 +76,22 @@ def write_run_record(args, argv):
         commit += " (dirty)" if git(REPO_ROOT, "status", "--porcelain").strip() else ""
     with open(args.out / "RUN.md", "x") as file:    # an earlier run is never overwritten
         file.write(f"# {args.out.resolve().name}\n\n"
+                   f"- started: {datetime.now():%Y-%m-%d %H:%M:%S}\n"
+                   f"- status: running\n"
                    f"- purpose: {' '.join(args.purpose.split())}\n"
                    f"- commit: {commit}\n"
                    f"- command: {shlex.join(['python3', 'src/training/gpu/train.py', *argv])}\n")
     # The evaluation reads from it how to rebuild the policy's observation.
     settings = {name: str(value) if isinstance(value, Path) else value
                 for name, value in vars(args).items() if value != math.inf}
-    settings.update(env_name=f"QuadrupedWBC-{args.observations}", contact_flags="schedule",
-                    obs_blocks="est_leg" if args.est_leg else "")
     (args.out / "quadruped_ppo_model_manifest.json").write_text(
-        json.dumps({"commit": commit, "args": settings}, indent=2) + "\n")
+        json.dumps({"git": {"ula": {"head": commit.split()[0], "dirty": "dirty" in commit}},
+                    "args": settings}, indent=2) + "\n")
+
+
+def finish_run_record(args):
+    record = args.out / "RUN.md"
+    record.write_text(record.read_text().replace("- status: running\n", "- status: finished\n"))
 
 
 class Episodes:
@@ -123,8 +133,9 @@ def main(argv=None):
         return time.perf_counter()
 
     options = {"sim_config": args.sim_config} if args.sim_config else {}
-    env = GpuEnv(args.num_envs, device, seed=args.seed, observations=args.observations,
-                 est_leg=args.est_leg, total_steps=args.ramp_steps or args.total_timesteps, **options)
+    env = GpuEnv(args.num_envs, device, seed=args.seed, env_name=args.env_name,
+                 obs_blocks=args.obs_blocks, contact_flags=args.contact_flags, stagger=True,
+                 total_steps=args.ramp_steps or args.total_timesteps, **options)
     learner = Learner(env.num_envs, env.num_obs, env.num_actions, device, n_steps=args.n_steps,
                       learning_rate=args.learning_rate, batch_size=args.batch_size,
                       n_epochs=args.epochs, ent_coef=args.ent_coef, std_init=args.std_init,
@@ -156,6 +167,7 @@ def main(argv=None):
             row = dict(steps=learner.num_timesteps, time_s=end - started,
                        steps_per_s=args.n_steps * env.num_envs / (end - round_start),
                        sim_s=sim_s, policy_s=policy_s, update_s=end - now,
+                       kick_limit=env.push_ceiling(), broken_robots=env.check(),
                        **episodes.read(), **stats)
             progress.write(json.dumps(row) + "\n")
             progress.flush()
@@ -163,13 +175,16 @@ def main(argv=None):
                      "reward {ep_reward:.1f}, length {ep_length:.0f}, falls {fall_share:.0%} "
                      "of {episodes} episodes".format(**row))
             print("{steps:,} steps | {steps_per_s:,.0f} steps/s | simulation {sim_s:.2f} s, "
-                  "policy {policy_s:.2f} s, update {update_s:.2f} s | ".format(**row) + ended
+                  "policy {policy_s:.2f} s, update {update_s:.2f} s | "
+                  "kicks to {kick_limit:g} m/s | ".format(**row) + ended
+                  + (" | {broken_robots} BROKEN ROBOTS".format(**row) if row["broken_robots"] else "")
                   + " | std {std:.3f} | KL {kl:.4f}".format(**row), flush=True)
 
             if learner.num_timesteps >= next_save:
                 save_sb3(f"{model_path}_ckpt_{learner.num_timesteps}", learner, env)
                 next_save = learner.num_timesteps + args.checkpoint_freq
     save_sb3(model_path, learner, env)
+    finish_run_record(args)
 
 
 if __name__ == "__main__":

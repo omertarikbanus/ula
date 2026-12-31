@@ -73,6 +73,49 @@ ULA_HD T* writeForces(const Mat3<float>& to_body, const float* world, int count,
   return out;
 }
 
+// The blocks after the base observation of v2 and v3, in this order. est_leg is
+// there in v3 only. A block that is not selected is written as zeros.
+enum ObsBlock {
+  kEstFoot = 1,
+  kEstBody = 2,
+  kTorque = 4,
+  kTrueFoot = 8,
+  kEstLeg = 16
+};
+
+// Forces in the world frame (N), torques in motor order (N m). See
+// docs/environments.md.
+struct ForceReadings {
+  const float *est_foot, *est_body, *torque, *true_foot, *est_leg;
+};
+
+template <class T>
+ULA_HD T* writeForceBlocks(int blocks, bool leg_observations,
+                           const Mat3<float>& to_body, const ForceReadings& in,
+                           T* out) {
+  out = writeForces(to_body, blocks & kEstFoot ? in.est_foot : nullptr, 4, out);
+  out = writeForces(to_body, blocks & kEstBody ? in.est_body : nullptr, 1, out);
+  for (int j = 0; j < 12; ++j) *out++ = blocks & kTorque ? T(in.torque[j]) : T(0);
+  out = writeForces(to_body, blocks & kTrueFoot ? in.true_foot : nullptr, 4, out);
+  if (leg_observations) {
+    out = writeForces(to_body, blocks & kEstLeg ? in.est_leg : nullptr, 4, out);
+  }
+  return out;
+}
+
+// Source of the contact flags, inputs 34-37.
+enum class ContactFlags { kSchedule, kNone, kTruth, kEstimate };
+
+// A foot is in contact when the floor's world-z force on it exceeds this (N).
+constexpr float kContactForceN = 1.0f;
+
+// The estimated contact flag of a foot after a new vertical force, with
+// hysteresis.
+ULA_HD inline bool estimatedContact(bool before, float fz, float on, float off) {
+  if (fz > on) return true;
+  return fz < off ? false : before;
+}
+
 }  // namespace ula::env
 
 #endif  // ULA_RL_ENV_WBC_OBSERVATION_HH_

@@ -12,13 +12,13 @@ import pytest
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gpu.env import GpuEnv, cfg, robot_model
+from gpu.env import GpuEnv, cfg, robot_model, wp
 
 ROBOTS = 32
 
 
 def make(device):
-    env = GpuEnv(ROBOTS, device, seed=3, observations="v3", est_leg=True)
+    env = GpuEnv(ROBOTS, device, seed=3, env_name="QuadrupedWBC-v3", obs_blocks="est_leg")
     env.reset()
     return env, torch.zeros((ROBOTS, env.num_actions), device=env.device)
 
@@ -54,17 +54,48 @@ def test_contacts_are_those_of_the_full_model():
             depths.append(min(c.dist for c in data.contact
                               if set(model.geom_bodyid[c.geom]) == {0, trunk}))
         same += touching[0] == touching[1]
-        assert abs(depths[0] - depths[1]) < 1e-6
-    assert same >= 0.98 * 300     # a foot sphere stands out of the calf's mesh by a millimetre
+        assert abs(depths[0] - depths[1]) < 1.5e-3
+    assert same >= 0.98 * 300     # the shapes differ by up to a millimetre
+
+
+def forces(device):
+    """What the policy sees of the forces while the robot walks and something
+    pushes its trunk to the left with 40 N."""
+    env = GpuEnv(ROBOTS, device, seed=3, env_name="QuadrupedWBC-v3", obs_blocks=",".join(cfg.BLOCKS),
+                 contact_flags="estimate", override={"push_mode": 0})
+    env.reset()
+    trunk = 1
+    wp.to_torch(env.data.xfrc_applied)[:, trunk, 1] = 40.0
+    action = torch.zeros((ROBOTS, env.num_actions), device=env.device)
+    seen = [env.step(action)[0].clone() for _ in range(120)][60:]
+    seen = torch.stack(seen).flatten(0, 1).cpu()
+    est_foot, est_body, true_foot, est_leg = (
+        seen[:, start:start + size] for start, size in ((54, 12), (66, 3), (81, 12), (93, 12)))
+    assert abs(est_body[:, 1].mean() - 40) < 5
+    weight = true_foot[:, 2::3].sum(1).mean()
+    assert abs(weight - 147) < 15
+    for estimate in (est_foot, est_leg):
+        assert abs(estimate[:, 2::3].sum(1).mean() / weight - 1) < 0.15
+    assert ((seen[:, 34:38] > 0.5) == (true_foot[:, 2::3] > 1)).float().mean() > 0.9
+    assert env.check() == 0
 
 
 def test_walks_on_the_cpu():
     walk("cpu")
 
 
+def test_senses_forces_on_the_cpu():
+    forces("cpu")
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="no GPU")
 def test_walks_on_the_gpu():
     walk("cuda")
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="no GPU")
+def test_senses_forces_on_the_gpu():
+    forces("cuda")
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="no GPU")

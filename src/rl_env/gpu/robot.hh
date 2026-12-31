@@ -44,8 +44,11 @@ struct Settings {
   core::WholeBodyConfig<float> whole_body;
   Vec3<float> kp_joint, kd_joint, max_torque;
   float body_height, dt, knee_upper_limit;
-  bool estimate_forces;
-  float observer_cutoff;
+  // Estimates of the external forces: per leg, and also the foot forces and the
+  // force on the body that fit together. foot_body_force: which of the two foot
+  // forces the bump reflex and the estimated contact flags use.
+  bool estimate_forces, solve_foot_body, foot_body_force;
+  float force_observer_cutoff;
 
   // Half-widths of the uniform noise.
   float noise_q, noise_qd;
@@ -57,14 +60,18 @@ struct Settings {
   bool jitter_start;
   Vec3<float> command_min, command_max;
   int max_steps;
+  bool stagger;  // random time limit for the first episode of each robot
 
   // Kicks: changes of the base velocity in the world frame.
   int push_mode;  // 0 none, 1 uniform in a box, 2 one axis at a time
   Vec3<float> push_max;
   float push_ceiling[6], push_none, push_on, push_period;
   int push_first_cycle;
-  bool observe_est_leg;
+
   int observations;  // numbers per robot: 54, 93 or 105
+  int observed_blocks;  // env::ObsBlock bits
+  env::ContactFlags contact_flags;
+  float contact_on, contact_off;  // of the estimated flags (N)
 };
 
 // splitmix64 (S. Vigna, public domain).
@@ -95,6 +102,7 @@ struct Robot {
   Random random;
   Vec3<float> command;  // the user's [vx, vy, yaw_rate]
   int steps;            // policy steps in this episode
+  int time_limit;       // of this episode, in policy steps
   int ticks;            // control ticks in this episode
   float previous_action[core::kActionDim + 1];
 
@@ -102,6 +110,7 @@ struct Robot {
   core::FootstepState footsteps;
   core::BodyTargetState body;
   core::ForceObserverState<float> observer;
+  core::ExternalForceState<float> external_forces;
   Vec4<float> previous_contact;
 
   // From the last tick.
@@ -109,7 +118,12 @@ struct Robot {
   GaitSchedule schedule;
   Vec2<float> ground_slope;
   float ground_height, bump;
-  float leg_force[12];
+  float leg_force[12], foot_force[12], body_force[3];  // estimates, world frame
+  Vec12<float> measured_torque;                        // that they were made from
+
+  // From the last policy step.
+  float true_foot_force[12];  // of the floor, world frame
+  bool contact_estimate[4];
 
   // Joints: the newest sensor sample, and what the leg controller last read.
   // The whole-body controller works with the latter, one tick older.
@@ -125,6 +139,12 @@ struct Robot {
 };
 
 namespace detail {
+
+ULA_HD inline void clearForces(Robot& r) {
+  for (float& f : r.leg_force) f = 0.0f;
+  for (float& f : r.foot_force) f = 0.0f;
+  for (float& f : r.body_force) f = 0.0f;
+}
 
 ULA_HD inline void readLegs(const Settings& s, Robot& r) {
   r.q = r.sample_q;
@@ -223,16 +243,20 @@ ULA_HD inline void startEpisode(const Settings& s, Robot& r, float* qpos,
   for (int i = 0; i < 18; ++i) qvel[i] = 0.0f;
 
   r.steps = r.ticks = 0;
+  r.time_limit = s.max_steps;
   core::resetGait(r.gait, s.dt);
   core::resetFootsteps(r.footsteps);
   r.body = core::BodyTargetState{};
-  r.observer.tau_d.setZero();
-  r.observer.previous_momentum.setZero();
+  r.observer = core::ForceObserverState<float>{};
+  r.external_forces = core::ExternalForceState<float>{};
   r.previous_contact.setOnes();
   r.schedule = GaitSchedule{};
   r.ground_slope.setZero();
   r.ground_height = r.bump = 0.0f;
-  for (float& f : r.leg_force) f = 0.0f;
+  detail::clearForces(r);
+  for (float& f : r.true_foot_force) f = 0.0f;
+  for (bool& c : r.contact_estimate) c = false;
+  r.measured_torque.setZero();
   r.torque.setZero();
   r.push_phase = r.random.unit();
   r.last_phase = 0.0f;
@@ -254,7 +278,7 @@ ULA_HD inline void controlTick(const Settings& s, Robot& r, const float* action,
   r.schedule = core::stepGait(s.gait, r.gait, command.phase_delta, s.dt);
   const FootstepTargets footsteps = core::planFootsteps(
       s.footsteps, r.footsteps, r.estimate, r.foot, r.schedule, command.desired,
-      command.residuals, r.leg_force, s.dt);
+      command.residuals, s.foot_body_force ? r.foot_force : r.leg_force, s.dt);
   r.ground_slope = footsteps.ground_slope;
   r.ground_height = footsteps.ground_height;
   r.bump = footsteps.bump;
@@ -286,17 +310,24 @@ ULA_HD inline void controlTick(const Settings& s, Robot& r, const float* action,
   if (valid) {
     core::applyKneeFloor<float>(s.whole_body.knee_lower_limit, state.q, output);
   }
+  r.measured_torque = r.torque;
   if (s.estimate_forces) {
     if (have_dynamics && core::detail::isFinite(r.torque)) {
       core::updateForceObserver<float>(r.observer, state, dynamics, r.torque,
-                                       s.observer_cutoff, s.dt);
+                                       s.force_observer_cutoff, s.dt);
+      if (s.solve_foot_body) {
+        core::updateExternalForces<float>(r.external_forces, state, dynamics,
+                                          r.observer.tau_d, r.torque,
+                                          targets.contact_state, r.foot_force,
+                                          r.body_force);
+      }
       for (int leg = 0; leg < 4; ++leg) {
         const Vec3<float> f = core::legForce<float>(dynamics, r.observer.tau_d, leg,
                                                     core::kForceClampN);
         for (int i = 0; i < 3; ++i) r.leg_force[3 * leg + i] = f[i];
       }
     } else {
-      for (float& f : r.leg_force) f = 0.0f;
+      detail::clearForces(r);
     }
   }
 
@@ -339,6 +370,32 @@ ULA_HD inline float motorTorque(const Settings& s, Robot& r, int j, float q,
   return r.torque[j];
 }
 
+// Simulator truth and contact flags at the end of a policy step. foot_force: of
+// the floor on each lower leg, world frame.
+ULA_HD inline void senseContacts(const Settings& s, Robot& r,
+                                 const float* foot_force) {
+  const float* estimate = s.foot_body_force ? r.foot_force : r.leg_force;
+  for (int i = 0; i < 12; ++i) r.true_foot_force[i] = foot_force[i];
+  for (int leg = 0; leg < 4; ++leg) {
+    r.contact_estimate[leg] =
+        env::estimatedContact(r.contact_estimate[leg], estimate[3 * leg + 2],
+                              s.contact_on, s.contact_off);
+  }
+}
+
+ULA_HD inline bool contactFlag(const Settings& s, const Robot& r, int leg) {
+  switch (s.contact_flags) {
+    case env::ContactFlags::kSchedule:
+      return r.schedule.contact_state[leg] > 0.5f;
+    case env::ContactFlags::kTruth:
+      return r.true_foot_force[3 * leg + 2] > env::kContactForceN;
+    case env::ContactFlags::kEstimate:
+      return r.contact_estimate[leg];
+    default:
+      return false;
+  }
+}
+
 ULA_HD inline void observe(const Settings& s, const Robot& r, float* out) {
   env::ObservationInput in;
   in.command_vx = r.command[0];
@@ -349,18 +406,18 @@ ULA_HD inline void observe(const Settings& s, const Robot& r, float* out) {
   in.q = r.q.data();
   in.qd = r.qd.data();
   for (int leg = 0; leg < 4; ++leg) {
-    in.contact[leg] = r.schedule.contact_state[leg] > 0.5f;
+    in.contact[leg] = contactFlag(s, r, leg);
     in.foot[leg] = s.footsteps.legs.hip[leg] + r.foot[leg];
   }
   float* p = env::writeBaseObservation(in, out);
-  float* end = out + s.observations;
-  if (s.observations == 105) {
-    while (p < out + 93) *p++ = 0.0f;  // est_foot, est_body, torque, true_foot
-    p = env::writeForces(r.estimate.rBody, s.observe_est_leg ? r.leg_force : nullptr,
-                         4, p);
+  if (s.observations > env::kBaseObservations) {
+    p = env::writeForceBlocks(s.observed_blocks, s.observations == 105,
+                              r.estimate.rBody,
+                              {r.foot_force, r.body_force, r.measured_torque.data(),
+                               r.true_foot_force, r.leg_force},
+                              p);
   }
-  while (p < end) *p++ = 0.0f;
-  for (float* x = out; x < end; ++x) {
+  for (float* x = out; x < p; ++x) {
     if (!std::isfinite(*x)) *x = 0.0f;
   }
 }

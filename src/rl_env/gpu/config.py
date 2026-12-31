@@ -7,6 +7,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 CONFIG = REPO / "src/controller/config/robots/sim"
+OBSERVATIONS = {"QuadrupedWBC-v0": 54, "QuadrupedWBC-v2": 93, "QuadrupedWBC-v3": 105}
+# The bits of ObsBlock and the order of ContactFlags in wbc_observation.hh.
+BLOCKS = {"est_foot": 1, "est_body": 2, "torque": 4, "true_foot": 8, "est_leg": 16}
+CONTACT_FLAGS = ("schedule", "none", "truth", "estimate")
 
 
 def load_toml(path):
@@ -38,9 +42,23 @@ def load_toml(path):
     return merged
 
 
-def settings(config, *, observations=54, est_leg=False, jitter_start=True,
-             max_steps=1000):
+def observed_blocks(env_name, obs_blocks):
+    """The bits of a comma list of BLOCKS, checked as the CPU environment does."""
+    names = [name for name in obs_blocks.split(",") if name]
+    unknown = set(names) - set(BLOCKS)
+    if unknown:
+        raise ValueError(f"unknown obs_blocks {sorted(unknown)}; expected {', '.join(BLOCKS)}")
+    if names and env_name == "QuadrupedWBC-v0":
+        raise ValueError("obs_blocks needs QuadrupedWBC-v2 or v3")
+    if "est_leg" in names and env_name != "QuadrupedWBC-v3":
+        raise ValueError("obs_blocks est_leg needs QuadrupedWBC-v3")
+    return sum(BLOCKS[name] for name in set(names))
+
+
+def settings(config, *, env_name="QuadrupedWBC-v0", obs_blocks="", contact_flags="schedule",
+             jitter_start=True, stagger=False, max_steps=1000):
     """Names and numbers for ula_batch_create, and the push ramp."""
+    blocks, flags = observed_blocks(env_name, obs_blocks), CONTACT_FLAGS.index(contact_flags)
     sim, user = config["simulation"], config["user_parameters"]
     control, state = config["control_parameters"], config["state_estimator"]
     rl, plan = config["rl_command_source"], config.get("footstep_planner", {})
@@ -50,6 +68,11 @@ def settings(config, *, observations=54, est_leg=False, jitter_start=True,
         raise ValueError(f"state_source {state['state_source']} is not supported on the GPU yet")
     noisy = state["state_source"] == "noisy_truth"
     sensors = sim.get("sensor_noise_enable", False)
+    # What is computed only if something uses it.
+    bump_reflex = plan.get("bump_reflex", False)
+    acts_on_forces = bump_reflex or contact_flags == "estimate"
+    foot_body_force = state.get("foot_force_source", "per_leg") == "foot_body"
+    foot_or_body = blocks & (BLOCKS["est_foot"] | BLOCKS["est_body"])
     low = [rl[f"policy_random_{a}_min"] for a in ("vx", "vy", "yaw")]
     high = [rl[f"policy_random_{a}_max"] for a in ("vx", "vy", "yaw")]
     if not rl["policy_random_velocity_enabled"]:
@@ -67,9 +90,11 @@ def settings(config, *, observations=54, est_leg=False, jitter_start=True,
         "range_cap": [max(abs(a), abs(b)) for a, b in zip(low, high)],
         "command_min": low, "command_max": high,
         "follow_ground": plan.get("follow_ground", False),
-        "bump_reflex": plan.get("bump_reflex", False),
-        "estimate_forces": est_leg or plan.get("bump_reflex", False),
-        "observer_cutoff": state["contact_consistent_cut_off_freq"],
+        "bump_reflex": bump_reflex,
+        "estimate_forces": bool(acts_on_forces or foot_or_body or blocks & BLOCKS["est_leg"]),
+        "solve_foot_body": bool(foot_or_body or acts_on_forces and foot_body_force),
+        "foot_body_force": foot_body_force,
+        "force_observer_cutoff": state["force_observer_cutoff"],
         "noise_q": sensors * sim["sensor_joint_position_noise"],
         "noise_qd": sensors * sim["sensor_joint_velocity_noise"],
         "noise_position": noisy * state["truth_noise_position"],
@@ -79,8 +104,10 @@ def settings(config, *, observations=54, est_leg=False, jitter_start=True,
         "start_position": sim["initial_position"],
         "start_leg": [math.radians(a) for a in sim["initial_leg_joint_deg"]],
         "start_height_noise": sim.get("initial_height_noise", 0.0),
-        "jitter_start": jitter_start, "max_steps": max_steps,
-        "observations": observations, "observe_est_leg": est_leg,
+        "jitter_start": jitter_start, "stagger": stagger, "max_steps": max_steps,
+        "observations": OBSERVATIONS[env_name], "observed_blocks": blocks,
+        # The thresholds are contact_est_on_n and contact_est_off_n of quadruped_wbc.h.
+        "contact_flags": flags, "contact_on": 35.0, "contact_off": 20.0,
     }
     for name in ("ori", "body", "foot", "joint"):
         s[f"kp_{name}"], s[f"kd_{name}"] = user[f"Kp_{name}"], user[f"Kd_{name}"]

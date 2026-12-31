@@ -6,6 +6,7 @@ one device; on the CPU it runs too, slowly, for tests.
 """
 import time
 from pathlib import Path
+from typing import Any
 
 import mujoco
 import mujoco_warp as mjw
@@ -16,16 +17,18 @@ from . import config as cfg
 from .batch import RobotBatch
 
 LIBRARY = cfg.REPO / "data/gpu"
-OBSERVATIONS = {"v0": 54, "v2": 93, "v3": 105}
 POLICY_TICKS = 5
 
 
 def robot_model(scene):
     """The scene, with every mesh and the robot's contacts with itself. Of the lower
     legs only the foot spheres touch the floor: the calf's mesh encloses the foot and
-    would add up to four contacts to the sphere's one."""
+    would add up to four contacts to the sphere's one. The convex hulls get 128
+    corners instead of about 1,000, which moves their surface by 1 mm at most."""
     FLOOR, ROBOT = 1, 2
     spec = mujoco.MjSpec.from_file(str(scene))
+    for mesh in spec.meshes:
+        mesh.maxhullvert = 128
     for body in spec.bodies[1:]:
         for geom in body.geoms:
             if geom.type == mujoco.mjtGeom.mjGEOM_SPHERE:
@@ -45,43 +48,61 @@ def _clear(force: wp.array2d(dtype=float)):
     force[w, i] = 0.0
 
 
+LOWER_LEGS, TRUNK, FLOOR, OTHER = range(4), 4, 5, 6    # parts for _contact_forces
+
+
 @wp.kernel(enable_backward=False)
-def _normal_forces(nacon: wp.array(dtype=int), world: wp.array(dtype=int),
-                   geom: wp.array(dtype=wp.vec2i), address: wp.array2d(dtype=int),
-                   slot: wp.array(dtype=int), efc_force: wp.array2d(dtype=float),
-                   njmax: int, force: wp.array2d(dtype=float)):
-    """Adds each contact's normal force to its robot's slot (4 legs, trunk)."""
+def _contact_forces(nacon: wp.array(dtype=int), world: wp.array(dtype=int),
+                    geom: wp.array(dtype=wp.vec2i), frame: wp.array(dtype=wp.mat33),
+                    friction: wp.array(dtype=Any), address: wp.array2d(dtype=int),
+                    part: wp.array(dtype=int), efc_force: wp.array2d(dtype=float),
+                    njmax: int, force: wp.array2d(dtype=float)):
+    """World-frame forces, summed per robot: of the floor on each lower leg (12
+    numbers), then of all contacts on the trunk (3)."""
     c = wp.tid()
     if c >= nacon[0]:
         return
-    a, b = slot[geom[c][0]], slot[geom[c][1]]
-    total = float(0.0)
-    for k in range(address.shape[1]):  # pyramid edges add up to the normal force
+    a, b = int(part[geom[c][0]]), int(part[geom[c][1]])
+    # The force is the one on the second geom; it points the other way on the first.
+    slot, sign = int(-1), float(1.0)
+    if a == FLOOR and b < TRUNK or a != TRUNK and b == TRUNK:
+        slot = b
+    if b == FLOOR and a < TRUNK or b != TRUNK and a == TRUNK:
+        slot = a
+        sign = -1.0
+    if slot < 0:
+        return
+    edge = wp.vec4(0.0)    # of the friction pyramid; condim is 3 for every pair
+    for k in range(4):
         row = address[c, k]
         if row >= 0 and row < njmax:
-            total += efc_force[world[c], row]
-    if a >= 0:
-        wp.atomic_add(force, world[c], a, total)
-    if b >= 0:
-        wp.atomic_add(force, world[c], b, total)
+            edge[k] = efc_force[world[c], row]
+    local = wp.vec3(edge[0] + edge[1] + edge[2] + edge[3],
+                    (edge[0] - edge[1]) * friction[c][0], (edge[2] - edge[3]) * friction[c][1])
+    f = wp.transpose(frame[c]) @ local
+    for i in range(3):
+        wp.atomic_add(force, world[c], 3 * slot + i, sign * f[i])
 
 
 class GpuEnv:
     num_actions = 25
 
-    def __init__(self, num_envs, device="cuda", *, seed=0, observations="v0", est_leg=False,
+    def __init__(self, num_envs, device="cuda", *, seed=0, env_name="QuadrupedWBC-v0",
+                 obs_blocks="", contact_flags="schedule",
                  sim_config=cfg.CONFIG / "envpool_train_ramp123.toml", total_steps=85_000_000,
-                 max_steps=1000, jitter_start=True, override=None, library=None, graph=True,
+                 max_steps=1000, jitter_start=True, stagger=False, override=None, library=None,
+                 graph=True,
                  nconmax=24, njmax=192, solver_iterations=None):
         self.num_envs = n = num_envs
-        self.num_obs = OBSERVATIONS[observations]
         self.device = torch.device(device)
         if self.device.type == "cuda" and self.device.index is None:
             self.device = torch.device("cuda", 0)
         settings, self.ramp = cfg.settings(
-            cfg.load_toml(sim_config), observations=self.num_obs, est_leg=est_leg,
-            jitter_start=jitter_start, max_steps=max_steps)
+            cfg.load_toml(sim_config), env_name=env_name, obs_blocks=obs_blocks,
+            contact_flags=contact_flags, jitter_start=jitter_start, stagger=stagger,
+            max_steps=max_steps)
         settings.update(override or {})
+        self.num_obs = settings["observations"]
         library = library or LIBRARY / ("libula_batch.so" if self.device.type == "cuda"
                                         else "libula_batch_cpu.so")
         models = cfg.REPO / "src/controller/models/go2"
@@ -94,27 +115,29 @@ class GpuEnv:
         if solver_iterations:
             mj.opt.iterations = solver_iterations
         self.substeps = round(settings["dt"] / mj.opt.timestep)
-        slot = torch.full((mj.ngeom,), -1, dtype=torch.int32)
+        part = [OTHER] * mj.ngeom
         for g in range(mj.ngeom):
             body = mj.body(mj.geom_bodyid[g]).name
             if body.startswith("go2/knee_"):
-                slot[g] = int(body[-1]) - 1
+                part[g] = int(body[-1]) - 1    # FR FL HR HL
             elif body == "go2/base_link_inertia":
-                slot[g] = 4
+                part[g] = TRUNK
+            elif body == "world":
+                part[g] = FLOOR
         with wp.ScopedDevice(self.wp_device):
             self.model = mjw.put_model(mj)
             self.data = d = mjw.make_data(mj, nworld=n, nconmax=nconmax, njmax=njmax)
-            self.force = wp.zeros((n, 5), dtype=float)  # legs FR FL HR HL, trunk
-            self.slot = wp.array(slot.numpy(), dtype=int)
+            self.force = wp.zeros((n, 15), dtype=float)
+            self.part = wp.array(part, dtype=int)
         self.qpos, self.qvel = wp.to_torch(d.qpos), wp.to_torch(d.qvel)
         self.ctrl, self.warmstart = wp.to_torch(d.ctrl), wp.to_torch(d.qacc_warmstart)
         self.contact_force = wp.to_torch(self.force)
-        self.trunk_force = torch.zeros(n, device=self.device)
         self.obs = torch.zeros((n, self.num_obs), device=self.device)
         self.final_obs = torch.zeros_like(self.obs)
         self.reward = torch.zeros(n, device=self.device)
         self.fell = torch.zeros(n, dtype=torch.bool, device=self.device)
         self.timeout = torch.zeros(n, dtype=torch.bool, device=self.device)
+        self.broken = torch.zeros((), dtype=torch.long, device=self.device)
         self.graph, self.use_graph = None, graph and self.device.type == "cuda"
         self.stream = torch.cuda.Stream(self.device) if self.device.type == "cuda" else None
         # One object: Warp looks a running capture up by it, not by the CUDA stream.
@@ -135,9 +158,9 @@ class GpuEnv:
     def _forces(self):
         d = self.data
         wp.launch(_clear, dim=self.force.shape, inputs=[self.force])
-        wp.launch(_normal_forces, dim=d.contact.worldid.shape[0], inputs=[
-            d.nacon, d.contact.worldid, d.contact.geom, d.contact.efc_address, self.slot,
-            d.efc.force, d.njmax, self.force])
+        wp.launch(_contact_forces, dim=d.contact.worldid.shape[0], inputs=[
+            d.nacon, d.contact.worldid, d.contact.geom, d.contact.frame, d.contact.friction,
+            d.contact.efc_address, self.part, d.efc.force, d.njmax, self.force])
 
     def _timed(self, name, work):
         if self.timing is None:
@@ -165,6 +188,18 @@ class GpuEnv:
             return 1.0
         fractions, ceilings = self.ramp
         return ceilings[sum(self.steps_done >= f * self.total_steps for f in fractions)]
+
+    def check(self):
+        """Stops if contacts were lost: a list of the simulator was too short. Returns
+        how many robots had a state that is not finite since the last call. They
+        count as fallen."""
+        overflow = int(wp.to_torch(self.data.overflow).max())
+        if overflow:
+            raise RuntimeError(f"MuJoCo Warp lost contacts (overflow bits {overflow}): "
+                               "raise nconmax or njmax")
+        broken = int(self.broken)
+        self.broken.zero_()
+        return broken
 
     def _on_stream(self, work):
         if self.stream is None:
@@ -200,10 +235,11 @@ class GpuEnv:
 
         def finish(count):
             self._forces()
-            self.trunk_force.copy_(self.contact_force[:, 4])
-            self.robots.call("finish", actions, count, self.trunk_force, self.final_obs,
+            self.robots.call("finish", actions, count, self.contact_force, self.final_obs,
                              self.reward, self.fell, self.timeout)
             self.obs.copy_(self.final_obs)
+            finite = self.qpos.isfinite().all(1) & self.qvel.isfinite().all(1)
+            self.broken += (~finite).sum()
             self.robots.call("start", self.fell | self.timeout, self.qpos, self.qvel,
                              self.warmstart, self.obs)
 

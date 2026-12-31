@@ -115,7 +115,9 @@ bool set(Settings& s, const std::string& name, const double* v, int n) {
   if (name == "follow_ground") return one(s.footsteps.follow_ground);
   if (name == "bump_reflex") return one(s.footsteps.bump_reflex);
   if (name == "estimate_forces") return one(s.estimate_forces);
-  if (name == "observer_cutoff") return one(s.observer_cutoff);
+  if (name == "solve_foot_body") return one(s.solve_foot_body);
+  if (name == "foot_body_force") return one(s.foot_body_force);
+  if (name == "force_observer_cutoff") return one(s.force_observer_cutoff);
   if (name == "noise_q") return one(s.noise_q);
   if (name == "noise_qd") return one(s.noise_qd);
   if (name == "noise_position") return one(s.noise_position);
@@ -129,6 +131,7 @@ bool set(Settings& s, const std::string& name, const double* v, int n) {
   if (name == "command_min") return three(s.command_min);
   if (name == "command_max") return three(s.command_max);
   if (name == "max_steps") return one(s.max_steps);
+  if (name == "stagger") return one(s.stagger);
   if (name == "push_mode") return one(s.push_mode);
   if (name == "push_max") return three(s.push_max);
   if (name == "push_ceiling") {
@@ -140,8 +143,11 @@ bool set(Settings& s, const std::string& name, const double* v, int n) {
   if (name == "push_on") return one(s.push_on);
   if (name == "push_period") return one(s.push_period);
   if (name == "push_first_cycle") return one(s.push_first_cycle);
-  if (name == "observe_est_leg") return one(s.observe_est_leg);
   if (name == "observations") return one(s.observations);
+  if (name == "observed_blocks") return one(s.observed_blocks);
+  if (name == "contact_flags") return one(s.contact_flags);
+  if (name == "contact_on") return one(s.contact_on);
+  if (name == "contact_off") return one(s.contact_off);
   return false;
 }
 
@@ -227,7 +233,11 @@ int ula_batch_start(void* handle, const bool* mask, float* qpos, float* qvel,
   Robot* robots = b.robots;
   return forEach(b.size, stream, ROBOT(int i) {
     if (mask && !mask[i]) return;
-    startEpisode(*s, robots[i], qpos + 19 * i, qvel + 18 * i);
+    Robot& r = robots[i];
+    startEpisode(*s, r, qpos + 19 * i, qvel + 18 * i);
+    if (!mask && s->stagger) {
+      r.time_limit = 1 + static_cast<int>(r.random.unit() * s->max_steps);
+    }
     for (int j = 0; j < 18; ++j) warmstart[18 * i + j] = 0.0f;
     observe(*s, robots[i], obs + s->observations * i);
   });
@@ -267,17 +277,22 @@ int ula_batch_sense(void* handle, const float* qpos, const float* qvel,
   });
 }
 
-// End of a policy step: reward, end of episode, observation.
+// End of a policy step: reward, end of episode, observation. contact_force: world
+// frame, 15 numbers per robot, the floor's force on the four lower legs and then
+// the force of all contacts on the trunk.
 int ula_batch_finish(void* handle, const float* action, int actions,
-                     const float* trunk_force, float* obs, float* reward,
+                     const float* contact_force, float* obs, float* reward,
                      bool* fell, bool* timeout, void* stream) {
   const Batch& b = *static_cast<Batch*>(handle);
   const Settings* s = b.shared;
   Robot* robots = b.robots;
   return forEach(b.size, stream, ROBOT(int i) {
     Robot& r = robots[i];
-    fell[i] = judge(*s, r, action + actions * i, actions, trunk_force[i], reward[i]);
-    timeout[i] = !fell[i] && r.steps >= s->max_steps;
+    const float* force = contact_force + 15 * i;
+    const float trunk = Vec3<float>(force[12], force[13], force[14]).norm();
+    senseContacts(*s, r, force);
+    fell[i] = judge(*s, r, action + actions * i, actions, trunk, reward[i]);
+    timeout[i] = !fell[i] && r.steps >= r.time_limit;
     observe(*s, r, obs + s->observations * i);
   });
 }

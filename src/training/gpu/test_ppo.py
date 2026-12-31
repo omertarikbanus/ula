@@ -159,6 +159,12 @@ class PointEnv:
         self.num_envs = num_envs
         self.rng = torch.Generator(device).manual_seed(seed)
 
+    def push_ceiling(self):
+        return 1.0
+
+    def check(self):
+        return 0
+
     def _starts(self):
         return 2 * torch.rand(self.num_envs, 2, generator=self.rng) - 1
 
@@ -192,9 +198,10 @@ def test_train_script_learns_a_toy_task(tmp_path, monkeypatch):
     assert rows[-1]["steps"] >= 50000
     assert rows[0]["fall_share"] > 0.9 and rows[-1]["fall_share"] < 0.1
     assert rows[-1]["ep_length"] > 45
-    assert "- purpose: toy\n- commit: " in (out / "RUN.md").read_text()
-    settings = json.loads((out / "quadruped_ppo_model_manifest.json").read_text())["args"]
-    assert (settings["obs_blocks"], settings["contact_flags"]) == ("", "schedule")
+    assert "- status: finished\n- purpose: toy\n- commit: " in (out / "RUN.md").read_text()
+    manifest = json.loads((out / "quadruped_ppo_model_manifest.json").read_text())
+    assert (manifest["args"]["obs_blocks"], manifest["args"]["contact_flags"]) == ("", "schedule")
+    assert manifest["git"]["ula"]["head"]
     assert len(list(out.glob("quadruped_ppo_model_ckpt_*.zip"))) == 1
     assert load_policy(str(out))(np.ones((1, 2), np.float32)).max() < -0.1
     with pytest.raises(FileExistsError):

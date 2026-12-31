@@ -73,16 +73,15 @@ struct RLConstants {
   static constexpr int kPrivilegedDim = kGroundPointsX * kGroundPointsY + 15;
 };
 
-// The blocks of the v2/v3 tail, in observation order. `obs_blocks` is a comma
-// list of these names; a block left out is written as zeros.
-enum ObsBlock {
-  kEstFoot = 1,
-  kEstBody = 2,
-  kTorque = 4,
-  kTrueFoot = 8,
-  kEstLeg = 16
-};
+using ula::env::ContactFlags;
+using ula::env::kContactForceN;
+using ula::env::kEstBody;
+using ula::env::kEstFoot;
+using ula::env::kEstLeg;
+using ula::env::kTorque;
+using ula::env::kTrueFoot;
 
+// `obs_blocks` is a comma list of the ObsBlock names.
 inline int ParseObsBlocks(const std::string& list) {
   int mask = 0;
   std::size_t pos = 0;
@@ -106,9 +105,6 @@ inline int ParseObsBlocks(const std::string& list) {
   return mask;
 }
 
-// Source of observation inputs 34-37.
-enum class ContactFlags { kSchedule, kNone, kTruth, kEstimate };
-
 inline ContactFlags ParseContactFlags(const std::string& name) {
   if (name == "schedule") return ContactFlags::kSchedule;
   if (name == "none") return ContactFlags::kNone;
@@ -118,9 +114,6 @@ inline ContactFlags ParseContactFlags(const std::string& name) {
       "unknown contact_flags '" + name +
       "'; expected schedule, none, truth or estimate");
 }
-
-// A foot is in contact when the floor's world-z force on it exceeds this.
-constexpr float kContactForceN = 1.0f;
 
 class QuadrupedWBCEnvFns {
  public:
@@ -860,34 +853,22 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     ptr = ula::env::writeBaseObservation(in, ptr);
 
     if (extended_observations_) {
-      // v2: the blocks of obs_blocks. A block that is not selected is written
-      // as zeros without being read.
+      // A value that is not finite passes through to WriteState, which zeroes it
+      // and warns.
       const quadruped::MdlWBIC* wbic = runtime_->wbic();
-      const Eigen::Matrix3f& to_body = last_state_est_.rBody;  // world -> body
-      // A non-finite value passes through to WriteState, which zeroes it and
-      // warns.
-      auto write_forces = [&](bool on, const auto& world) {
-        ptr = ula::env::writeForces(to_body, on ? world.data() : nullptr,
-                                    static_cast<int>(world.size() / 3), ptr);
-      };
-      const bool on_est_foot = wbic && (obs_blocks_ & kEstFoot);
-      write_forces(on_est_foot, on_est_foot ? wbic->distFootForce()
-                                            : std::array<float, 12>{});
-      const bool on_est_body = wbic && (obs_blocks_ & kEstBody);
-      write_forces(on_est_body, on_est_body ? wbic->distBodyForce()
-                                            : std::array<float, 3>{});
-      const bool on_torque = wbic && (obs_blocks_ & kTorque);
-      const auto torque =
-          on_torque ? wbic->measuredTorque() : std::array<float, 12>{};
-      for (float tau : torque) write_value(static_cast<mjtNum>(tau));
-      const bool on_true_foot = (obs_blocks_ & kTrueFoot) != 0;
-      write_forces(on_true_foot, foot_forces);
-      if (leg_observations_) {
-        // v3: the per-leg estimate, framed and bounded like true_foot.
-        const bool on_est_leg = wbic && (obs_blocks_ & kEstLeg);
-        write_forces(on_est_leg, on_est_leg ? wbic->distLegForce()
-                                            : std::array<float, 12>{});
+      std::array<float, 12> est_foot{}, torque{}, est_leg{};
+      std::array<float, 3> est_body{};
+      if (wbic) {
+        est_foot = wbic->distFootForce();
+        est_body = wbic->distBodyForce();
+        torque = wbic->measuredTorque();
+        est_leg = wbic->distLegForce();
       }
+      ptr = ula::env::writeForceBlocks(
+          obs_blocks_, leg_observations_, last_state_est_.rBody,
+          {est_foot.data(), est_body.data(), torque.data(), foot_forces.data(),
+           est_leg.data()},
+          ptr);
     }
     if (bump_reflex_) write_value(static_cast<mjtNum>(ground_.bump));
   }
@@ -1052,12 +1033,9 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     const std::array<float, 12> foot_force_est =
         wbic ? wbic->footForce() : std::array<float, 12>{};
     for (int leg = 0; leg < RLConstants::kNumLegs; ++leg) {
-      const float fz = foot_force_est[3 * leg + 2];
-      if (fz > contact_est_on_n_) {
-        contact_est_[leg] = true;
-      } else if (fz < contact_est_off_n_) {
-        contact_est_[leg] = false;
-      }
+      contact_est_[leg] = ula::env::estimatedContact(
+          contact_est_[leg], foot_force_est[3 * leg + 2], contact_est_on_n_,
+          contact_est_off_n_);
     }
     std::copy(leg_force.begin(), leg_force.end(),
               static_cast<mjtNum*>(state["info:leg_force_est"_].Data()));
