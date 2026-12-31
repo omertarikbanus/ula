@@ -441,6 +441,22 @@ cc_test(
 )
 
 cc_test(
+    name = "test_physics_steps",
+    srcs = ["src/tests/test_physics_steps.cc"],
+    copts = ["-UNDEBUG"],
+    data = glob([
+        "config/default/*.toml",
+        "config/robots/sim/*.toml",
+        "models/go2/meshes/*",
+    ]) + [
+        "models/go2/go2.urdf",
+        "models/go2/robot.xml",
+        "models/go2/scene.xml",
+    ],
+    deps = [":rl_runtime"],
+)
+
+cc_test(
     name = "test_unitree_joint_map",
     srcs = ["src/tests/test_unitree_joint_map.cc"],
     copts = ["-UNDEBUG"],
