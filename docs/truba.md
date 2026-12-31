@@ -13,7 +13,8 @@ ssh truba "cd -P scratch/ula && sbatch -c 56 -J 261208_v1ours_s0 ~/ula-train.slu
 Expect a Slurm job ID, then a log under `~/scratch/ula/logs/` when it starts.
 Set the core count for your queue and choose a fresh name for each new run.
 
-ULA trains under Apptainer on CPU queues. You do not need a GPU.
+ULA trains under Apptainer on CPU queues; you do not need a GPU. Flat-ground training also runs
+on one H100, in about 10 minutes: see [On an H100](#on-an-h100).
 The pinned `rtrobot` checkout must already be available locally. Keep the staged code, wheel
 and image synchronized. Jobs resolve `~/ula` and the image symlink at startup; do not update
 either while queued jobs still depend on them. Be aware that `rsync --delete` mirrors the
@@ -103,6 +104,40 @@ is 30 days); home keeps the bundle, not the full checkpoint history. At 256 envs
 28 cores, measured rounds take ~16 s parallel vs 27.8 s sequential (20 M: ~41 vs 71 min).
 Epsilon at 56 cores takes ~14.6 s/round on hamsi, ~11.8 s on orfoz (85 M: ~2.6 vs 2.1 h).
 Budget roughly 1.5× the expected runtime; additional Torch threads slowed these runs.
+
+## On an H100
+
+`experiments/ula-train-h100.slurm` runs the [GPU trainer](training.md#on-the-gpu-prototype) for 85 M
+steps on one H100 of `kolyoz-cuda`. This queue is on TRUBA's second cluster, ARF-ACC. It takes jobs
+only from the login node 172.16.6.16 (same VPN, same `/arf`) and has no debug queue. You need an
+account with access to it; the script uses ROMER's.
+
+```bash
+# Image: once per change of docker/gpu.Dockerfile
+make gpu-image
+apptainer build data/images/ula-gpu.sif docker-daemon://ula:gpu
+rsync -aP data/images/ula-gpu.sif truba:images/
+
+# Code and robot library: before each batch of runs, with no job waiting
+make gpu-library gpu-bundle
+rsync data/gpu/ula-gpu.tgz experiments/ula-train-h100.slurm truba:
+
+# One run
+ssh <username>@172.16.6.16 "cd -P /arf/scratch/<username>/ula && \
+  sbatch -J 261231_demo_s0 ~/ula-train-h100.slurm --purpose '<why>' --seed 0"
+```
+
+The run is written to `~/scratch/ula/<run>/`, with the code that made it in `code/`; the final policy
+is also kept in `~/runs/<run>.tar.gz`.
+
+The script's settings are 4,096 robots, minibatches of 4,096 and a learning rate of 4e-5 (about
+160,000 steps/s). In 12 M-step tests they learned as well as minibatches of 1,024 at 1e-5. 16,384
+robots ran twice as fast but had learned nothing after 12 M steps.
+
+First full run, `261231_gpufull_s0`, in the CPU simulator with 3 and 4 m/s kicks (100 robots for each
+of six directions and both speeds, flat ground): 74 % stayed up, against 76 % for `pi_02_0200` and
+50 % for zero actions. It is stronger than `pi_02_0200` against sideways kicks and weaker against
+vertical ones. One seed.
 
 ## Common errors
 

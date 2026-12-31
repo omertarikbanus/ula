@@ -162,7 +162,7 @@ GPU_LIB_RUN   = docker run --rm -v $(ROOT):$(APP) -v $(EIGEN_DIR):/eigen:ro -w $
 GPU_LIB_FLAGS = -std=c++17 -O3 -shared -DEIGEN_DONT_VECTORIZE -I src/controller/include -I src/controller -I /eigen -I data/gpu/tinyxml2
 GPU_LIB_SRC   = src/rl_env/gpu/batch.cu data/gpu/tinyxml2/tinyxml2.cpp
 
-.PHONY: gpu-library gpu-library-cpu gpu-library-cuda gpu-image
+.PHONY: gpu-library gpu-library-cpu gpu-library-cuda gpu-image gpu-bundle
 gpu-library: ## Build the GPU environment's robot library into data/gpu (GPU_ARCHS="70 75 80 90")
 	$(call in_container,install -D -m 0644 -t data/gpu/tinyxml2 \$$(bazel info output_base)/external/*tinyxml2/tinyxml2.h \$$(bazel info output_base)/external/*tinyxml2/tinyxml2.cpp)
 	$(MAKE) --no-print-directory -j2 gpu-library-cpu gpu-library-cuda
@@ -177,6 +177,11 @@ gpu-library-cuda:
 
 gpu-image: ## Build the image for GPU training (V100 and newer) from docker/gpu.Dockerfile
 	docker build -t ula:gpu -f docker/gpu.Dockerfile docker
+
+gpu-bundle: ## Pack the GPU trainer and its library (from gpu-library) into data/gpu/ula-gpu.tgz
+	echo "$$(git rev-parse HEAD)$$(git diff --quiet HEAD || echo ' (dirty)')" > data/gpu/COMMIT
+	tar -czf data/gpu/ula-gpu.tgz --exclude=__pycache__ data/gpu/COMMIT data/gpu/libula_batch.so \
+		src/rl_env/gpu src/training/gpu src/training/common src/controller/config src/controller/models/go2
 
 # ---------------------------------------------------------------------------
 # Experiments

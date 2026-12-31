@@ -112,8 +112,9 @@ python3 src/training/gpu/train.py --purpose '<why>' --out data/<run> \
   --observations v3 --est-leg --std-max 0.30 --ent-coef 0.05 --total-timesteps 12000000
 ```
 
-Run the last line in the image on a machine with an NVIDIA GPU. It writes `progress.jsonl` and the
-policy in the format of the CPU trainer. After a change, compare the GPU with the CPU:
+Run the last line in the image on a machine with an NVIDIA GPU; for a full run on an H100 see
+[TRUBA](truba.md#on-an-h100). It writes `progress.jsonl` and the policy in the format of the CPU
+trainer, which `evaluation/run.py` can score. After a change, compare the GPU with the CPU:
 
 ```bash
 python3 -m pytest --confcutdir=src/rl_env/gpu src/rl_env/gpu/test_gpu.py
