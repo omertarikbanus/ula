@@ -23,7 +23,8 @@ namespace {
 // init() so neither assumption bakes in 500 Hz.
 constexpr int64_t kUprightTimeUs = 500000;
 constexpr int64_t kViolTimeUs = 50000;
-constexpr double kUprightHeight = 0.17;  // m; the harness uses the same bar
+constexpr double kUprightHeight = 0.17;  // m over the lowest foot
+constexpr double kUprightHeightPolicy = 0.12;  // the same while a policy walks
 constexpr double kUprightTilt = 0.5;     // rad; "clearly up", below fall_roll
 }  // namespace
 
@@ -46,23 +47,29 @@ void MdlGo2Safety::init() {
     _fall_roll = safety.getDouble( "fall_roll", _fall_roll );
     _fall_pitch = safety.getDouble( "fall_pitch", _fall_pitch );
     _fall_height = safety.getDouble( "fall_height", _fall_height );
+    _fall_height_policy =
+        safety.getDouble( "fall_height_policy", _fall_height_policy );
     _deadman_required = safety.getBool( "deadman_required",
                                         _deadman_required );
   }
   // Inconsistent limits are warned about, never silently clamped: a weird
   // value may be deliberate (the fault-injection tests use one).
   if ( _fall_roll <= 0 || _fall_pitch <= 0 || _fall_height <= 0 ||
-       _fall_height >= kUprightHeight ) {
+       _fall_height >= kUprightHeight || _fall_height_policy <= 0 ||
+       _fall_height_policy >= kUprightHeightPolicy ) {
     _mgr->warning( GO2SAFETY_NAME,
                    "[go2_safety] limits look wrong (roll %.2f pitch %.2f "
-                   "z %.2f m vs the %.2f m upright bar) -- fall detection "
-                   "may never arm or may latch immediately",
-                   _fall_roll, _fall_pitch, _fall_height, kUprightHeight );
+                   "height %.2f m vs the %.2f m upright bar, policy %.2f m vs "
+                   "%.2f m) -- fall detection may never arm or may latch "
+                   "immediately",
+                   _fall_roll, _fall_pitch, _fall_height, kUprightHeight,
+                   _fall_height_policy, kUprightHeightPolicy );
   }
-  _mgr->message( "%s: fall limits roll %.2f pitch %.2f z %.2f m, deadman "
-                 "%s; fall detection arms once the robot is upright",
+  _mgr->message( "%s: fall limits roll %.2f pitch %.2f height %.2f m (policy "
+                 "%.2f m), deadman %s; fall detection arms once the robot is "
+                 "upright",
                  GO2SAFETY_NAME, _fall_roll, _fall_pitch, _fall_height,
-                 _deadman_required ? "required" : "off" );
+                 _fall_height_policy, _deadman_required ? "required" : "off" );
 }
 
 void MdlGo2Safety::uninit() {
@@ -122,10 +129,11 @@ void MdlGo2Safety::update() {
 
   RemoteState remote{};
   if ( _remote ) _remote->getRemoteState( remote );
-  const bool passive =
-      _control_params &&
-      toControlMode( _control_params->controlParams()->control_mode ) ==
-          ControlMode::kPassive;
+  const ControlMode mode =
+      _control_params
+          ? toControlMode( _control_params->controlParams()->control_mode )
+          : ControlMode::kInvalid;
+  const bool passive = mode == ControlMode::kPassive;
 
   // Deadman (plan §6.2): with deadman_required, a non-passive mode needs a
   // live remote with the operator's R1 held -- losing the remote counts as
@@ -157,18 +165,25 @@ void MdlGo2Safety::update() {
   const auto& est = _estimator->getCheetahStateEstimate();
   const double roll = est.rpy[0];
   const double pitch = est.rpy[1];
-  const double height = est.position[2];
+  // Not the estimated height: while a policy walks no gait schedule tells the
+  // filter which feet stand, and without the contact observer it drifts.
+  const double height = _estimator->heightOverFeet();
+  // A policy walks with the trunk much lower than the other gaits.
+  const bool policy = mode == ControlMode::kRlLocomotion;
+  const double upright_height = policy ? kUprightHeightPolicy : kUprightHeight;
+  const double fall_height = policy ? _fall_height_policy : _fall_height;
   // A NaN/diverged estimate is a fall, not a pass: every comparison below
   // would fail open exactly when the robot is most likely down.
   const bool finite = std::isfinite( roll ) && std::isfinite( pitch ) &&
-                      std::isfinite( height );
+                      std::isfinite( height ) && est.position.allFinite() &&
+                      est.vBody.allFinite();
 
   if ( !_armed ) {
     // The bring-up pose is lying down -- arming on it would latch a healthy
     // start-up. The counter is leaky (brief dips cost progress instead of
     // restarting it) so the gait bob of the RL posture cannot keep the gate
     // disarmed forever.
-    const bool upright = finite && height > kUprightHeight &&
+    const bool upright = finite && height > upright_height &&
                          std::fabs( roll ) < kUprightTilt &&
                          std::fabs( pitch ) < kUprightTilt;
     _upright_ticks += upright ? 1 : -1;
@@ -178,7 +193,11 @@ void MdlGo2Safety::update() {
       _mgr->message( "%s: robot upright; fall detection armed",
                      GO2SAFETY_NAME );
     }
-    return;
+    // A robot whose state is unknown must not stand up.
+    if ( finite ) {
+      _fall_ticks = 0;
+      return;
+    }
   }
 
   // In passive mode the robot is damped by definition -- a slump is not a
@@ -189,16 +208,16 @@ void MdlGo2Safety::update() {
   }
 
   if ( !finite || std::fabs( roll ) > _fall_roll ||
-       std::fabs( pitch ) > _fall_pitch || height < _fall_height ) {
+       std::fabs( pitch ) > _fall_pitch || height < fall_height ) {
     if ( ++_fall_ticks >= _viol_need ) {
       _latch->latchEstop( estop::kFall );  // latch first, log second
       if ( !_fall_warned ) {
         _fall_warned = true;
         _mgr->warning( GO2SAFETY_NAME,
-                       "fall detected (roll %.2f pitch %.2f z %.2f m vs "
+                       "fall detected (roll %.2f pitch %.2f height %.2f m vs "
                        "limits %.2f/%.2f/%.2f); latching estop -> damping",
                        roll, pitch, height, _fall_roll, _fall_pitch,
-                       _fall_height );
+                       fall_height );
       }
     }
   } else {

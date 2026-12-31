@@ -5,7 +5,9 @@
 #ifndef QUADRUPED_MDLSTATEESTIMATOR_HH
 #define QUADRUPED_MDLSTATEESTIMATOR_HH
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <random>
 #include <memory>
 #include <cstdint>
@@ -58,6 +60,17 @@ class MdlStateEstimator : public rtcore::Module {
   StateEstimate<float>* getCheetahStateEstimateHandle() { return &_cheetahEstimate; }
   // False until the first update() with a sensor reading.
   bool hasEstimate() const { return !_needsInitialization; }
+  // Height of the trunk over its lowest foot in m, from the joint angles and the
+  // IMU alone, so it does not drift. Not finite if one of these is not.
+  float heightOverFeet() const {
+    float lowest = 0.0f;
+    for (const Vec3<float>& foot : _footBody) {
+      const float z = _estimate.rBody.col(2).dot(foot);  // col(2) is world up
+      if (!std::isfinite(z)) return z;
+      lowest = std::min(lowest, z);
+    }
+    return -lowest;
+  }
   void setContactOverride(const Vec4<float>& contact);
   void clearContactOverride();
   void resetEstimatorState();
@@ -107,7 +120,8 @@ class MdlStateEstimator : public rtcore::Module {
   Vec4<float> _cheetahContactOverride = Vec4<float>::Zero();
   bool _has_contact_override = false;
 
-  // Null unless [state_estimator] contact_observer_enable; log-only.
+  // Null unless [state_estimator] contact_observer_enable. Gives the filter its
+  // trust in the feet while a policy walks.
   std::unique_ptr<MomentumContactObserver> _contactObserver;
   Vec4<float> _contactProb = Vec4<float>::Zero();  // from the observer's Fz
   bool _useContactProbability = false;  // [state_estimator] kf_use_contact_probability

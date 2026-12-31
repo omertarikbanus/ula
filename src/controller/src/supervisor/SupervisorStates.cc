@@ -355,6 +355,9 @@ void LocomotionState::resetMpcCache_() {
 }
 
 void RLLocomotionState::onEnter() {
+  if (_state_estimator_module) {
+    _state_estimator_module->clearContactOverride();
+  }
   if (_wbic_module) {
     _wbic_module->setFloatingBaseWeight(floatingBaseWeight_());
     _wbic_module->clearCommand();

@@ -24,9 +24,12 @@ class OperatorDeadmanProvider;
  * command into damping:
  *   - Fall detection (arms only after the robot has been upright for a
  *     moment, since the bring-up pose is lying down): a roll/pitch/height
- *     violation or a non-finite state estimate. roll/pitch limits match
- *     the RL training termination thresholds; fall_height sits between
- *     the collapsed pose (~0.12 m) and the RL gait height (~0.20 m).
+ *     violation. A non-finite state estimate counts as a fall before that
+ *     too. roll/pitch limits match the RL training termination thresholds.
+ *     The height is that of the trunk over its lowest foot, from the joint
+ *     angles and the IMU: in loopback 0.06 to 0.07 m lying, 0.14 to 0.16 m
+ *     in the RL gait and 0.27 m or more standing and in the MPC gait. The RL
+ *     gait therefore has its own limit.
  *   - Deadman (runs from activation, independent of arming): with
  *     deadman_required, every non-passive mode needs a live deadman. When
  *     [operator_input] is enabled the deadman is the operator input's
@@ -54,10 +57,11 @@ class MdlGo2Safety : public rtcore::Module {
   RemoteStateProvider* _remote = nullptr;
   OperatorDeadmanProvider* _operator = nullptr;
 
-  // [go2_safety] limits (rad / m).
+  // [go2_safety] limits (rad / m over the lowest foot).
   double _fall_roll = 0.8;
   double _fall_pitch = 1.0;
   double _fall_height = 0.15;
+  double _fall_height_policy = 0.10;
   bool _deadman_required = false;
 
   // Arming hysteresis (fixed, not configurable): the robot counts as up

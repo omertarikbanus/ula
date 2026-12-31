@@ -139,6 +139,8 @@ ULA_HD void resetBaseFilter(BaseFilterState<T>& filter,
 // caller writes the override there afterwards.
 // contact_probability may be null; foot_body is measured from the trunk's
 // origin and foot_velocity is its rate in the body frame.
+// A number that is not finite would stay in the filter for good: such a tick is
+// skipped, and the position and velocity stay as they were.
 template <class T>
 ULA_HD void stepBaseFilter(const BaseFilterConfig<T>& config,
                            BaseFilterState<T>& filter,
@@ -147,6 +149,22 @@ ULA_HD void stepBaseFilter(const BaseFilterConfig<T>& config,
                            const Vec3<T> foot_velocity[4],
                            const Vec4<T>& contact_phase,
                            const Vec4<T>* contact_probability) {
+  bool finite = detail::isFinite(estimate.rBody) &&
+                detail::isFinite(estimate.omegaBody) &&
+                detail::isFinite(estimate.aWorld) &&
+                (!contact_probability || detail::isFinite(*contact_probability));
+  for (int leg = 0; leg < kLegs; ++leg) {
+    finite = finite && detail::isFinite(foot_body[leg]) &&
+             detail::isFinite(foot_velocity[leg]);
+  }
+  if (!finite) {
+    estimate.contactEstimate = contact_phase;
+    estimate.position = filter.position;
+    estimate.vWorld = filter.velocity;
+    estimate.vBody = estimate.rBody * estimate.vWorld;
+    return;
+  }
+
   const T dt = config.dt;
   const Mat3<T> r_world = estimate.rBody.transpose();
   Vec3<T> acceleration = estimate.aWorld;

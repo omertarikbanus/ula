@@ -243,6 +243,7 @@ void testSwing() {
 
 // Trots for 4 s at 0.5 m/s, turned, pitched and swaying. In float, as in the
 // controller. The filter starts at a wrong speed and has 2 s to find the right one.
+// Then two readings are not numbers; they must leave nothing behind.
 void testGaitAndFilter(const std::string& where, const Vec3<float>& start) {
   Check clock{"gait " + where + ": phase against the clock", 1e-3};
   Check position{"state filter " + where + ": position [m]", 0.05};
@@ -260,7 +261,7 @@ void testGaitAndFilter(const std::string& where, const Vec3<float>& start) {
     const auto gait = core::stepGait(trot, gait_state, 0.005f, 0.002f);
     const double t = k * 0.002;
     const Vec3d p(0.5 * t, 0.1 * std::sin(2 * t), 0.3), v(0.5, 0.2 * std::cos(2 * t), 0);
-    const Vec3d felt(0, -0.4 * std::sin(2 * t), 9.81);
+    const Vec3d felt(0, -0.4 * std::sin(2 * t), k == 1600 ? NAN : 9.81);
     const Vec4<float> contact = 0.5f * Vec4<float>(gait.contact_state.data());
     Vec3<float> foot[4], foot_velocity[4];
     for (int leg = 0; leg < 4; ++leg) {
@@ -273,6 +274,7 @@ void testGaitAndFilter(const std::string& where, const Vec3<float>& start) {
       foot[leg] = (r * (world - p)).cast<float>();
       foot_velocity[leg] = (r * (Vec3d(swing > 0 ? 1 : 0, 0, 0) - v)).cast<float>();
     }
+    if (k == 1500) foot[1][0] = NAN;
     core::setOrientation<float>(state, q.cast<float>(), {0, 0, 0}, (r * felt).cast<float>());
     if (k == 0) core::resetBaseFilter<float>(filter, p0, v0, state.rBody, foot);
     core::stepBaseFilter<float>(config, filter, state, foot, foot_velocity, contact, nullptr);

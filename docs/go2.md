@@ -66,13 +66,16 @@ match the loopback model's values, not a measurement of the real actuators.
 |---|---|
 | Driver | Damping at startup, for disabled axes and for nonfinite or all-zero commands; wire position and torque clamps. Fresh→stale LowState (20 ms), Unitree L2+B, or persistent overrun latch a stop; startup without any state may clear when data first arrives. |
 | Independent monitor | At a 20 ms gap after the loop is armed, latch overrun and stream damping about every 2 ms. The in-loop watchdog also checks >10 successive gaps beyond 1.5× the controller period. A slow loop can still miss the 500 Hz target without tripping. |
-| `MdlGo2Safety` | In a non-passive mode, requires fresh R1 (physical profile). Once upright for about 0.5 s, checks roll, pitch, height and finite estimate. Real-profile fall thresholds: 0.8 rad roll, 1.0 rad pitch, 0.15 m height. Violations latch driver damping. |
+| `MdlGo2Safety` | In a non-passive mode, requires fresh R1 (physical profile) and a finite estimate. Once upright for about 0.5 s, checks roll, pitch and the trunk's height over its lowest foot (joint angles and IMU). Fall thresholds: 0.8 rad roll, 1.0 rad pitch, 0.15 m height, 0.10 m while a policy walks. Violations latch driver damping. |
 | Supervisor / operator arbiter | Real config disables scripted automatic transitions, defaults to zero sticks and estimator mode, and leaves `[operator_input] enabled = false`. The separate simulation operator profile runs the arbiter: it starts damped; a fresh neutral arm edge clears its own latch, a separate edge starts stand-up, then sensed stand-up completion and settled balance gate further advance. |
 
 Driver damping is servo mode with `kp=0`, `kd=2`, desired velocity zero and no feedforward
 torque. The driver latch does not clear just because state or remote data returns.
 Fall and deadman violations must persist for about 50 ms. Upright arming uses
-0.17 m height and 0.5 rad tilt thresholds.
+0.17 m height (0.12 m for a policy) and 0.5 rad tilt thresholds. In loopback that height
+is 0.06 to 0.07 m for a robot that lies, 0.14 to 0.16 m in the policy's gait and 0.27 to
+0.32 m for a robot that stands or trots with the MPC. The simulator's z is that of the
+IMU, about 0.05 m more.
 Check `MdlUnitreeDriver_estop_flags`: stale state `0x1`, remote/deadman `0x2`,
 overrun `0x4`, fall `0x8`. Staleness recovery may resubscribe without re-arming.
 The operator arbiter's re-arm is separate and does not clear driver faults; stop and
@@ -116,10 +119,10 @@ the logs/probe data; screenshots are supplementary.
 | 1 | `go2probe lowstate`: rate >400 Hz, non-decreasing ticks, quaternion norm within 0.01 of one and finite joints. Probe may print a valid result despite a DDS teardown error. |
 | 2 | `go2bench probe-signs` uses adaptive per-axis position steps; `probe-sat` checks per-axis wire saturation. Both must pass before stand. |
 | 3 | `go2bench stand` with bench gains 60/5 and 2 s ramp; final max joint error <0.2 rad is the code's gate. Check the actual stand, too. |
-| 4 | Scripted stand-up → balance → zero-command MPC trot. Checks runtime/log health and ≥60% upright probe samples (|qw| >0.95 and z >0.17 m). Travel is diagnostic. |
+| 4 | Scripted stand-up → balance → zero-command MPC trot. Checks runtime/log health, that fall detection armed and saw no fall, and ≥60% upright probe samples (|qw| >0.95 and z >0.17 m). Travel is diagnostic. |
 | 5 | Exported joint-PD policy, scripted 0.4 m/s, same health/upright checks plus forward travel ≥1 m. |
 | 6 | Kill the simulator mid-bench run. Verify staleness latch and continuity of CRC-valid damping frames with `go2probe lowcmd`. |
-| 7 | Roll/height limit and absent-deadman injections. Check warning, latched estop bit in CSV, and drop below 0.20 m while the controller is running. |
+| 7 | Roll/height limit, absent-deadman and frozen-simulator (0.5 s) injections. Check warning, latched estop bit in CSV, and drop below 0.20 m while the controller is running. After the freeze also: fresh state again, and the robot stays down. |
 
 Loopback ignores firmware CRC acceptance and servo header/mode semantics, has no real
 motion-service switch or LowCmd-loss watchdog, and does not reproduce real actuator
@@ -130,6 +133,10 @@ timing sensitive; run without competing CPU-heavy jobs.
 
 Stage 5 uses `[rl_policy] line = "joint_pd"`, validates deployment dimensions and prewarms
 inference. It holds 1 s then ramps over 2 s before policy control with decimation 10.
+The loopback profile sets `contact_observer_enable`: the policy's forward speed input is then
+0.07 m/s too high on average, because one foot slips; without it the error grows past 0.4 m/s
+within a minute. The real profile does not set it: the observer reads joint torques and has not
+been compared with the contacts of the real robot.
 Missing/bad model fails startup; inference errors can hold the last action. Only the
 joint-PD line is wired into Go2; the residual exporter does not make residual-WBC
 deployable. Use a trusted checkpoint and confirm FK/KF-observation, action, gain and
