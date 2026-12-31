@@ -99,31 +99,58 @@ Do the same for seeds 2 and 3, each warm-starting its own checkpoint. The traine
 `envpool_train_rudin.toml`, writes `run_manifest.json`, TensorBoard and `.pt` checkpoints, and
 refuses to overwrite a populated run directory. Reproduce both stages for a paper comparison.
 
-## On the GPU (prototype)
+## On the GPU
 
-`src/rl_env/gpu` holds the WBC robots of `QuadrupedWBC-v0`, `v2` and `v3` in MuJoCo Warp, and
-`src/training/gpu` the same PPO in PyTorch. Controller, reward, fall rule and observation are the
-code of the CPU environment. The robot has the same meshes and touches itself as there; of the lower
-legs only the foot spheres touch the floor.
-
-```bash
-make gpu-library    # robot library, built in the CUDA image; needs no GPU
-make gpu-image      # Python, PyTorch, Warp and MuJoCo Warp, for the V100 and newer
-python3 src/training/gpu/train.py --purpose '<why>' --out data/<run> \
-  --observations v3 --est-leg --std-max 0.30 --ent-coef 0.05 --total-timesteps 12000000
-```
-
-Run the last line in the image on a machine with an NVIDIA GPU; for a full run on an H100 see
-[TRUBA](truba.md#on-an-h100). It writes `progress.jsonl` and the policy in the format of the CPU
-trainer, which `evaluation/run.py` can score. After a change, compare the GPU with the CPU:
+`src/rl_env/gpu` simulates the robots of `QuadrupedWBC-v0`, `v2` and `v3` in MuJoCo Warp, and
+`src/training/gpu` is the same PPO in PyTorch. Controller, force estimates, reward, fall rule and
+observation are the code of the CPU environment. On TRUBA see [On an H100](truba.md#on-an-h100). On a
+machine with an NVIDIA GPU, V100 or newer:
 
 ```bash
-python3 -m pytest --confcutdir=src/rl_env/gpu src/rl_env/gpu/test_gpu.py
-python3 -m pytest --confcutdir=src/training/gpu src/training/gpu/test_ppo.py
+make gpu-library    # robot library, built in the CUDA image; needs ula-dev running, but no GPU
+make gpu-image      # Python, PyTorch, Warp and MuJoCo Warp
+docker run --rm --gpus all --user $(id -u):$(id -g) -e HOME=/tmp -e ULA_COMMIT=$(git rev-parse HEAD) \
+  -v $PWD:/app -w /app ula:gpu python3 src/training/gpu/train.py --purpose '<why>' --out data/<run> \
+  --env-name QuadrupedWBC-v3 --obs-blocks est_leg --std-max 0.30 --ent-coef 0.05 \
+  --total-timesteps 85000000
 ```
 
-Only flat ground, `noisy_truth` or `truth` state and `est_leg` are there. Not yet: bumps, the course,
-other observation blocks, history, privileged critic, falling learning rate and std, continuation.
+It writes `RUN.md`, `progress.jsonl` with one line per round, and the policy in the format of the CPU
+trainer, which `evaluation/run.py` can score. The kicks grow over the whole run; for a shorter test add
+`--ramp-steps 85000000`, or they come too early. Training stops if the simulator loses contacts.
+
+### Policies that sense contact and disturbance forces
+
+The options are those of the CPU trainer; [Observations](environments.md#observations) has the details.
+
+| Option | What the policy observes |
+|---|---|
+| `--obs-blocks est_leg` | The ground's force on each foot, estimated from that leg alone |
+| `--obs-blocks est_foot,est_body` | The ground's force on each foot and the disturbance force on the body, estimated together |
+| `--contact-flags estimate` | Contacts from the estimated forces instead of the gait schedule |
+| `--obs-blocks true_foot`, `--contact-flags truth` | The simulator's own values, as the upper limit |
+
+Train from scratch when you switch a block on: in the normalisation of an old policy an input that was
+always zero has almost no spread, so any force lands on its limit.
+
+### Checks
+
+```bash
+docker run --rm --gpus all -v $PWD:/app -w /app ula:gpu python3 -m pytest --confcutdir=src/rl_env/gpu src/rl_env/gpu/test_gpu.py
+docker run --rm --gpus all -v $PWD:/app -w /app ula:gpu python3 -m pytest --confcutdir=src/training/gpu src/training/gpu/test_ppo.py
+```
+
+They check walking, flight, forces and contacts, the GPU build of the robot library against its CPU build,
+and PPO against stable-baselines3. Without `--gpus all` the parts that need a GPU are skipped.
+
+### Differences from the CPU environment
+
+- Of the lower legs only the foot spheres touch the floor, and the meshes' hulls have 128 corners. A
+  loaded foot sinks in by 4 mm instead of 1 mm. This made no difference to the survival of kicks. Do not
+  use it for steps with edges: the shins would pass through them.
+- Flat ground and the states `noisy_truth` and `truth` only. Bumps, the course, history, the privileged
+  critic and continuing a run need the CPU trainer.
+- The same seed does not repeat a run exactly.
 
 ## Common errors
 

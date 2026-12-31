@@ -82,6 +82,12 @@ controller_dt = 0.002
 use_wbc = 1.0
 cmpc_bonus_swing = 0.0
 
+[footstep_planner]
+# The trunk's height and the footholds count from the stance feet, not from the
+# world's z = 0. After an upward kick this keeps the legs stretched in the air
+# and lets the policy place its feet for the landing.
+follow_ground = true
+
 [rl_command_source]
 # mode: "policy" (commands from policy action) or "toml_fixed".
 mode = "policy"

@@ -21,6 +21,7 @@ User command → learned policy → gait, footsteps and whole-body control → j
 | Trace or change the control loop | [Controller](controller.md) |
 | Find an observation, action, reward or push setting | [Environments](environments.md) |
 | Train or resume a policy locally | [Training](training.md) |
+| Train a policy in minutes on a GPU | [Training on the GPU](training.md#on-the-gpu) |
 | Submit or fetch a cluster run | [TRUBA](truba.md) |
 | Check a checkpoint or run a push sweep | [Evaluation](evaluation.md) |
 | Test the Go2 interface and review physical readiness | [Go2 robot](go2.md) |

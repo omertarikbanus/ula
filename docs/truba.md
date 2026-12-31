@@ -150,15 +150,17 @@ against sideways and upward kicks ([Open issues](open-issues.md#training-and-env
 ### Kick test
 
 `experiments/ula-kicks.slurm` scores packed runs in the CPU simulator with `evaluation/run.py`, in the
-CPU `debug` queue: 100 robots for each of the six directions at 3 m/s and for up and down at 4 m/s.
+CPU `debug` queue: 100 robots for each of the six directions at 3 and at 4 m/s, a minute per run.
 
 ```bash
-make kicks-bundle      # needs data/ula_envs.whl, see "Build and upload"
+make kicks-bundle      # builds the environments' wheel and packs it with the evaluation
 rsync data/ula-kicks.tgz experiments/ula-kicks.slurm truba:scratch/ula/
 ssh truba 'cd -P scratch/ula && sbatch -A $USER ula-kicks.slurm <run> [<run> ...]'
 ```
 
-The log lists the survival per kick; `ula/ula-kicks-<job>.tgz` holds the summaries.
+The log lists the survival per kick and the mean; `ula/ula-kicks-<job>.tgz` holds the summaries. With 100
+robots a score is good to about ±10 points, and two training seeds can differ by 30 in one direction, so
+compare means and more than one seed.
 
 ## Common errors
 

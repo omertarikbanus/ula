@@ -16,6 +16,8 @@ Expect the task dimensions and an `OK` check for finite observations and rewards
 | `QuadrupedWBC-v3` | 105 | 25 | Same; also allows `est_leg` |
 | `QuadrupedPD-v1` | 48 | 12 | 20 ms (10 × 2 ms) / timeout after step 1,000 |
 
+The first three also run on a GPU, on flat ground: see [Training](training.md#on-the-gpu).
+
 Indices are zero-based and inclusive. In all tables the leg order is FR, FL, RR, RL
 (RR/RL are also called HR/HL). Joint order in each leg is abduction, hip/thigh, knee/calf.
 
@@ -72,7 +74,7 @@ observe the post-residual command in input 0.
 | WBC | 25 | Swing height, mapped to 0.05–0.25 m; only with `--swing-height-action` (0.10 m without) |
 | PD | 0–11 | Joint offsets: default pose + 0.25 rad × action (clipped to ±100); kp=20, kd=0.5 |
 
-WBC actions have a nominal range of [-1, 1]; their decoding is in `MdlRLCommandSource.cc`.
+WBC actions have a nominal range of [-1, 1]; their decoding is in `control/core/action.hh`.
 Non-finite WBC inputs from the policy are replaced by zeros. PD uses the shared MJCF actuator
 limits at the physics step rather than the leg-controller clamp (lifted in `envpool_train_rudin.toml`).
 
@@ -89,7 +91,7 @@ WBC uses `exp(-penalty)` terms, except action rate, with weights in `wbc_reward.
 | Straightness | 0.15 | Lateral displacement and speed in world coordinates |
 | Angular velocity | 0.025 | Angular speed squared |
 | Action rate | 0.0025 | Squared action changes; subtract linearly |
-| Phase increment | 0.05 | Deviation from the nominal increment |
+| Phase increment | 0.05 | A fast gait; zero at the slowest |
 | Action magnitude | 0.05 | Large actions |
 | Swing height | 0.01 | Each 10 cm the policy asks for above 5 cm; subtract linearly. Only with `--swing-height-action` |
 

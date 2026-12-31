@@ -13,7 +13,7 @@
 set -uo pipefail
 ROOT=${ROOT:-/arf/scratch/$USER/ula}
 export WORK=/tmp/ula-${SLURM_JOB_ID:?}    # the node's own disk; TRUBA does not clear it
-KICKS=${KICKS:-left:3.0 right:3.0 up:3.0 down:3.0 fwd:3.0 back:3.0 down:4.0 up:4.0}
+KICKS=${KICKS:-$(echo {fwd,back,left,right,up,down}:{3.0,4.0})}
 export ROBOTS=${ROBOTS:-100}
 if [ $# = 0 ]; then echo "error: name at least one run" >&2; exit 1; fi
 
@@ -54,8 +54,10 @@ one_kick() {    # <run> <direction> <m/s>
 }
 export -f one_kick
 for run in "$@"; do for kick in $KICKS; do echo "$run ${kick%:*} ${kick#*:}"; done; done |
-  xargs -P $((AT_ONCE > 0 ? AT_ONCE : 1)) -L 1 --process-slot-var=SLOT bash -c 'one_kick "$@"' _ | sort
+  xargs -P $((AT_ONCE > 0 ? AT_ONCE : 1)) -L 1 --process-slot-var=SLOT bash -c 'one_kick "$@"' _ | sort > survival.txt
 status=$?
+cat survival.txt
+awk '{ sum[$1] += $5; n[$1]++ } END { for (run in n) printf "%s mean of %d kicks: %.1f%%\n", run, n[run], sum[run] / n[run] }' survival.txt
 
 tar -czf "$ROOT/ula-kicks-$SLURM_JOB_ID.tgz" ./*.log -C app data/evaluation/results
 exit $status    # not 0 if a kick failed

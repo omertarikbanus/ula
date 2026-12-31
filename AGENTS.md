@@ -9,6 +9,8 @@ Build with Bazel in `ula-dev`, never on the host. The repository is mounted at
 `/app`; use `--jobs=6` for a full build. `make run` builds, installs and smokes
 the env wheel; `make controller`, `make go2`, `make test` and `make loopback`
 build or exercise their respective targets. Use `make docker-exec` for a shell.
+`make gpu-library`, `gpu-image` and `gpu-bundle` are for training on a GPU
+(`src/rl_env/gpu/`, `src/training/gpu/`, see `docs/training.md`).
 Import `ula_envs` before `envpool.make(...)`.
 
 ## Repository rules

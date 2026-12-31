@@ -82,9 +82,11 @@ actuator via the leg controller's next update. Stand-up commands come from `MdlS
   also compile for the GPU. `MdlRLCommandSource`, `MdlCtGaitScheduler`, `MdlFootstepPlanner` and
   `MdlRLLocomotionState` hold the configuration and state and call them; the MPC's swing curve
   (`FootSwingTrajectory`) is the same function.
-- The footstep planner has two options for uneven ground, both off by default (`[footstep_planner]`):
-  - `follow_ground` estimates the ground's slope from the stance feet, using joint angles and IMU
-    attitude only. The trunk tilts with the slope and the feet aim at it.
+- The footstep planner has two options (`[footstep_planner]`):
+  - `follow_ground`, on in `envpool.toml`: the trunk's height and the footholds count from the stance
+    feet, using joint angles and IMU attitude only, and follow their slope. With it off they count from the
+    world's z = 0. The controller then folds the legs in the air after an upward kick, and the reach limit
+    pulls every foothold under its hip, whatever the policy asks for.
   - `bump_reflex` swings all feet at least 21 cm high for 2 s after a front foot in swing is pushed
     back by more than 60 N and by more than it is pushed up, as by the face of a step. Leg forces come
     from the disturbance estimator. It stays off while the trunk points down more than 6°.

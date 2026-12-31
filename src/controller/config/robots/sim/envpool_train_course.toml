@@ -12,11 +12,6 @@ external_force_off_duration = 4.8
 # Height measured from the stance feet, not from the world's z = 0.
 state_source = "estimator"
 
-[footstep_planner]
-# Estimate the ground's slope from the stance feet; tilt the trunk with it and
-# place the feet on it.
-follow_ground = true
-
 [rl_command_source]
 # Straight ahead, and fast enough to reach the first obstacle.
 policy_random_vx_min = 0.3

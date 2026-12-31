@@ -80,8 +80,27 @@ def forces(device):
     assert env.check() == 0
 
 
+def flight(device):
+    """Kicked up at 3 m/s, the robot must come down on stretched legs."""
+    env, action = make(device)
+    for _ in range(60):
+        env.step(action)
+    env.qvel[:, 2] += 3.0
+    for _ in range(46):    # 0.1 s before the landing
+        env.step(action)
+    model = robot_model(cfg.REPO / "src/controller/models/go2/scene.xml")
+    feet = [model.geom(f"go2/foot_{k}").id for k in range(1, 5)]
+    foot_height = wp.to_torch(env.data.geom_xpos)[:, feet, 2].mean(1)
+    assert env.qpos[:, 2].median() > 0.6
+    assert (env.qpos[:, 2] - foot_height).median() > 0.25    # 0.32 m while standing
+
+
 def test_walks_on_the_cpu():
     walk("cpu")
+
+
+def test_lands_on_stretched_legs_on_the_cpu():
+    flight("cpu")
 
 
 def test_senses_forces_on_the_cpu():
@@ -91,6 +110,11 @@ def test_senses_forces_on_the_cpu():
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="no GPU")
 def test_walks_on_the_gpu():
     walk("cuda")
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="no GPU")
+def test_lands_on_stretched_legs_on_the_gpu():
+    flight("cuda")
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="no GPU")
