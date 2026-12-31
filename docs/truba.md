@@ -127,8 +127,12 @@ ssh <username>@172.16.6.16 "cd -P /arf/scratch/<username>/ula && \
   sbatch -J 261231_demo_s0 ~/ula-train-h100.slurm --purpose '<why>' --seed 0"
 ```
 
-The run is written to `~/scratch/ula/<run>/`, with the code that made it in `code/`; the final policy
-is also kept in `~/runs/<run>.tar.gz`.
+A run leaves two files on `/arf`: `ula/<run>.tar.gz` and its log. Fetch both, then delete them there:
+
+```bash
+rsync truba:scratch/ula/<run>.tar.gz truba:scratch/ula/logs/<run>-<job>.out data/ && tar -xzf data/<run>.tar.gz -C data
+ssh truba 'rm scratch/ula/<run>.tar.gz scratch/ula/logs/<run>-<job>.out'
+```
 
 The script's settings are 4,096 robots, minibatches of 4,096 and a learning rate of 4e-5 (about
 160,000 steps/s). In 12 M-step tests they learned as well as minibatches of 1,024 at 1e-5. 16,384

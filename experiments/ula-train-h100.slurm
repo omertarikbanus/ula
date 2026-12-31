@@ -18,18 +18,17 @@ if [[ ! $RUN =~ ^pi_[0-9]{2}_[0-9]{4}$ && ! $RUN =~ ^[0-9]{6}_[a-z0-9-]+(_[A-Za-
   exit 1
 fi
 ROOT=/arf/scratch/$USER/ula
-WORK=$ROOT/$RUN/code
-mkdir -p "$ROOT/$RUN" "$ROOT/warp" "$HOME/runs"
-mkdir "$WORK"       # fails if the run exists
+WORK=/tmp/ula-$SLURM_JOB_ID    # the node's own disk, cleared after the job
+RESULT=$ROOT/$RUN.tar.gz       # all that the run leaves on /arf, besides the log
+if [ -e "$RESULT" ]; then echo "error: $RESULT exists" >&2; exit 1; fi
+mkdir -p "$ROOT/warp" "$WORK/$RUN"
+trap 'tar -czf "$RESULT" -C "$WORK" "$RUN"' EXIT    # after a failure too
 tar -xzf "$HOME/ula-gpu.tgz" -C "$WORK"
 export ULA_COMMIT=$(cat "$WORK/data/gpu/COMMIT") WARP_CACHE_PATH=$ROOT/warp MPLCONFIGDIR=$WORK
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK PYTHONDONTWRITEBYTECODE=1
 
 echo "node: $(hostname), GPU $SLURM_JOB_GPUS, commit: $ULA_COMMIT"
 apptainer exec --nv --no-home --bind "$ROOT" --bind "$WORK" --pwd "$WORK" "$HOME/images/ula-gpu.sif" \
-  python -u src/training/gpu/train.py --out "$ROOT/$RUN" --observations v3 --est-leg \
+  python -u src/training/gpu/train.py --out "$WORK/$RUN" --observations v3 --est-leg \
   --num-envs 4096 --n-steps 32 --batch-size 4096 --learning-rate 4e-5 \
   --std-init 0.30 --std-max 0.30 --ent-coef 0.05 --total-timesteps 85000000 "$@"
-
-cd "$ROOT/$RUN"     # scratch is purged, home is not
-tar -czf "$HOME/runs/$RUN.tar.gz" RUN.md progress.jsonl quadruped_ppo_model{.zip,_vecnormalize.pkl,_manifest.json}
