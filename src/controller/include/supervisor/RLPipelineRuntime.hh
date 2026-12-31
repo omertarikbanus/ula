@@ -76,7 +76,8 @@ class RLPipelineRuntime {
 
   struct Options {
     int env_id = 0;
-    // The run's seed; keys the simulator and estimator noise streams.
+    // The run's seed; keys the simulator and estimator noise and, unless
+    // policy_random_seed is set, the commands.
     unsigned int run_seed = 0;
     Pipeline pipeline = Pipeline::kWbic;
     std::string sim_config_path = "/app/src/controller/config/robots/sim/envpool.toml";

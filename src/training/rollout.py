@@ -10,8 +10,8 @@
 _vecnormalize.pkl). The policy gets the first N observation inputs, N being the
 checkpoint's own width (54 for v0 policies, as ObsWidthAdapter slices them
 before VecNormalize in the evaluation harness), and acts deterministically.
-Without --policy the actions are zero. Runs are bitwise reproducible only with
-a fixed command seed in the overlay.
+Without --policy the actions are zero. The same --seed repeats a run bit for
+bit, unless the config draws the pushes from entropy (external_force_seed = -1).
 """
 import argparse
 import ast

@@ -59,7 +59,8 @@ class MdlRLCommandSource : public rtcore::Module {
   // Select a deterministic substream before activation. RLPipelineRuntime
   // assigns one stream per environment and episode so a fixed experiment seed
   // remains replayable without collapsing every worker onto one command.
-  void setRandomStream(std::uint64_t stream_id);
+  // run_seed is the key while policy_random_seed is negative.
+  void setRandomStream(std::uint64_t stream_id, std::uint32_t run_seed);
 
   // What the controller tracks: the base command plus the policy's residual.
   const RlDesiredVelocity& desiredVelocity() const { return _effective_desired; }
@@ -92,6 +93,7 @@ class MdlRLCommandSource : public rtcore::Module {
   float _policy_random_yaw_max = 0.3f;
   int _policy_random_seed = -1;
   std::uint64_t _policy_random_stream = 0;
+  std::uint32_t _run_seed = 0;
   bool _policy_seed_initialized = false;
   std::mt19937 _policy_rng;
   ula::core::ActionConfig _action_config{};

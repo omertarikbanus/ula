@@ -1,4 +1,4 @@
-"""The speed input and reward use the user's command, not the policy's residual."""
+"""The speed command: drawn from the run's seed, and used without the policy's residual."""
 from pathlib import Path
 
 import envpool
@@ -33,3 +33,19 @@ def test_speed_input_and_reward_ignore_the_velocity_residual():
         np.testing.assert_allclose(info["reward_terms"][:, 0],
                                    np.exp(-3.0 * np.abs(obs[:, 1] - command)))
     env.close()
+
+
+def commands(seed, overlay=""):
+    """The speed commands of 4 robots in two episodes."""
+    env = envpool.make("QuadrupedWBC-v0", env_type="gymnasium", num_envs=4, seed=seed,
+                       sim_config_path=str(CONFIG), sim_config_overlay=overlay)
+    drawn = [env.reset()[0][:, 0] for _ in range(2)]
+    env.close()
+    return np.array(drawn)
+
+
+def test_the_seed_draws_the_commands():
+    np.testing.assert_array_equal(commands(5), commands(5))
+    assert len(np.unique([commands(5), commands(6)])) == 16  # all of them differ
+    pinned = "[rl_command_source]\npolicy_random_seed = 7\n"
+    np.testing.assert_array_equal(commands(5, pinned), commands(6, pinned))
