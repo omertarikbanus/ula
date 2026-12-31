@@ -134,10 +134,11 @@ The script's settings are 4,096 robots, minibatches of 4,096 and a learning rate
 160,000 steps/s). In 12 M-step tests they learned as well as minibatches of 1,024 at 1e-5. 16,384
 robots ran twice as fast but had learned nothing after 12 M steps.
 
-First full run, `261231_gpufull_s0`, in the CPU simulator with 3 and 4 m/s kicks (100 robots for each
-of six directions and both speeds, flat ground): 74 % stayed up, against 76 % for `pi_02_0200` and
-50 % for zero actions. It is stronger than `pi_02_0200` against sideways kicks and weaker against
-vertical ones. One seed.
+First full runs, `261231_gpufull_s0` and `_s1`, in the CPU simulator with 3 and 4 m/s kicks (100 robots
+for each of six directions and both speeds, flat ground): 74 % and 71 % stayed up, against 76 % for
+`pi_02_0200` and 50 % for zero actions. Both are weaker than `pi_02_0200` against 4 m/s downward
+kicks, probably because of the trunk's shape on the GPU
+([Open issues](open-issues.md#training-and-environments)).
 
 ## Common errors
 

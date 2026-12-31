@@ -78,6 +78,14 @@ not part of the repository.
   improved isolated simulation to ~11.1 s but needs a custom collector; defer until the
   collector is the bottleneck.
 
+- **Trunk shape on the GPU:** `simple_model` in `src/rl_env/gpu/env.py` gives the trunk a box whose
+  bottom is 5.7 cm below its centre; the mesh of the CPU model reaches 9.7 cm. A robot falls when its
+  trunk touches the ground, so policies trained on the GPU probably let it sink too low. After 4 m/s
+  downward kicks in the CPU simulator 16 and 44 of 100 robots stay up (`261231_gpufull_s0`, `_s1`),
+  with the box as the only change 88 and 75; `pi_02_0200` 57 and 98. The simplified legs and the
+  missing self-contact changed the score by at most one robot in this test
+  (`data/evaluation/results/contact_*`). Give the GPU's trunk the mesh's lowest points and retrain.
+
 ## Controller and estimator
 
 - **Cutoff weight:** `updateForceObserver` gives the new observer term weight
