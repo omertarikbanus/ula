@@ -137,8 +137,8 @@ robots ran twice as fast but had learned nothing after 12 M steps.
 Three full runs in the CPU simulator with 3 and 4 m/s kicks (100 robots for each of six directions and
 both speeds, flat ground): 74 %, 71 % and 75 % stayed up (`261231_gpufull_s0`, `_s1` and
 `261231_gpufull_trunk_s0`, the only one with the real trunk shape), against 76 % for `pi_02_0200` and
-50 % for zero actions. They are weaker against downward kicks
-([Open issues](open-issues.md#training-and-environments)).
+50 % for zero actions. They are weaker than older policies
+against sideways and upward kicks ([Open issues](open-issues.md#training-and-environments)).
 
 ## Common errors
 

@@ -78,14 +78,14 @@ not part of the repository.
   improved isolated simulation to ~11.1 s but needs a custom collector; defer until the
   collector is the bottleneck.
 
-- **Downward kicks, policies trained on the GPU:** in the CPU simulator 9, 16 and 44 of 100 robots stay
-  up after 4 m/s downward kicks (`261231_gpufull_trunk_s0`, `261231_gpufull_s0`, `_s1`), against 57 for
-  `pi_02_0200`; training kicks end at 3 m/s. The cause is open. The first two runs (`_s0`, `_s1`) had a
-  trunk box that ended 4 cm too high; the third had the real mesh and did not improve. The GPU
-  simulator shows the weakness too (14-31 of 100 against 55), so it is learnt and not a difference
-  between the simulators. Policies that walk lower do worse (31.8 to 32.5 cm), which is only a
-  correlation. `pi_02_0200` was trained on bumps and started with less action noise: a CPU run on
-  flat ground with the GPU's settings would tell whether the GPU matters at all.
+- **Weak against 3 m/s left, right and up kicks since the push-ramp fix:** the 11 flat-ground policies of
+  families 00 and 01 and Epsilon s0 (own code) survive 93-100 % of the sideways and 82-96 % of the
+  upward kicks. Three GPU runs on flat ground survive 65-96 % and 44-62 % (`261231_gpufull_s0`, `_s1`,
+  `261231_gpufull_trunk_s0`); family 02, trained on bumps on the CPU, 78-97 % and 26-76 %. One known
+  difference: before c0f3393 the ramp reached 3 m/s at 2.2 M steps instead of 24.3 M. The GPU runs were
+  still learning at the end: seed 0 survived 62, 63 and 94 % of the left kicks at 60, 70 and 80 M steps,
+  seed 1 55, 61 and 56 %. Not tested yet: a GPU run with the early ramp (`--ramp-steps 7500000`).
+  4 m/s downward kicks are not part of this: the old flat-ground policies survive only 0-41 % too.
 
 ## Controller and estimator
 
