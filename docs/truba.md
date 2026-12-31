@@ -107,14 +107,16 @@ Budget roughly 1.5× the expected runtime; additional Torch threads slowed these
 
 ## On an H100
 
-`experiments/ula-train-h100.slurm` runs the [GPU trainer](training.md#on-the-gpu-prototype) for 85 M
-steps on one H100 of `kolyoz-cuda`. This queue is on TRUBA's second cluster, ARF-ACC. It takes jobs
-only from the login node 172.16.6.16 (same VPN, same `/arf`) and has no debug queue. You need an
-account with access to it; the script uses ROMER's.
+`experiments/ula-train-h100.slurm` runs the [GPU trainer](training.md#on-the-gpu) for 85 M steps on one
+H100 of `kolyoz-cuda` and scores the policy. This queue is on TRUBA's second cluster, ARF-ACC. It takes jobs
+only from its login node `cuda-ui` (same VPN, same `/arf`) and has no debug queue. You need an account with
+access to it. Below, `truba-acc` is an SSH alias for `cuda-ui`, set up like `truba`, and `<account>` that
+account.
 
 ```bash
 # Image: once per change of docker/gpu.Dockerfile
 make gpu-image
+mkdir -p data/images
 apptainer build data/images/ula-gpu.sif docker-daemon://ula:gpu
 rsync -aP data/images/ula-gpu.sif truba:images/
 
@@ -123,29 +125,38 @@ make gpu-library gpu-bundle
 rsync data/gpu/ula-gpu.tgz experiments/ula-train-h100.slurm truba:
 
 # One run
-ssh <username>@172.16.6.16 "cd -P /arf/scratch/<username>/ula && \
-  sbatch -J 261231_demo_s0 ~/ula-train-h100.slurm --purpose '<why>' --seed 0"
+ssh truba mkdir -p scratch/ula/logs
+ssh truba-acc "cd -P scratch/ula && \
+  sbatch -A <account> -J 261231_demo_s0 ~/ula-train-h100.slurm --purpose '<why>' --seed 0"
 ```
 
-Before each submission, unpack the exact package on the local machine and run the job script with a few
-robots for a few seconds. `/arf` counts files, so a job works in its own folder in `/tmp` on the node and
+Options after the script's name replace its settings, for example `--obs-blocks est_foot,est_body
+--contact-flags estimate`, or `--terrain-max-height 0.16` for bumps (then also `--time=0:30:00` before the
+script's name).
+
+Before you submit, try the exact package on the local machine; it holds the library for the CPU too:
+
+```bash
+mkdir -p data/tmp/check && tar -xzf data/gpu/ula-gpu.tgz -C data/tmp/check
+docker run --rm -e ULA_COMMIT=check -v $PWD/data/tmp/check:/app -w /app ula:gpu python3 src/training/gpu/train.py \
+  --purpose check --out /tmp/check_s0 --device cpu --num-envs 16 --n-steps 8 --batch-size 64 \
+  --total-timesteps 256 <the options of the run>
+```
+
+`/arf` counts files, so a job works in its own folder in `/tmp` on the node and
 deletes it at the end; TRUBA does not. A run leaves two files: `ula/<run>.tar.gz` and its log. After the
-[kick test](#kick-test), fetch both and delete them there:
+[kick test](#kick-test), fetch both and delete them there, with the kick test's result and log:
 
 ```bash
 rsync truba:scratch/ula/<run>.tar.gz truba:scratch/ula/logs/<run>-<job>.out data/ && tar -xzf data/<run>.tar.gz -C data
 ssh truba 'rm scratch/ula/<run>.tar.gz scratch/ula/logs/<run>-<job>.out'
 ```
 
-The script's settings are 4,096 robots, minibatches of 4,096 and a learning rate of 4e-5 (about
-125,000 steps/s). In 12 M-step tests they learned as well as minibatches of 1,024 at 1e-5. 16,384
-robots ran twice as fast but had learned nothing after 12 M steps.
-
-Three full runs in the CPU simulator with 3 and 4 m/s kicks (100 robots for each of six directions and
-both speeds, flat ground): 74 %, 71 % and 75 % stayed up (`261231_gpufull_s0`, `_s1` and
-`261231_gpufull_trunk_s0`, the only one with the real trunk shape), against 76 % for `pi_02_0200` and
-50 % for zero actions. They are weaker than older policies
-against sideways and upward kicks ([Open issues](open-issues.md#training-and-environments)).
+The log ends with the policy's score. A run on flat ground takes about 11 minutes and its score one or two
+more. The script's settings are 4,096 robots, minibatches of 4,096 and a learning rate of 4e-5: about 145,000
+steps/s. In 12 M-step tests they learned as well as minibatches of 1,024 at 1e-5. 16,384 robots ran twice as
+fast but had learned nothing by then, after only 7 s of walking per robot. How well the policies do is in
+[Policies](policies.md).
 
 ### Kick test
 

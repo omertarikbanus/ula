@@ -17,7 +17,7 @@ planner and whole-body controller (WBIC).
 
 **Ours** is the Epsilon recipe in [Training](training.md): seeds 0–2, 85 M interactions each, 54
 observations, additive pushes in six directions. The push schedule those policies really saw differs
-from the current config; see [open issues](open-issues.md#paper-and-estimator).
+from the current config; see [Policies](policies.md#families).
 
 **Rudin** is trained in the two stages described in [Training](training.md#pd-baseline), the second
 with a height penalty. At 4,096 envs × 24 steps per iteration that is 147.456 M + 49.152 M = 196.608 M
@@ -64,6 +64,8 @@ Training rates and training pushes may differ between the methods.
 - Which completed checkpoint and normalizer stand for each Epsilon seed.
 - Nominal walking: the small sideways and turning commands, the duration, the number of trials, the
   start states and seeds, and the criterion for "no worse".
+- How to judge the recovery of Rudin: in the current build its policy walks with the trunk tilted by
+  0.18 rad, more than the recovery criterion allows, so it counts as not recovered even without a push.
 - Whether to measure training time again on matched hardware.
 - The architecture figure: all three methods side by side, or ours in detail. The thesis figure still
   shows 46 inputs and 24 actions instead of 54 and 25.
@@ -79,6 +81,10 @@ Training rates and training pushes may differ between the methods.
 The left column checks the current simulator build with 10 episodes per cell; it is not a new
 controlled result. In that check the c50 from Kim to Ours goes from 2.50 to 4.25 m/s for pushes to the
 left and from 2.30 to 4.17 to the right (paper: 2.26 to 4.19 and 1.96 to 3.80).
+
+With evaluation seed 100, Epsilon s0 scores 77.4% with the build it was trained on, 76.3% on the MuJoCo
+3.11/Bazel build, and 77.0% if it is trained again there; the push to the left loses most (81.9, 70.4 and
+76.1%). The cause was not isolated.
 
 Against the thesis: for force pulses of 4–72 N·s, Kim's J50 intervals overlap in five directions (for
 example forward, 44.0 and 43.3 N·s). Backward differs (61.5 and 49.2 N·s), with a different controller

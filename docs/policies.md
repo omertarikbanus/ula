@@ -30,6 +30,14 @@ name (`data/<name>/`, `RUN.md` there).
 Families 00 and 01 were trained with the policy's own velocity residual added to
 input 0, the forward-speed command. The environment now writes the user's command
 there, so evaluate those two families with the code before that change (`8ac1adf`).
+Their kicks reached 2 and 3 m/s after about 0.7 M and 2.2 M steps, not after 8.1 M and
+24.3 M: the ramp counted physics steps then (fixed in `c0f3393`).
+
+Scores measured with the code between `270458e` (19 December 2026) and `5556806`
+(31 December) are too low for upward kicks: the controller folded the legs in the air
+and ignored the policy's footholds. With `follow_ground` on, `pi_01_0100` survives 93 instead of 36
+of 100 upward kicks of 3 m/s, `pi_00_0100` 95 instead of 39 and `pi_02_0200` 94 instead
+of 73.
 
 ## Versions
 
