@@ -460,6 +460,17 @@ cc_test(
 )
 
 cc_test(
+    name = "test_mpc_heading",
+    srcs = ["src/tests/test_mpc_heading.cc"],
+    data = ["models/go2/go2.urdf"],
+    deps = [
+        ":controllers",
+        ":headers",
+        ":mpc",
+    ],
+)
+
+cc_test(
     name = "test_unitree_driver",
     srcs = ["src/tests/test_unitree_driver.cc"],
     deps = [":unitreehw"],

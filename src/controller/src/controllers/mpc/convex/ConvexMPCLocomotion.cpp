@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 
 #include "controllers/mpc/convex/ConvexMPCLocomotion.h"
 #include "controllers/mpc/convex/convexMPC_interface.h"
@@ -183,9 +184,6 @@ void ConvexMPCLocomotion::_SetupCommand(
   _x_vel_des = _x_vel_des*(1-filter) + x_vel_cmd*filter;
   _y_vel_des = _y_vel_des*(1-filter) + y_vel_cmd*filter;
 
-  // The yaw reference stays at 0; only the yaw rate follows the command.
-  _yaw_des = 0;
-
   _roll_des = 0.;
   _pitch_des = 0.;
 }
@@ -209,6 +207,14 @@ void ConvexMPCLocomotion::run(
   }
 
   const auto& seResult = state_est;
+
+  // The heading for the whole-body controller: the measured one when the gait
+  // starts, turned by the command. If the robot cannot follow, it waits 0.3 rad
+  // ahead of the robot.
+  if (firstRun) _yaw_des = seResult.rpy[2];
+  const float lead = std::remainder(_yaw_des - seResult.rpy[2], float(2 * M_PI));
+  if (lead * _yaw_turn_rate < 0.3f * std::fabs(_yaw_turn_rate))
+    _yaw_des += dt * _yaw_turn_rate;
 
   // Check if transition to standing
   if(((gaitNumber == 4) && current_gait != 4) || firstRun)
