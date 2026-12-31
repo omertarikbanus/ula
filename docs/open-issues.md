@@ -78,13 +78,14 @@ not part of the repository.
   improved isolated simulation to ~11.1 s but needs a custom collector; defer until the
   collector is the bottleneck.
 
-- **Trunk shape on the GPU:** `simple_model` in `src/rl_env/gpu/env.py` gives the trunk a box whose
-  bottom is 5.7 cm below its centre; the mesh of the CPU model reaches 9.7 cm. A robot falls when its
-  trunk touches the ground, so policies trained on the GPU probably let it sink too low. After 4 m/s
-  downward kicks in the CPU simulator 16 and 44 of 100 robots stay up (`261231_gpufull_s0`, `_s1`),
-  with the box as the only change 88 and 75; `pi_02_0200` 57 and 98. The simplified legs and the
-  missing self-contact changed the score by at most one robot in this test
-  (`data/evaluation/results/contact_*`). Give the GPU's trunk the mesh's lowest points and retrain.
+- **Downward kicks, policies trained on the GPU:** in the CPU simulator 9, 16 and 44 of 100 robots stay
+  up after 4 m/s downward kicks (`261231_gpufull_trunk_s0`, `261231_gpufull_s0`, `_s1`), against 57 for
+  `pi_02_0200`; training kicks end at 3 m/s. The cause is open. The first two runs (`_s0`, `_s1`) had a
+  trunk box that ended 4 cm too high; the third had the real mesh and did not improve. The GPU
+  simulator shows the weakness too (14-31 of 100 against 55), so it is learnt and not a difference
+  between the simulators. Policies that walk lower do worse (31.8 to 32.5 cm), which is only a
+  correlation. `pi_02_0200` was trained on bumps and started with less action noise: a CPU run on
+  flat ground with the GPU's settings would tell whether the GPU matters at all.
 
 ## Controller and estimator
 
