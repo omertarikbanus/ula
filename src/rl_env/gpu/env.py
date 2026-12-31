@@ -20,30 +20,22 @@ OBSERVATIONS = {"v0": 54, "v2": 93, "v3": 105}
 POLICY_TICKS = 5
 
 
-def simple_model(scene):
-    """The scene with capsules in place of the legs' meshes. The robot touches only
-    the floor. Masses and inertias are those of the file. The trunk keeps its mesh:
-    its lowest point decides when the robot has fallen."""
+def robot_model(scene):
+    """The scene, with every mesh and the robot's contacts with itself. Of the lower
+    legs only the foot spheres touch the floor: the calf's mesh encloses the foot and
+    would add up to four contacts to the sphere's one."""
+    FLOOR, ROBOT = 1, 2
     spec = mujoco.MjSpec.from_file(str(scene))
-    capsule = mujoco.mjtGeom.mjGEOM_CAPSULE
-    for body in spec.bodies:
-        if body.name == "go2/base_link_inertia":
-            continue
-        for geom in list(body.geoms):
-            if geom.type == mujoco.mjtGeom.mjGEOM_MESH:
-                spec.delete(geom)
-        if body.name.startswith("go2/hip_"):
-            body.add_geom(type=capsule, fromto=[0, 0, 0, 0, 0, -0.213], size=[0.025, 0, 0])
-        elif body.name.startswith("go2/knee_"):
-            body.add_geom(type=capsule, fromto=[0, 0, 0, 0, 0, -0.213], size=[0.012, 0, 0])
-    for mesh in list(spec.meshes):
-        if mesh.name != "base":
-            spec.delete(mesh)
     for body in spec.bodies[1:]:
         for geom in body.geoms:
-            geom.contype, geom.conaffinity = 1, 0
+            if geom.type == mujoco.mjtGeom.mjGEOM_SPHERE:
+                geom.contype, geom.conaffinity = FLOOR, 0
+            elif body.name.startswith("go2/knee_"):
+                geom.contype, geom.conaffinity = ROBOT, ROBOT
+            else:
+                geom.contype, geom.conaffinity = FLOOR | ROBOT, ROBOT
     for geom in spec.worldbody.geoms:
-        geom.contype, geom.conaffinity = 1, 1
+        geom.contype, geom.conaffinity = FLOOR, FLOOR
     return spec.compile()
 
 
@@ -80,7 +72,7 @@ class GpuEnv:
     def __init__(self, num_envs, device="cuda", *, seed=0, observations="v0", est_leg=False,
                  sim_config=cfg.CONFIG / "envpool_train_ramp123.toml", total_steps=85_000_000,
                  max_steps=1000, jitter_start=True, override=None, library=None, graph=True,
-                 nconmax=24, njmax=96, solver_iterations=None):
+                 nconmax=24, njmax=192, solver_iterations=None):
         self.num_envs = n = num_envs
         self.num_obs = OBSERVATIONS[observations]
         self.device = torch.device(device)
@@ -98,7 +90,7 @@ class GpuEnv:
 
         wp.init()
         self.wp_device = wp.get_device(str(self.device))
-        mj = simple_model(models / "scene.xml")
+        mj = robot_model(models / "scene.xml")
         if solver_iterations:
             mj.opt.iterations = solver_iterations
         self.substeps = round(settings["dt"] / mj.opt.timestep)
