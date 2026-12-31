@@ -495,21 +495,19 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   bool IsDone() override { return done_; }
 
   // Per-episode initial-condition randomisation: base x/y, attitude and joint
-  // angles, drawn uniformly and symmetrically about the state resetEpisode()
-  // just restored. Applied AFTER that call, which rebuilds the modules and
-  // would otherwise wipe anything written earlier.
+  // angles, drawn uniformly and symmetrically about the configured start state
+  // `st`. resetEpisode() calls it before the controller first reads the robot.
   //
   // Deliberately touches NO command: the commanded speed is a separate knob
   // (wbc_init_speed_jitter) on a separate RNG stream. Base z and the body
   // velocities are left alone for initstate.py's reason -- perturbing them
   // changes the stand-up sequence rather than perturbing it.
-  void PerturbInitialState_() {
+  void PerturbInitialState_(SimRobotState& st) {
     auto draw = [this](double half) {
       return half > 0.0 ? std::uniform_real_distribution<double>(
                               -half, half)(pose_gen_)
                         : 0.0;
     };
-    SimRobotState st = runtime_->robotState();
     st.base_pos[0] += draw(init_pos_jitter_);
     st.base_pos[1] += draw(init_pos_jitter_);
 
@@ -545,13 +543,6 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     for (int i = 0; i < 12; ++i) {
       st.q[i] += draw(init_joint_jitter_);
     }
-    runtime_->setRobotState(st);
-    // setRobotState refreshes the driver's sensor caches, but the module-level
-    // state the observation reads was cached by the runtime at the end of
-    // resetEpisode(). One control tick republishes it through the estimator,
-    // so the health check below and the first observation see the perturbed
-    // pose rather than the nominal one.
-    runtime_->stepFrame();
   }
 
   double TerrainHeight_() const {
@@ -639,13 +630,15 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     constexpr int kMaxResetAttempts = 3;
     int reset_attempt = 0;
     for (; reset_attempt < kMaxResetAttempts; ++reset_attempt) {
-      runtime_->resetEpisode();
-      runtime_->setPolicyAction(nullptr, 0);
       // Inside the retry loop on purpose: the health check below then
       // validates the PERTURBED pose, and a retry draws a fresh one.
       if (randomize_init_) {
-        PerturbInitialState_();
+        runtime_->resetEpisode(
+            [this](SimRobotState& st) { PerturbInitialState_(st); });
+      } else {
+        runtime_->resetEpisode();
       }
+      runtime_->setPolicyAction(nullptr, 0);
       last_state_est_ = runtime_->stateEstimate();
       last_gait_schedule_ = runtime_->gaitSchedule();
       ground_ = runtime_->footstepTargets();

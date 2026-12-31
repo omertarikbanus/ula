@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -98,7 +99,9 @@ class RLPipelineRuntime {
 
   bool initialized() const { return initialized_; }
 
-  void resetEpisode();
+  // Starts a new episode. `change` may alter the robot's start state; it is
+  // called before the controller first reads the robot.
+  void resetEpisode(const std::function<void(SimRobotState&)>& change = {});
   void stepFrame();
 
   // Commanded base velocity the policy residual rides on. Set per env by
