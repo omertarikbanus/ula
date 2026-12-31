@@ -128,6 +128,12 @@ class Episodes:
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     args = parse_args(argv)
+    if args.std_min <= 0 or not (args.std_min <= args.std_init <= args.std_max):
+        raise SystemExit("require 0 < --std-min <= --std-init <= --std-max")
+    if args.std_final is not None and not (args.std_min <= args.std_final <= args.std_max):
+        raise SystemExit("require --std-min <= --std-final <= --std-max")
+    if args.learning_rate < 0 or (args.learning_rate_final is not None and args.learning_rate_final < 0):
+        raise SystemExit("learning rates must be non-negative")
     write_run_record(args, argv)
     started = time.perf_counter()
     device = torch.device(args.device)
@@ -155,7 +161,10 @@ def main(argv=None):
     rate_final = final(args.learning_rate_final, args.learning_rate)
     std_final = final(args.std_final, args.std_max)
 
-    with open(args.out / "progress.jsonl", "w") as progress:
+    # Open progress.jsonl on the first completed round so a failure before round 1
+    # leaves no progress file and can be retried under the same run name.
+    progress = None
+    try:
         while (learner.num_timesteps < args.total_timesteps
                and time.perf_counter() - started < args.time_limit):
             sim_s = policy_s = 0.0
@@ -183,6 +192,8 @@ def main(argv=None):
                        kick_limit=env.push_ceiling(), broken_robots=env.check(),
                        terrain_height=env.ground.mean_height() if env.ground else 0.0,
                        **episodes.read(), **stats)
+            if progress is None:
+                progress = open(args.out / "progress.jsonl", "w")
             progress.write(json.dumps(row) + "\n")
             progress.flush()
             ended = ("no episode ended" if not row["episodes"] else
@@ -198,6 +209,9 @@ def main(argv=None):
             if learner.num_timesteps >= next_save:
                 save_sb3(f"{model_path}_ckpt_{learner.num_timesteps}", learner, env)
                 next_save = learner.num_timesteps + args.checkpoint_freq
+    finally:
+        if progress is not None:
+            progress.close()
     save_sb3(model_path, learner, env)
     finish_run_record(args)
 

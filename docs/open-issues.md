@@ -12,6 +12,9 @@ not part of the repository.
   [paper protocol](paper.md#still-undecided). The heading of the MPC gait follows the turn command now, and
   the joint-PD task has a right first observation and noise that differs between seeds, so do not mix new
   cells with old ones.
+- [ ] Retrain family 02 (`pi_02_0200`, `pi_02_0300`) with the noise settings of `pi_02_0101` and
+  repeat with multiple seeds (or settle the same question with multi-seed GPU runs on bumps). Until
+  then it is open whether contact sensing helps on bumps.
 - [ ] Find the cause of the log-server crash after several hundred resets (in `rtrobot`).
 
 ## Go2 readiness

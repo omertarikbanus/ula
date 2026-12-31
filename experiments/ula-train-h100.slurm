@@ -21,11 +21,20 @@ ROOT=${ROOT:-/arf/scratch/$USER/ula}
 WORK=/tmp/ula-${SLURM_JOB_ID:?}    # the node's own disk; TRUBA does not clear it
 RESULT=$ROOT/$RUN.tar.gz           # all that the run leaves on /arf, besides the log
 # A run that failed before its first round may be repeated under the same name.
-if tar -tzf "$RESULT" 2>/dev/null | grep -q progress.jsonl; then echo "error: $RESULT exists" >&2; exit 1; fi
+if tar -tzf "$RESULT" "$RUN/progress.jsonl" >/dev/null 2>&1; then echo "error: $RESULT exists" >&2; exit 1; fi
 mkdir -p "$ROOT/warp" "$WORK/$RUN"
 # After a failure too: pack the run, then clear the node's disk. If packing
-# fails, the run stays there.
-trap 'tar -czf "$RESULT" -C "$WORK" "$RUN" && cd / && rm -rf "/tmp/ula-${SLURM_JOB_ID:?}"' EXIT
+# fails, the run stays there and the job exits nonzero.
+finish() {
+  local rc=$?
+  if tar -czf "$RESULT" -C "$WORK" "$RUN"; then
+    cd / && rm -rf "/tmp/ula-${SLURM_JOB_ID:?}"
+  else
+    rc=1
+  fi
+  exit "$rc"
+}
+trap finish EXIT
 tar -xzf "$HOME/ula-gpu.tgz" -C "$WORK"
 export ULA_COMMIT=$(cat "$WORK/data/gpu/COMMIT") WARP_CACHE_PATH=$ROOT/warp MPLCONFIGDIR=$WORK
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK PYTHONDONTWRITEBYTECODE=1

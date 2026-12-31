@@ -164,8 +164,9 @@ and PPO against stable-baselines3. Without `--gpus all` the parts that need a GP
   loaded foot sinks in by 4 mm instead of 1 mm. This made no difference to the survival of kicks. Do not
   use it for steps with edges: the shins would pass through them.
 - The bumps stay the same for a whole run, with 32 start squares per level, and the robots start on random
-  levels instead of on flat ground. In MuJoCo Warp 3.11 some contacts with bumps are too deep; the robots
-  fall as often as in MuJoCo, but the peaks of the true foot force are higher.
+  levels instead of on flat ground. In MuJoCo Warp 3.11 some contacts with bumps are too deep: the peaks of
+  the true foot force are higher, and on 16 cm bumps the robots fall more often than in MuJoCo
+  ([Open issues](open-issues.md#training-and-environments)), on flat ground and 12 cm bumps as often.
 - The states `noisy_truth` and `truth` only. The obstacle course, history, the privileged critic and
   continuing a run need the CPU trainer.
 - The same seed does not repeat a run exactly.

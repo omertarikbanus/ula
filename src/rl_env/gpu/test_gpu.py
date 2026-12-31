@@ -108,6 +108,12 @@ def test_senses_forces_on_the_cpu():
     forces("cpu")
 
 
+def test_contact_flags_require_v2_or_v3():
+    config = cfg.load_toml(cfg.CONFIG / "envpool_train_ramp123.toml")
+    with pytest.raises(ValueError, match="contact_flags"):
+        cfg.settings(config, env_name="QuadrupedWBC-v0", contact_flags="estimate")
+
+
 def test_kick_score():
     from score import survival
     kicks = [("fwd", 0.1), ("down", 9.0)]

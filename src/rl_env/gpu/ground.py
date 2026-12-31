@@ -45,8 +45,9 @@ class Ground:
         self.heights, starts = bumps(max_height, seed)
         self.step = max_height / (LEVELS - 1)    # m of bump height per level
         self.starts = torch.tensor(starts, dtype=torch.float32, device=device)
+        self.rng = torch.Generator(device).manual_seed(seed)
         # Not from level 0 as on the CPU: 4,096 robots would need 33 M steps to the top.
-        self.level = torch.randint(LEVELS, (num_envs,), device=device)
+        self.level = torch.randint(LEVELS, (num_envs,), device=device, generator=self.rng)
 
     def add_to(self, spec):
         """Bumps on top of the scene's floor, which moves down so that it fills no dip."""
@@ -75,7 +76,7 @@ class Ground:
 
     def move(self, robots):
         """Puts a random start square of its level under each of these robots."""
-        start = self.starts[torch.randint(STARTS, robots.shape, device=robots.device)]
+        start = self.starts[torch.randint(STARTS, robots.shape, device=robots.device, generator=self.rng)]
         self.field[:, self.terrain] = torch.where(
             robots, self.level.to(self.field.dtype), self.field[:, self.terrain])
         self.place[:, self.terrain, :2] = torch.where(
@@ -86,7 +87,9 @@ class Ground:
         costs a level, an episode with at least half the commanded distance lifts one, and past
         the top a random level follows."""
         level = (self.level - fell.long() + (timeout & kept_up).long()).clamp(min=0)
-        self.level = torch.where(level < LEVELS, level, torch.randint_like(level, LEVELS))
+        random_level = torch.randint(LEVELS, level.shape, device=level.device, dtype=level.dtype,
+                                     generator=self.rng)
+        self.level = torch.where(level < LEVELS, level, random_level)
         self.move(fell | timeout)
 
     def mean_height(self):

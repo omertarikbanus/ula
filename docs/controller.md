@@ -53,8 +53,9 @@ actuator via the leg controller's next update. Stand-up commands come from `MdlS
 - Separately, `contact_consistent_estimator_enable` enables `MdlWBIC`'s generalized-momentum
   disturbance observer (CASE 2024). It uses measured joint torques and the floating-base model.
   It estimates per-leg forces; the optional stacked solve separates foot reactions and a body
-  disturbance using scheduled contacts. It uses a double-precision eigensolve of the normal
-  matrix and discards singular directions at or below `1e-3`. The force output is filtered;
+  disturbance using scheduled contacts (`force_observer.hh`). It uses block-eliminated
+  positive-definite Cholesky solves in the controller's precision and drops near-singular legs
+  whose Jacobian volume ratio is at or below `0.005` (`legIsSingular`). The force output is filtered;
   the body estimate has an additional moving average. This path does not select WBIC stance
   contacts. The policy contact flags change the policy input only. `foot_force_source` selects the
   foot force of the bump reflex and the estimated contact flags: `per_leg` (default) or

@@ -139,8 +139,8 @@ Before you submit, try the exact package on the local machine; it holds the libr
 ```bash
 mkdir -p data/tmp/check && tar -xzf data/gpu/ula-gpu.tgz -C data/tmp/check
 docker run --rm -e ULA_COMMIT=check -v $PWD/data/tmp/check:/app -w /app ula:gpu python3 src/training/gpu/train.py \
-  --purpose check --out /tmp/check_s0 --device cpu --num-envs 16 --n-steps 8 --batch-size 64 \
-  --total-timesteps 256 <the options of the run>
+  --purpose check --out /tmp/check_s0 --device cpu --env-name QuadrupedWBC-v3 \
+  --num-envs 16 --n-steps 8 --batch-size 64 --total-timesteps 256 <the options of the run>
 ```
 
 `/arf` counts files, so a job works in its own folder in `/tmp` on the node and

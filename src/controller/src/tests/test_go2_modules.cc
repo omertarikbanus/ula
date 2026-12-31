@@ -52,7 +52,9 @@ struct Motors : MotorHW {
 
 struct Imu : IMUHW {
   imudata_t now;
+  bool ready = true;
   bool getLastReading(unsigned int, imudata_t& out) override {
+    if (!ready) return false;
     out = now;
     return true;
   }
@@ -238,6 +240,17 @@ void testFallDetection() {
   lies.motors.joint[4].pos = NAN;
   lies.run(0.1);
   check(lies.driver.stops == kFall, "fall detection: not if its state is unknown");
+
+  // Before any valid IMU frame arrives, zero joints look 0.448 m tall and level.
+  Go2 waiting;
+  waiting.imu.ready = false;
+  for (int i = 0; i < 12; ++i) waiting.motors.joint[i].pos = 0;
+  waiting.run(1);
+  waiting.imu.ready = true;
+  waiting.stand(0.07);
+  waiting.run(0.1);
+  check(waiting.driver.stops == 0,
+        "fall detection: does not arm before an estimate exists");
 }
 
 // The policy must be shown what it was shown in training: ComputeObservation() of

@@ -154,6 +154,7 @@ CUDA_IMAGE ?= nvidia/cuda:12.6.3-devel-ubuntu24.04
 .PHONY: gpu-headers
 gpu-headers:
 	@mkdir -p data/gpu
+	$(call in_container,bazel fetch @eigen//... @tinyxml2//...)
 	$(call in_container,install -D -m 0644 -t data/gpu/tinyxml2 \$$(bazel info output_base)/external/*tinyxml2/tinyxml2.h \$$(bazel info output_base)/external/*tinyxml2/tinyxml2.cpp)
 	$(call in_container,mkdir -p data/gpu/eigen && cp -rL \$$(bazel info output_base)/external/eigen+/Eigen data/gpu/eigen/)
 

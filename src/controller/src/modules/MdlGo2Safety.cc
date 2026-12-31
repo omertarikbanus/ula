@@ -183,7 +183,8 @@ void MdlGo2Safety::update() {
     // start-up. The counter is leaky (brief dips cost progress instead of
     // restarting it) so the gait bob of the RL posture cannot keep the gate
     // disarmed forever.
-    const bool upright = finite && height > upright_height &&
+    const bool upright = _estimator->hasEstimate() && finite &&
+                         height > upright_height &&
                          std::fabs( roll ) < kUprightTilt &&
                          std::fabs( pitch ) < kUprightTilt;
     _upright_ticks += upright ? 1 : -1;

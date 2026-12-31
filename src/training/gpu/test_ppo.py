@@ -229,6 +229,11 @@ def test_train_script_learns_a_toy_task(tmp_path, monkeypatch):
     assert load_policy(str(out))(np.ones((1, 2), np.float32)).max() < -0.1
     with pytest.raises(FileExistsError):
         train.main(args)
+    for bad in (["--std-final", "0"], ["--std-final", "0.01"], ["--learning-rate", "-1e-5"]):
+        bad_out = tmp_path / f"bad_{bad[1]}"
+        with pytest.raises(SystemExit):
+            train.main(["--purpose", "bad", "--out", str(bad_out), *bad])
+        assert not bad_out.exists()
 
 
 def test_save_sb3(tmp_path):

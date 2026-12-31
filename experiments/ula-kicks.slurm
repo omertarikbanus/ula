@@ -57,7 +57,7 @@ for run in "$@"; do for kick in $KICKS; do echo "$run ${kick%:*} ${kick#*:}"; do
   xargs -P $((AT_ONCE > 0 ? AT_ONCE : 1)) -L 1 --process-slot-var=SLOT bash -c 'one_kick "$@"' _ | sort > survival.txt
 status=$?
 cat survival.txt
-awk '{ sum[$1] += $5; n[$1]++ } END { for (run in n) printf "%s mean of %d kicks: %.1f%%\n", run, n[run], sum[run] / n[run] }' survival.txt
+awk '$5 ~ /%$/ { sum[$1] += $5 + 0; n[$1]++ } END { for (run in n) printf "%s mean of %d kicks: %.1f%%\n", run, n[run], sum[run] / n[run] }' survival.txt
 
-tar -czf "$ROOT/ula-kicks-$SLURM_JOB_ID.tgz" ./*.log -C app data/evaluation/results
-exit $status    # not 0 if a kick failed
+tar -czf "$ROOT/ula-kicks-$SLURM_JOB_ID.tgz" ./*.log -C app data/evaluation/results || status=1
+exit $status    # not 0 if a kick or archiving failed
