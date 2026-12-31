@@ -67,7 +67,8 @@ class TrainingContracts(unittest.TestCase):
             def reset(self, ids):
                 return np.array([[30., 40.]], dtype=np.float32), {}
 
-        adapter = types.SimpleNamespace(venv=Pool(), num_envs=2, actions=np.zeros((2, 1)))
+        adapter = types.SimpleNamespace(venv=Pool(), num_envs=2, actions=np.zeros((2, 1)),
+                                        infos_at_end_only=False)
         obs, _, done, info = vec_adapter.VecAdapter.step_wait(adapter)
         np.testing.assert_array_equal(done, [True, True])
         np.testing.assert_array_equal(info[0]["terminal_observation"], [10, 20])
@@ -92,10 +93,29 @@ class TrainingContracts(unittest.TestCase):
             def reset(self, ids):
                 return np.zeros((1, 2), dtype=np.float32), {}
 
-        adapter = types.SimpleNamespace(venv=Pool(), num_envs=1, actions=np.zeros((1, 1)))
+        adapter = types.SimpleNamespace(venv=Pool(), num_envs=1, actions=np.zeros((1, 1)),
+                                        infos_at_end_only=False)
         _, _, _, info = vec_adapter.VecAdapter.step_wait(adapter)
         self.assertTrue(info[0]["is_timeout"])
         self.assertFalse(info[0]["is_fall"])
+
+    def test_infos_at_end_only_drops_nothing_that_training_reads(self):
+        class Pool:
+            def step(self, actions):  # the first robot reaches the time limit
+                return (np.array([[1., 2.], [3., 4.]], dtype=np.float32), np.ones(2),
+                        np.array([False, False]), np.array([True, False]),
+                        {"time_out": np.array([1, 0]), "terrain_height": np.array([.04, .06])})
+
+            def reset(self, ids):
+                return np.zeros((1, 2), dtype=np.float32), {}
+
+        full, short = (vec_adapter.VecAdapter.step_wait(types.SimpleNamespace(
+            venv=Pool(), num_envs=2, actions=None, infos_at_end_only=only))[-1]
+            for only in (False, True))
+        np.testing.assert_equal(short[0], full[0])
+        self.assertEqual(short[0]["terrain_height"], .04)
+        self.assertTrue(short[0]["TimeLimit.truncated"])
+        self.assertEqual(short[1], {})
 
     def test_privileged_observations_reach_only_the_critic(self):
         observation_space = gym.spaces.Box(

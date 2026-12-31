@@ -472,6 +472,7 @@ def main():
             num_envs=args.num_envs,
             seed=args.seed,
             env_config=env_config,
+            infos_at_end_only=True,
         )
         
         # Monitor raw rewards before normalization; PPO still trains on normalized rewards.
