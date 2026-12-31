@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -75,7 +76,8 @@ class RLPipelineRuntime {
 
   struct Options {
     int env_id = 0;
-    // The run's seed; keys the simulator and estimator noise streams.
+    // The run's seed; keys the simulator and estimator noise and, unless
+    // policy_random_seed is set, the commands.
     unsigned int run_seed = 0;
     Pipeline pipeline = Pipeline::kWbic;
     std::string sim_config_path = "/app/src/controller/config/robots/sim/envpool.toml";
@@ -98,7 +100,9 @@ class RLPipelineRuntime {
 
   bool initialized() const { return initialized_; }
 
-  void resetEpisode();
+  // Starts a new episode. `change` may alter the robot's start state; it is
+  // called before the controller first reads the robot.
+  void resetEpisode(const std::function<void(SimRobotState&)>& change = {});
   void stepFrame();
 
   // Commanded base velocity the policy residual rides on. Set per env by

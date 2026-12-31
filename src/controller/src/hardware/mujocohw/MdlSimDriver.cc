@@ -1375,8 +1375,9 @@ void MdlSimDriver::_integrate(double dt) {
     double current_time = _data->time;
     double target_time = current_time + dt;
 
-    // Step the simulation until we reach the target time
-    while (_data->time < target_time) {
+    // Step the simulation until we reach the target time. The sum of the steps
+    // can miss it by a rounding error, which is not worth another step.
+    while (target_time - _data->time > 1e-9) {
       // Check if we need a smaller timestep for the final step
       double remaining_time = target_time - _data->time;
       if (remaining_time < _model->opt.timestep) {

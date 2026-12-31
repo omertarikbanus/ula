@@ -40,9 +40,13 @@ class VecAdapter(VecEnvWrapper):
     ``info["time_out"]``: EnvPool's ``trunc`` only fires when the step counter
     reaches max_episode_steps, which misses a task that times out on its own
     schedule (QuadrupedPD-v1's randomised first episode length).
+
+    With *infos_at_end_only* the info dictionary of a robot is empty except in
+    the last step of its episode, the only one that training reads.
     """
-    def __init__(self, venv: EnvPool):
+    def __init__(self, venv: EnvPool, infos_at_end_only: bool = False):
         super().__init__(venv)
+        self.infos_at_end_only = infos_at_end_only
 
         # Convert the action space to Gymnasium's Box with float32 (SB3 requires this)
         self.action_space = Box(
@@ -82,6 +86,9 @@ class VecAdapter(VecEnvWrapper):
 
         infos = []
         for i in range(self.num_envs):
+            if self.infos_at_end_only and not dones[i]:
+                infos.append({})
+                continue
             info_i = _per_env_info(info_dict, i)
             is_timeout = bool(dones[i] and time_out[i])
             info_i["TimeLimit.truncated"] = is_timeout

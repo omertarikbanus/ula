@@ -45,8 +45,6 @@ ula::core::ActionConfig defaultActionConfig() {
 
 MdlRLCommandSource::MdlRLCommandSource()
     : Module(RLCOMMANDSOURCE_NAME, 0, MULTI_USER) {
-  std::random_device rd;
-  _policy_rng.seed(rd());
   resetPolicyInputs_();
   _policy_base_desired.body_velocity.setZero();
   _fixed_forces.reset();
@@ -92,8 +90,10 @@ void MdlRLCommandSource::setPolicyActionNormalized(
   _policy_action_count = std::min(count, kMaxPolicyActionDim);
 }
 
-void MdlRLCommandSource::setRandomStream(std::uint64_t stream_id) {
+void MdlRLCommandSource::setRandomStream(std::uint64_t stream_id,
+                                         std::uint32_t run_seed) {
   _policy_random_stream = stream_id;
+  _run_seed = run_seed;
   _policy_seed_initialized = false;
 }
 
@@ -192,17 +192,13 @@ void MdlRLCommandSource::loadConfig_() {
       cfg.getDouble("policy_random_yaw_max", _policy_random_yaw_max));
   _policy_random_seed =
       static_cast<int>(cfg.getInt("policy_random_seed", _policy_random_seed));
-  if (_policy_random_seed >= 0 && !_policy_seed_initialized) {
-    const auto stream_lo = static_cast<std::uint32_t>(_policy_random_stream);
-    const auto stream_hi =
-        static_cast<std::uint32_t>(_policy_random_stream >> 32U);
-    std::seed_seq seed{
-        static_cast<std::uint32_t>(_policy_random_seed), stream_lo, stream_hi};
+  if (!_policy_seed_initialized) {
+    const std::uint32_t key = _policy_random_seed >= 0
+                                  ? static_cast<std::uint32_t>(_policy_random_seed)
+                                  : _run_seed;
+    std::seed_seq seed{key, static_cast<std::uint32_t>(_policy_random_stream),
+                       static_cast<std::uint32_t>(_policy_random_stream >> 32U)};
     _policy_rng.seed(seed);
-    _policy_seed_initialized = true;
-  } else if (_policy_random_seed < 0 && !_policy_seed_initialized) {
-    std::random_device rd;
-    _policy_rng.seed(rd());
     _policy_seed_initialized = true;
   }
   if (_policy_random_velocity_enabled && _mode == Mode::kPolicy) {

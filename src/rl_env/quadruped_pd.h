@@ -206,6 +206,7 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
       std::lock_guard<std::mutex> lock(s_init_mutex);
       quadruped::RLPipelineRuntime::Options rt_opts;
       rt_opts.env_id = env_id_;
+      rt_opts.run_seed = static_cast<unsigned int>(spec.config["seed"_]);
       rt_opts.sim_config_path = sim_config_path_;
       rt_opts.sim_config_overlay = sim_config_overlay_;
       rt_opts.pipeline = quadruped::RLPipelineRuntime::Pipeline::kJointPD;
@@ -255,6 +256,9 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
       st.qd[i] = 0.0;
     }
     runtime_->setRobotState(st);
+    // One tick, so that the estimator and the leg controller have read this
+    // state before the first observation.
+    runtime_->stepFrame();
     // One draw per episode, before the first resample reads it.
     episode_vx_ = fixed_vx_;
     if (fixed_command_ && cmd_vx_jitter_ > 0.0) {
@@ -495,6 +499,12 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
     commands_[2] = std::clamp(0.5 * WrapToPi(commands_[3] - b.heading),
                               static_cast<mjtNum>(-1.0),
                               static_cast<mjtNum>(1.0));
+    // For the log only (MdlRLJointPD's cmd_vel): the policy reads commands_.
+    quadruped::RlDesiredVelocity command;
+    for (int i = 0; i < 3; ++i) {
+      command.body_velocity[i] = static_cast<float>(commands_[i]);
+    }
+    runtime_->setPolicyBaseVelocity(command);
   }
 
   // compute_observations(), noise and clip included.

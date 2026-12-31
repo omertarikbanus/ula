@@ -105,6 +105,6 @@ env = envpool.make("QuadrupedWBC-v3", env_type="gymnasium", num_envs=4,
 - **Permission denied on the host:** the container runs as root, so the files it creates belong to
   root. Take them back with `sudo chown -R $USER: data src/controller/data`.
 - **Port in use:** see [evaluation concurrency](evaluation.md#commands-and-outputs).
-- **Same training seed, different commands:** set `policy_random_seed` under
-  `[rl_command_source]`. Its default `-1` uses `std::random_device`; a fixed seed is
-  mixed with env and episode indices. Record separate force and sensor/truth noise settings.
+- **Different training seeds, same commands:** `policy_random_seed` under `[rl_command_source]`
+  is 0 or more. Its default `-1` means the run's seed; both are mixed with env and episode
+  indices. Record separate force and sensor/truth noise settings.

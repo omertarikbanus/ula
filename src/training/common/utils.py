@@ -19,7 +19,8 @@ from .vec_adapter import VecAdapter
 FIXED_LEARNING_RATE = 1e-5
 
 
-def setup_environment(env_name, num_envs, seed, env_config=None):
+def setup_environment(env_name, num_envs, seed, env_config=None,
+                      infos_at_end_only=False):
     """Set up the environment with proper wrappers."""
     # Create EnvPool environment
     env = envpool.make(
@@ -31,7 +32,7 @@ def setup_environment(env_name, num_envs, seed, env_config=None):
     )
 
     # Apply VecAdapter
-    env = VecAdapter(env)
+    env = VecAdapter(env, infos_at_end_only)
 
     return env
 

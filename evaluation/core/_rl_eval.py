@@ -227,10 +227,15 @@ def _make_env(config_path, overlay, seed, model_path, vecnorm_path, num_envs=1,
 # mean; observation noise, pushes, friction randomisation off) under this
 # harness's protocol: nominal command, one impulse after three phase cycles of
 # the simulator's fallback clock, nominal friction, default pose at rest.
+# With --survival-only all episodes run in one pool, else one robot at a time
+# with a log, for the tracking and effort metrics.
 RSL_TASK_ID = "QuadrupedPD-v1"
 RSL_POLICY_CFG = {"init_noise_std": 1.0, "actor_hidden_dims": [512, 256, 128],
                   "critic_hidden_dims": [512, 256, 128], "activation": "elu"}
 RSL_POLICY_DT = 0.02
+# The log of this task has placeholders for the WBC policy's action and for the
+# contact schedule, not values.
+NOT_LOGGED_BY_PD = [*M.RL_ACTION_KEYS, *(f"contact_duty_{leg}" for leg in M.LEG_SLICES)]
 # Same period as the WBIC arms' nominal gait; invisible to the policy.
 RSL_FALLBACK_PHASE_PERIOD = 0.4
 
@@ -264,16 +269,18 @@ class _RslPolicy:
 class _RslVecEnv:
     """EnvPool QuadrupedPD-v1 with the (obs, reward, done, infos) step contract.
 
-    No auto-reset handling: each env plays one episode and the caller stops
-    reading an env once it finishes.
+    A pool has no auto-reset handling: each env plays one episode and the caller
+    stops reading an env once it finishes. With *traced* (one env) the env is
+    reset after its episode, as VecAdapter does, which closes logs.csv.
     """
 
     INFO_KEYS = ("force_onset", "sim_time", "force_applied", "body_height",
                  "x_velocity", "fall")
 
-    def __init__(self, config_path, overlay, seed, n, speed):
+    def __init__(self, config_path, overlay, seed, n, speed, traced=False):
         import envpool
         import ula_envs  # noqa: F401  (registers the Quadruped* task ids)
+        self._traced = traced
         self._env = envpool.make(
             RSL_TASK_ID, env_type="gymnasium", num_envs=n, seed=seed,
             num_threads=min(n, os.cpu_count() or 1),
@@ -304,7 +311,10 @@ class _RslVecEnv:
         infos = [{k: (np.asarray(info[k][i]) if k == "force_applied"
                       else float(info[k][i])) for k in self.INFO_KEYS}
                  for i in range(n)]
-        return np.asarray(obs), np.asarray(rew), np.logical_or(term, trunc), infos
+        done = np.logical_or(term, trunc)
+        if self._traced and done[0]:
+            obs = self.reset()
+        return np.asarray(obs), np.asarray(rew), done, infos
 
     def close(self):
         self._env.close()
@@ -527,14 +537,11 @@ def main():
 
     if is_rsl_checkpoint(args.model):
         # rsl_rl v1.0.2 consumes the env's scaled observations directly; there
-        # is no normaliser to load. Only the pooled path supports this arm.
+        # is no normaliser to load.
         model_path, vecnorm = args.model, None
         if not os.path.exists(model_path):
             print(f"ERROR: model not found: {model_path}")
             sys.exit(1)
-        if not args.survival_only:
-            print("ERROR: rsl_rl checkpoints are evaluated with --survival-only only")
-            sys.exit(2)
     else:
         model_path = args.model if args.model.endswith(".zip") else args.model + ".zip"
         if not os.path.exists(model_path):
@@ -571,6 +578,15 @@ def main():
         _run_vectorised(args, stub_text, model_path, vecnorm, sw, sf, out_dir)
         return
 
+    def make_env(base, body, seed):
+        if is_rsl_checkpoint(model_path):
+            # The env sets the pose and the speed command itself, so the
+            # initstate lines of *body* have no effect.
+            return _RslPolicy(model_path), _RslVecEnv(
+                base, _rsl_overlay(body), seed, 1, _ref_speed(args), traced=True)
+        return _make_env(base, body, seed, model_path, vecnorm,
+                         terminate_when_unhealthy=False)
+
     try:
         RL_LOG_SRC.unlink(missing_ok=True)
         obs = None
@@ -584,9 +600,7 @@ def main():
                 stub_text.rstrip("\n") + "\n"
                 + "\n".join(I.speed_lines("rl", _ref_speed(args)))
                 + "\n[logserver]\nenabled = true\n")
-            model, env = _make_env(
-                base, body, args.seed, model_path, vecnorm,
-                terminate_when_unhealthy=False)
+            model, env = make_env(base, body, args.seed)
             obs = env.reset()
 
         for ep_i in range(args.runs):
@@ -613,9 +627,7 @@ def main():
                         I.lines_for("rl", episode_seed,
                                     float(args.nominal_speed))) + "\n"
                     + "[logserver]\nenabled = true\n")
-                model, env = _make_env(
-                    base, body, episode_seed, model_path, vecnorm,
-                    terminate_when_unhealthy=False)
+                model, env = make_env(base, body, episode_seed)
                 obs = env.reset()
             ep_reward, ep_steps, done = 0.0, 0, False
             while not done:
@@ -648,6 +660,8 @@ def main():
             if ep_steps < EVALUATION_MAX_STEPS and m["survival_time"] < M.T_EVAL - M.WINDOW_TOL:
                 m["survived"] = 0
             _validate(m, global_i + 1)
+            if is_rsl_checkpoint(model_path):
+                m.update(dict.fromkeys(NOT_LOGGED_BY_PD, float("nan")))
             m["episode"] = global_i + 1
             all_metrics.append(m)
             # Archive a subset trace (with the RL action) for the first few eps.

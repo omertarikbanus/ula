@@ -40,7 +40,11 @@ void MdlFootstepPlanner::deactivate() {}
 void MdlFootstepPlanner::update() {
   resolveModules_();
 
-  if (!_gait_scheduler || !_leg_controller_module || !_state_estimator) {
+  // In EnvPool this module runs before the leg controller and the estimator, so
+  // on the first tick neither has read the robot yet: a swing planned then would
+  // start at the world's origin.
+  if (!_gait_scheduler || !_leg_controller_module || !_state_estimator ||
+      !_state_estimator->hasEstimate()) {
     _has_targets = false;
     return;
   }

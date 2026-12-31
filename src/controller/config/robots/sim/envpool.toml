@@ -107,9 +107,9 @@ policy_base_velocity = [0.0, 0.0, 0.0]
 #   abs(vy) <= base_vy_cap + policy_linear_limit
 #   abs(yaw) <= base_yaw_cap + policy_yaw_limit
 # with base caps from sampled ranges (or policy_base_velocity when sampling is off).
-# A nonnegative seed is mixed with the environment id and episode number, so
-# the experiment is replayable while workers and resets receive distinct
-# commands. A negative seed initializes each module from std::random_device.
+# The seed is mixed with the environment id and episode number, so a run is
+# replayable while workers and resets receive distinct commands. A negative
+# seed means the run's seed; a nonnegative one gives every run the same commands.
 policy_random_velocity_enabled = true
 policy_random_vx_min = -0.5
 policy_random_vx_max = 2.7

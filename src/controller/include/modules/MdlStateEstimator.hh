@@ -56,6 +56,8 @@ class MdlStateEstimator : public rtcore::Module {
 
   const StateEstimate<float>& getCheetahStateEstimate() const { return _cheetahEstimate; }
   StateEstimate<float>* getCheetahStateEstimateHandle() { return &_cheetahEstimate; }
+  // False until the first update() with a sensor reading.
+  bool hasEstimate() const { return !_needsInitialization; }
   void setContactOverride(const Vec4<float>& contact);
   void clearContactOverride();
   void resetEstimatorState();

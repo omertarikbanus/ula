@@ -1,4 +1,5 @@
 """Unit tests for evaluation/core/_rl_eval.py."""
+import base64
 import csv
 import json
 import sys
@@ -8,7 +9,9 @@ import numpy as np
 import pytest
 
 from evaluation.core import _rl_eval
+from evaluation.core import initstate as I
 from evaluation.core import metrics as M
+from evaluation.core.forces import ForceSpec
 
 
 def _write_manifest(directory, payload):
@@ -124,3 +127,30 @@ def test_rsl_env_is_commanded_at_the_requested_speed(monkeypatch):
         make=lambda task, **kw: seen.update(kw)))
     _rl_eval._RslVecEnv("cfg.toml", "", 0, 1, 0.5)
     assert seen["pd_command_vx"] == 0.5
+
+
+def test_a_joint_pd_checkpoint_gives_every_journal_metric(tmp_path, monkeypatch):
+    """One traced episode of a .pt policy whose weights are all zero: it stands."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("ula_envs")
+    monkeypatch.syspath_prepend("/app/third-party/rsl_rl")
+    modules = pytest.importorskip("rsl_rl.modules")
+    policy = modules.ActorCritic(48, 48, 12, **_rl_eval.RSL_POLICY_CFG)
+    state = {name: torch.zeros_like(w) for name, w in policy.state_dict().items()}
+    torch.save({"model_state_dict": state}, tmp_path / "model.pt")
+    stub = ForceSpec(disturbance="velocity", direction="left", push_velocity=0.5).to_rl_stub(
+        base_config="envpool_train_rudin.toml")
+    monkeypatch.setattr(sys, "argv", [
+        "_rl_eval.py", "--stub-b64", base64.b64encode(stub.encode()).decode(),
+        "--runs", "1", "--model", str(tmp_path / "model.pt"), "--out", str(tmp_path)])
+    _rl_eval.main()
+
+    with open(tmp_path / "summary.csv", newline="") as f:
+        row = next(csv.DictReader(f))
+    assert M.nonfinite_required_journal_metrics(row) == []
+    # The log holds the policy's own command: this robot's speed, not the nominal
+    # one, and the yaw rate that corrects its heading.
+    trace = M.load_rows(tmp_path / "trace_run01.csv")[-100:]
+    speed, yaw_rate = ({float(r[M.COL_CMD_VEL_PD.format(i)]) for r in trace} for i in (0, 2))
+    assert len(speed) == 1 and 0 < abs(speed.pop() - I.NOMINAL_SPEED) <= I.SPEED
+    assert len(yaw_rate) > 1

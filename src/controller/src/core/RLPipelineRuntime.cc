@@ -145,7 +145,8 @@ void RLPipelineRuntime::shutdown() {
   initialized_ = false;
 }
 
-void RLPipelineRuntime::resetEpisode() {
+void RLPipelineRuntime::resetEpisode(
+    const std::function<void(SimRobotState&)>& change) {
   std::lock_guard<std::mutex> lock(g_runtime_exec_mutex);
   if (disabled_) {
     return;
@@ -155,6 +156,11 @@ void RLPipelineRuntime::resetEpisode() {
   // Stop local streaming first to avoid clients reading stale var layouts.
   shutdownLocalLogging();
   resetSimulation();
+  if (change) {
+    SimRobotState state = robotState();
+    change(state);
+    setRobotState(state);
+  }
   ++command_episode_;
   resetModules();
   // Prime-frame logs belong to the new episode.  Clear the persistent debug
@@ -416,7 +422,7 @@ void RLPipelineRuntime::createPipelineModules_() {
   const std::uint64_t command_stream =
       (command_episode_ << 32U) |
       static_cast<std::uint32_t>(options_.env_id);
-  rl_command_source_->setRandomStream(command_stream);
+  rl_command_source_->setRandomStream(command_stream, options_.run_seed);
   module_manager_.addModule(rl_command_source_, 1, 0, kOrderRlCommandSource);
   module_manager_.activateModule(rl_command_source_);
 
