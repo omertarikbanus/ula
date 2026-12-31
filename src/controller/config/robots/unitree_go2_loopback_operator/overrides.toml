@@ -31,13 +31,16 @@ joint_offsets = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 # max_* clamp the RL command line (MdlRLPolicy). fall_* and deadman are
 # enforced by MdlGo2Safety (audit B3): once the robot has been upright for
 # 0.5 s, a violation latches the driver estop and every command becomes
-# damping. fall_height sits between the collapsed pose (~0.12 m) and the
-# RL gait (~0.20 m). The deadman comes from the F710 operator input.
+# damping. The heights are those of the trunk over its lowest foot: 0.06 m
+# lying, 0.14 to 0.16 m in the RL gait (fall_height_policy) and 0.27 m or
+# more standing and in the MPC gait (fall_height).
+# The deadman comes from the F710 operator input.
 max_vx = 0.8
 max_vy = 0.5
 max_wz = 1.0
 fall_roll = 0.8
 fall_height = 0.15
+fall_height_policy = 0.10
 fall_pitch = 1.0
 deadman_required = true          # the F710 deadman (R1) is held by the feeder
 

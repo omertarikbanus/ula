@@ -13,10 +13,12 @@
 #include "hardware/IMUHW.hh"
 #include "hardware/MotorHW.hh"
 #include "modules/MdlControlParams.hh"
+#include "modules/MdlGo2Safety.hh"
 #include "modules/MdlLegController.hh"
 #include "modules/MdlStateEstimator.hh"
 #include "rtcore/ClockHW.hh"
 #include "rtcore/ModuleManager.hh"
+#include "supervisor/SupervisorStates.hh"
 
 namespace {
 
@@ -56,13 +58,27 @@ struct Clock : rtcore::ClockHW {
   void waitPeriod() override { now += _period; }
 };
 
+// In the driver's place: remembers why it was asked to stop the robot.
+struct Driver : rtcore::Module, quadruped::EstopLatch {
+  uint32_t stops = 0;
+  Driver() : Module("MdlUnitreeDriver", 0, MULTI_USER) {}
+  void latchEstop(uint32_t flags) override { stops |= flags; }
+  void init() override {}
+  void uninit() override {}
+  void activate() override {}
+  void deactivate() override {}
+  void update() override {}
+};
+
 struct Go2 {
   Motors motors;
   Imu imu;
   Clock clock;
+  Driver driver;
   quadruped::MdlControlParams params;
   quadruped::MdlLegController legs;
   quadruped::MdlStateEstimator estimator;
+  quadruped::MdlGo2Safety safety;
   rtcore::ModuleManager manager;
 
   Go2() {
@@ -80,16 +96,16 @@ urdf_path = "src/controller/models/go2/go2.urdf"
     manager.finalizeConfig();
     manager.setStepPeriod(2000);
     int order = 0;
-    for (rtcore::Module* module :
-         std::initializer_list<rtcore::Module*>{&params, &legs, &estimator}) {
+    for (rtcore::Module* module : std::initializer_list<rtcore::Module*>{
+             &params, &legs, &estimator, &safety, &driver}) {
       manager.addModule(module, 1, 0, order++);
       manager.activateModule(module);
     }
   }
 
-  // The feet under the hips, at this height below them (links of 0.213 m).
+  // The feet at this height below the hips (links of 0.213 and 0.235 m).
   void stand(double height) {
-    const double bend = std::acos(height / 0.426);
+    const double bend = std::acos(height / 0.448);
     for (int i = 0; i < 12; ++i) {
       motors.joint[i].pos = i % 3 == 0 ? 0 : i % 3 == 1 ? -bend : 2 * bend;
     }
@@ -125,9 +141,65 @@ void testBadFirstReading() {
         "estimator: a first reading that is not a number leaves nothing behind");
 }
 
+// A policy has no gait schedule. The filter must trust no foot then, whatever
+// gait ran before.
+void testContactsOfPolicy() {
+  Go2 robot;
+  robot.estimator.setContactOverride({1, 0, 0, 1});
+  robot.run(0.01);
+  quadruped::RLLocomotionState policy;
+  policy.setModules(&robot.params, nullptr, &robot.estimator, &robot.legs,
+                    nullptr, nullptr);
+  policy.onEnter();
+  robot.run(0.01);
+  check(robot.estimator.getCheetahStateEstimate().contactEstimate ==
+            Vec4<float>::Ones(),
+        "estimator: a policy does not inherit the contacts of the gait before");
+}
+
+// In the mode of the deployed policy. In the loopback simulator it walks with the
+// trunk 0.14 to 0.16 m over the lowest foot; a robot that lies there reads 0.06 m.
+void testFallDetection() {
+  using quadruped::estop::kFall;
+  Go2 collapses;
+  collapses.run(1);
+  collapses.stand(0.14);
+  collapses.run(1);
+  check(collapses.driver.stops == 0, "fall detection: a robot that walks low goes on");
+  collapses.stand(0.07);
+  collapses.run(0.1);
+  check(collapses.driver.stops == kFall, "fall detection: stops one that collapses");
+
+  // The other gaits stand at 0.27 m or more.
+  Go2 crouches;
+  crouches.params.setControlMode(quadruped::ControlMode::kLocomotion);
+  crouches.stand(0.3);
+  crouches.run(1);
+  crouches.stand(0.12);
+  crouches.run(0.1);
+  check(crouches.driver.stops == kFall, "fall detection: with the MPC a crouch is a fall");
+
+  Go2 tips;
+  tips.stand(0.14);
+  tips.run(1);
+  tips.turn(1, 0, 0);
+  tips.run(0.1);
+  check(tips.driver.stops == kFall, "fall detection: stops one that tips over");
+
+  Go2 lies;
+  lies.stand(0.07);
+  lies.run(1);
+  check(lies.driver.stops == 0, "fall detection: one that lies at the start may stand up");
+  lies.motors.joint[4].pos = NAN;
+  lies.run(0.1);
+  check(lies.driver.stops == kFall, "fall detection: not if its state is unknown");
+}
+
 }  // namespace
 
 int main() {
   testBadFirstReading();
+  testContactsOfPolicy();
+  testFallDetection();
   return g_failures == 0 ? 0 : 1;
 }

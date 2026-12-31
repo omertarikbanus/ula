@@ -454,6 +454,7 @@ cc_test(
     deps = [
         ":headers",
         ":rl_modules",
+        ":supervisor",
         "@rtrobot//:rtcore",
     ],
 )

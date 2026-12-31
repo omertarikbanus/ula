@@ -5,7 +5,9 @@
 #ifndef QUADRUPED_MDLSTATEESTIMATOR_HH
 #define QUADRUPED_MDLSTATEESTIMATOR_HH
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <random>
 #include <memory>
 #include <cstdint>
@@ -56,6 +58,17 @@ class MdlStateEstimator : public rtcore::Module {
 
   const StateEstimate<float>& getCheetahStateEstimate() const { return _cheetahEstimate; }
   StateEstimate<float>* getCheetahStateEstimateHandle() { return &_cheetahEstimate; }
+  // Height of the trunk over its lowest foot in m, from the joint angles and the
+  // IMU alone, so it does not drift. Not finite if one of these is not.
+  float heightOverFeet() const {
+    float lowest = 0.0f;
+    for (const Vec3<float>& foot : _footBody) {
+      const float z = _estimate.rBody.col(2).dot(foot);  // col(2) is world up
+      if (!std::isfinite(z)) return z;
+      lowest = std::min(lowest, z);
+    }
+    return -lowest;
+  }
   void setContactOverride(const Vec4<float>& contact);
   void clearContactOverride();
   void resetEstimatorState();

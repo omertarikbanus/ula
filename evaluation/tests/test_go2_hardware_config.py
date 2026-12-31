@@ -173,8 +173,8 @@ def test_go2_safety_parity():
     deliberately -- there is no remote in loopback."""
     real = section(variant_config(ROBOT_REAL), "go2_safety")
     loop = section(variant_config(ROBOT_LOOP), "go2_safety")
-    for key in ("fall_roll", "fall_pitch", "fall_height", "max_vx",
-                "max_vy", "max_wz"):
+    for key in ("fall_roll", "fall_pitch", "fall_height",
+                "fall_height_policy", "max_vx", "max_vy", "max_wz"):
         assert key in real, f"unitree_go2 missing [go2_safety] {key}"
         assert key in loop, f"loopback missing [go2_safety] {key}"
         assert real[key] == loop[key], f"[go2_safety] {key} diverged"

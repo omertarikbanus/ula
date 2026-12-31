@@ -239,6 +239,10 @@ def robot_stage(out, display, name, extra_config, duration, shots=(),
                and "Unable to find robot element" not in log,
                f"ran {ran_s:.1f}s, exit={p.returncode}, "
                f"errors={log.count('[EE]')}")
+        armed = "fall detection armed" in log
+        fall = "fall detected" in log
+        record(name, "fall_detection", armed and not fall,
+               f"armed={armed}, fall detected={fall}")
         text = open(os.path.join(out, f"{name}_probe.log")).read()
         # Upright = level AND above 0.17 m (collapsed: 0.11-0.12 m; the RL
         # gait walks at ~0.20 m): a collapsed Go2 also lies level (|w|~1),

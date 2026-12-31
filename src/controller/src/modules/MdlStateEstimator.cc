@@ -131,6 +131,9 @@ void MdlStateEstimator::update() {
         const auto mode = toControlMode(params->control_mode);
         if (mode == ControlMode::kPassive) {
           _contactPhase = Vec4<float>::Constant(0.5f);
+        } else if (mode == ControlMode::kRlLocomotion) {
+          // No gait schedule tells which feet stand: trust none of them.
+          _contactPhase = Vec4<float>::Ones();
         }
       }
     }
