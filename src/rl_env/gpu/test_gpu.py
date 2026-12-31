@@ -11,7 +11,8 @@ import numpy as np
 import pytest
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path[:0] = [str(Path(__file__).resolve().parents[k] / part)
+                for k, part in ((1, ""), (2, "training/gpu"))]
 from gpu.env import GpuEnv, cfg, robot_model, wp
 
 ROBOTS = 32
@@ -105,6 +106,14 @@ def test_lands_on_stretched_legs_on_the_cpu():
 
 def test_senses_forces_on_the_cpu():
     forces("cpu")
+
+
+def test_kick_score():
+    from kicks import survival
+    kicks = [("fwd", 0.1), ("down", 9.0)]
+    result = survival(lambda obs: torch.zeros((len(obs), 25)), {}, kicks=kicks, robots=8,
+                      seconds=0.5, device="cpu")
+    assert result == {"fwd_0.1": 100, "down_9": 0}
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="no GPU")

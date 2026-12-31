@@ -31,7 +31,8 @@ export ULA_COMMIT=$(cat "$WORK/data/gpu/COMMIT") WARP_CACHE_PATH=$ROOT/warp MPLC
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK PYTHONDONTWRITEBYTECODE=1
 
 echo "node: $(hostname), GPU $SLURM_JOB_GPUS, commit: $ULA_COMMIT"
-apptainer exec --nv --no-home --bind "$ROOT" --bind "$WORK" --pwd "$WORK" "$HOME/images/ula-gpu.sif" \
-  python -u src/training/gpu/train.py --out "$WORK/$RUN" --env-name QuadrupedWBC-v3 --obs-blocks est_leg \
+PYTHON=(apptainer exec --nv --no-home --bind "$ROOT" --bind "$WORK" --pwd "$WORK" "$HOME/images/ula-gpu.sif" python -u)
+"${PYTHON[@]}" src/training/gpu/train.py --out "$WORK/$RUN" --env-name QuadrupedWBC-v3 --obs-blocks est_leg \
   --num-envs 4096 --n-steps 32 --batch-size 4096 --learning-rate 4e-5 \
   --std-init 0.30 --std-max 0.30 --ent-coef 0.05 --total-timesteps 85000000 "$@"
+"${PYTHON[@]}" src/training/gpu/kicks.py "$WORK/$RUN" --robots "${KICK_ROBOTS:-512}"
