@@ -131,25 +131,43 @@ The options are those of the CPU trainer; [Observations](environments.md#observa
 | `--obs-blocks true_foot`, `--contact-flags truth` | The simulator's own values, as the upper limit |
 
 Train from scratch when you switch a block on: in the normalisation of an old policy an input that was
-always zero has almost no spread, so any force lands on its limit.
+always zero has almost no spread, so any force lands on its limit. For bumps add
+`--terrain-max-height 0.16`; every robot has a level from flat ground to 16 cm, as in the CPU
+[environment](environments.md#rewards-termination-and-terrain).
+
+### Score a policy
+
+```bash
+docker run --rm --gpus all --user $(id -u):$(id -g) -e HOME=/tmp -v $PWD:/app -w /app ula:gpu \
+  python3 src/training/gpu/score.py data/<run>
+```
+
+About a minute per policy, for those of the CPU trainer too. It prints how many robots stay up after one
+kick of 3 or 4 m/s in each direction, how many fall in 10 s on flat ground, 12 cm and 16 cm bumps with
+random kicks, and writes `score.json`. The kicks agree with `evaluation/run.py` within about ten points
+per direction. Results for a paper come from `evaluation/`.
 
 ### Checks
 
 ```bash
-docker run --rm --gpus all -v $PWD:/app -w /app ula:gpu python3 -m pytest --confcutdir=src/rl_env/gpu src/rl_env/gpu/test_gpu.py
-docker run --rm --gpus all -v $PWD:/app -w /app ula:gpu python3 -m pytest --confcutdir=src/training/gpu src/training/gpu/test_ppo.py
+docker run --rm --gpus all -v $PWD:/app -w /app ula:gpu python3 -m pytest --confcutdir=src/rl_env/gpu src/rl_env/gpu
+docker run --rm --gpus all -v $PWD:/app -w /app ula:gpu python3 -m pytest --confcutdir=src/training/gpu src/training/gpu
 ```
 
 They check walking, flight, forces and contacts, the GPU build of the robot library against its CPU build,
 and PPO against stable-baselines3. Without `--gpus all` the parts that need a GPU are skipped.
+`test_ground.py` checks the bumps on the CPU.
 
 ### Differences from the CPU environment
 
 - Of the lower legs only the foot spheres touch the floor, and the meshes' hulls have 128 corners. A
   loaded foot sinks in by 4 mm instead of 1 mm. This made no difference to the survival of kicks. Do not
   use it for steps with edges: the shins would pass through them.
-- Flat ground and the states `noisy_truth` and `truth` only. Bumps, the course, history, the privileged
-  critic and continuing a run need the CPU trainer.
+- The bumps stay the same for a whole run, with 32 start squares per level, and the robots start on random
+  levels instead of on flat ground. In MuJoCo Warp 3.11 some contacts with bumps are too deep; the robots
+  fall as often as in MuJoCo, but the peaks of the true foot force are higher.
+- The states `noisy_truth` and `truth` only. The obstacle course, history, the privileged critic and
+  continuing a run need the CPU trainer.
 - The same seed does not repeat a run exactly.
 
 ## Common errors
@@ -158,5 +176,5 @@ and PPO against stable-baselines3. Without `--gpus all` the parts that need a GP
   at most one variant. Pass a nonempty purpose.
 - **Continuation starts fresh:** confirm the expected ZIP exists and `--force-new` is absent.
   Preserve and check the matching normalization pickle as well.
-- **Same seed, different commands:** pin the separate command RNG as shown in
+- **Different seeds, same commands:** a config sets `policy_random_seed`, see
   [Getting started](getting-started.md#common-errors).

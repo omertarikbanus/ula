@@ -174,6 +174,7 @@ class PointEnv:
     """Points that drift away from the origin and fall beyond 2; the policy pushes them back."""
 
     num_obs = num_actions = 2
+    ground = None
 
     def __init__(self, num_envs, device, seed, **options):
         self.num_envs = num_envs

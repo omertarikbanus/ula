@@ -16,7 +16,7 @@ Expect the task dimensions and an `OK` check for finite observations and rewards
 | `QuadrupedWBC-v3` | 105 | 25 | Same; also allows `est_leg` |
 | `QuadrupedPD-v1` | 48 | 12 | 20 ms (10 × 2 ms) / timeout after step 1,000 |
 
-The first three also run on a GPU, on flat ground: see [Training](training.md#on-the-gpu).
+The first three also run on a GPU, on flat ground and bumps: see [Training](training.md#on-the-gpu).
 
 Indices are zero-based and inclusive. In all tables the leg order is FR, FL, RR, RL
 (RR/RL are also called HR/HL). Joint order in each leg is abduction, hip/thigh, knee/calf.
