@@ -279,10 +279,11 @@ int ula_batch_sense(void* handle, const float* qpos, const float* qvel,
 
 // End of a policy step: reward, end of episode, observation. contact_force: world
 // frame, 15 numbers per robot, the floor's force on the four lower legs and then
-// the force of all contacts on the trunk.
+// the force of all contacts on the trunk. kept_up: whether the robot has covered at
+// least half the commanded distance, for the ground's levels.
 int ula_batch_finish(void* handle, const float* action, int actions,
                      const float* contact_force, float* obs, float* reward,
-                     bool* fell, bool* timeout, void* stream) {
+                     bool* fell, bool* timeout, bool* kept_up, void* stream) {
   const Batch& b = *static_cast<Batch*>(handle);
   const Settings* s = b.shared;
   Robot* robots = b.robots;
@@ -293,6 +294,7 @@ int ula_batch_finish(void* handle, const float* action, int actions,
     senseContacts(*s, r, force);
     fell[i] = judge(*s, r, action + actions * i, actions, trunk, reward[i]);
     timeout[i] = !fell[i] && r.steps >= r.time_limit;
+    kept_up[i] = keptUp(*s, r);
     observe(*s, r, obs + s->observations * i);
   });
 }

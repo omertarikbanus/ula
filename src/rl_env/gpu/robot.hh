@@ -422,6 +422,13 @@ ULA_HD inline void observe(const Settings& s, const Robot& r, float* out) {
   }
 }
 
+// Whether the robot has covered at least half the commanded distance since its start.
+ULA_HD inline bool keptUp(const Settings& s, const Robot& r) {
+  const Vec2<float> walked =
+      r.estimate.position.head<2>() - s.start_position.head<2>();
+  return walked.norm() >= 0.5f * r.command.head<2>().norm() * s.dt * r.ticks;
+}
+
 // Reward of the policy step that has just ended. Returns true if the robot fell.
 ULA_HD inline bool judge(const Settings& s, Robot& r, const float* action,
                          int actions, float trunk_force, float& reward) {

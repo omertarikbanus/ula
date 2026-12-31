@@ -13,9 +13,10 @@ name (`data/<name>/`, `RUN.md` there).
   change that needs retraining (controller, reward, physics); `mm` is the
   minor version, raised for a retrain of the same code (another seed or
   hyperparameters).
-- **platform**, the version's first digit: `0` for ULA; `1`-`9` for ula-gpu
-  runs by hardware, `1` CPU, `2` an A100, `3` a T4. `pi_00_3100` is
-  `pi_00_0100`'s code and recipe trained by ula-gpu on a T4.
+- **platform**, the version's first digit: `0` for ULA's CPU trainer, `4` for
+  its GPU trainer on an H100; `1`-`3` for the former ula-gpu by hardware, `1`
+  CPU, `2` an A100, `3` a T4. `pi_00_3100` is `pi_00_0100`'s code and recipe
+  trained by ula-gpu on a T4.
 
 ## Families
 

@@ -24,7 +24,7 @@ class RobotBatch:
         lib.ula_batch_control.argtypes = [P, P, I, C.c_float, P, P]
         lib.ula_batch_torque.argtypes = [P] * 5
         lib.ula_batch_sense.argtypes = [P] * 4
-        lib.ula_batch_finish.argtypes = [P, P, I] + [P] * 6
+        lib.ula_batch_finish.argtypes = [P, P, I] + [P] * 7
         lib.ula_batch_commands.argtypes = [P] * 3
         values = [np.atleast_1d(np.asarray(v, dtype=np.float64)) for v in settings.values()]
         counts = np.array([len(v) for v in values], dtype=np.int32)

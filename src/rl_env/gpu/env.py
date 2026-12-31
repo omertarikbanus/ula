@@ -1,8 +1,8 @@
 # Copyright (C) 2026 Ömer Tarık Banuş
 """Thousands of robots with the policy's controller, in MuJoCo Warp.
 
-The same task as QuadrupedWBC of ula_envs, on flat ground. Everything stays on
-one device; on the CPU it runs too, slowly, for tests.
+The same task as QuadrupedWBC of ula_envs, on flat ground or on bumps (ground.py).
+Everything stays on one device; on the CPU it runs too, slowly, for tests.
 """
 import time
 from pathlib import Path
@@ -12,15 +12,17 @@ import mujoco
 import mujoco_warp as mjw
 import torch
 import warp as wp
+from mujoco_warp._src.types import OverflowType
 
 from . import config as cfg
 from .batch import RobotBatch
+from .ground import Ground
 
 LIBRARY = cfg.REPO / "data/gpu"
 POLICY_TICKS = 5
 
 
-def robot_model(scene):
+def robot_model(scene, ground=None):
     """The scene, with every mesh and the robot's contacts with itself. Of the lower
     legs only the foot spheres touch the floor: the calf's mesh encloses the foot and
     would add up to four contacts to the sphere's one. The convex hulls get 128
@@ -37,9 +39,14 @@ def robot_model(scene):
                 geom.contype, geom.conaffinity = ROBOT, ROBOT
             else:
                 geom.contype, geom.conaffinity = FLOOR | ROBOT, ROBOT
+    if ground:
+        ground.add_to(spec)
     for geom in spec.worldbody.geoms:
         geom.contype, geom.conaffinity = FLOOR, FLOOR
-    return spec.compile()
+    model = spec.compile()
+    if ground:
+        ground.fill(model)
+    return model
 
 
 @wp.kernel(enable_backward=False)
@@ -88,7 +95,7 @@ class GpuEnv:
     num_actions = 25
 
     def __init__(self, num_envs, device="cuda", *, seed=0, env_name="QuadrupedWBC-v0",
-                 obs_blocks="", contact_flags="schedule",
+                 obs_blocks="", contact_flags="schedule", terrain_max_height=0.0,
                  sim_config=cfg.CONFIG / "envpool_train_ramp123.toml", total_steps=85_000_000,
                  max_steps=1000, jitter_start=True, stagger=False, override=None, library=None,
                  graph=True,
@@ -111,7 +118,10 @@ class GpuEnv:
 
         wp.init()
         self.wp_device = wp.get_device(str(self.device))
-        mj = robot_model(models / "scene.xml")
+        # Per-robot bumps up to this height (m, peak to peak); 0: the flat floor.
+        self.ground = (Ground(terrain_max_height, n, seed, self.device)
+                       if terrain_max_height else None)
+        mj = robot_model(models / "scene.xml", self.ground)
         if solver_iterations:
             mj.opt.iterations = solver_iterations
         self.substeps = round(settings["dt"] / mj.opt.timestep)
@@ -129,6 +139,8 @@ class GpuEnv:
             self.data = d = mjw.make_data(mj, nworld=n, nconmax=nconmax, njmax=njmax)
             self.force = wp.zeros((n, 15), dtype=float)
             self.part = wp.array(part, dtype=int)
+            if self.ground:
+                self.ground.attach(mj, self.model, d)
         self.qpos, self.qvel = wp.to_torch(d.qpos), wp.to_torch(d.qvel)
         self.ctrl, self.warmstart = wp.to_torch(d.ctrl), wp.to_torch(d.qacc_warmstart)
         self.contact_force = wp.to_torch(self.force)
@@ -137,6 +149,7 @@ class GpuEnv:
         self.reward = torch.zeros(n, device=self.device)
         self.fell = torch.zeros(n, dtype=torch.bool, device=self.device)
         self.timeout = torch.zeros(n, dtype=torch.bool, device=self.device)
+        self.kept_up = torch.zeros(n, dtype=torch.bool, device=self.device)
         self.broken = torch.zeros((), dtype=torch.long, device=self.device)
         self.graph, self.use_graph = None, graph and self.device.type == "cuda"
         self.stream = torch.cuda.Stream(self.device) if self.device.type == "cuda" else None
@@ -193,7 +206,10 @@ class GpuEnv:
         """Stops if contacts were lost: a list of the simulator was too short. Returns
         how many robots had a state that is not finite since the last call. They
         count as fallen."""
-        overflow = int(wp.to_torch(self.data.overflow).max())
+        # A trunk flat on bumps touches more than the 50 triangles Warp looks at. It has
+        # fallen anyway, so that flag does not count.
+        lists = ~int(OverflowType.HFIELD)
+        overflow = int((wp.to_torch(self.data.overflow) & lists).max())
         if overflow:
             raise RuntimeError(f"MuJoCo Warp lost contacts (overflow bits {overflow}): "
                                "raise nconmax or njmax")
@@ -236,10 +252,12 @@ class GpuEnv:
         def finish(count):
             self._forces()
             self.robots.call("finish", actions, count, self.contact_force, self.final_obs,
-                             self.reward, self.fell, self.timeout)
+                             self.reward, self.fell, self.timeout, self.kept_up)
             self.obs.copy_(self.final_obs)
             finite = self.qpos.isfinite().all(1) & self.qvel.isfinite().all(1)
             self.broken += (~finite).sum()
+            if self.ground:
+                self.ground.next_episode(self.fell, self.timeout, self.kept_up)
             self.robots.call("start", self.fell | self.timeout, self.qpos, self.qvel,
                              self.warmstart, self.obs)
 

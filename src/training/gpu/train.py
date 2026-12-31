@@ -46,6 +46,8 @@ def parse_args(argv):
                         help="force blocks of v2 and v3 to observe: " + ", ".join(BLOCKS))
     parser.add_argument("--contact-flags", default="schedule", choices=CONTACT_FLAGS,
                         help="source of the four contact inputs")
+    parser.add_argument("--terrain-max-height", type=float, default=0.0, metavar="M",
+                        help="bumps up to this height, with a level per robot (default 0: flat)")
     parser.add_argument("--sim-config", type=Path, metavar="TOML",
                         help="simulation settings instead of envpool_train_ramp123.toml")
     parser.add_argument("--n-steps", type=int, default=32, help="steps per robot and round")
@@ -139,6 +141,7 @@ def main(argv=None):
     options = {"sim_config": args.sim_config} if args.sim_config else {}
     env = GpuEnv(args.num_envs, device, seed=args.seed, env_name=args.env_name,
                  obs_blocks=args.obs_blocks, contact_flags=args.contact_flags, stagger=True,
+                 terrain_max_height=args.terrain_max_height,
                  total_steps=args.ramp_steps or args.total_timesteps, **options)
     learner = Learner(env.num_envs, env.num_obs, env.num_actions, device, n_steps=args.n_steps,
                       learning_rate=args.learning_rate, batch_size=args.batch_size,
@@ -178,6 +181,7 @@ def main(argv=None):
                        steps_per_s=args.n_steps * env.num_envs / (end - round_start),
                        sim_s=sim_s, policy_s=policy_s, update_s=end - now,
                        kick_limit=env.push_ceiling(), broken_robots=env.check(),
+                       terrain_height=env.ground.mean_height() if env.ground else 0.0,
                        **episodes.read(), **stats)
             progress.write(json.dumps(row) + "\n")
             progress.flush()
@@ -188,6 +192,7 @@ def main(argv=None):
                   "policy {policy_s:.2f} s, update {update_s:.2f} s | "
                   "kicks to {kick_limit:g} m/s | ".format(**row) + ended
                   + (" | {broken_robots} BROKEN ROBOTS".format(**row) if row["broken_robots"] else "")
+                  + (" | bumps {terrain_height:.3f} m".format(**row) if env.ground else "")
                   + " | std {std:.3f} | KL {kl:.4f}".format(**row), flush=True)
 
             if learner.num_timesteps >= next_save:

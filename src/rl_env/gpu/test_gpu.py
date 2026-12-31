@@ -109,7 +109,7 @@ def test_senses_forces_on_the_cpu():
 
 
 def test_kick_score():
-    from kicks import survival
+    from score import survival
     kicks = [("fwd", 0.1), ("down", 9.0)]
     result = survival(lambda obs: torch.zeros((len(obs), 25)), {}, kicks=kicks, robots=8,
                       seconds=0.5, device="cpu")
