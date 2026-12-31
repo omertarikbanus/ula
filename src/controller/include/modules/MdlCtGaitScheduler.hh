@@ -30,7 +30,6 @@ class MdlCtGaitScheduler : public rtcore::Module {
   void setPhaseDelta(float delta);
   bool hasSchedule() const { return _has_schedule; }
   const GaitSchedule& gaitSchedule() const { return _last_schedule; }
-  const Vec4<float>& contactPhase() const { return _contact_phase_vec; }
 
  private:
   void reset_();
@@ -40,7 +39,6 @@ class MdlCtGaitScheduler : public rtcore::Module {
   float _phase_delta_input = ula::core::kDefaultPhaseDelta;
   bool _has_schedule = false;
   GaitSchedule _last_schedule{};
-  Vec4<float> _contact_phase_vec = Vec4<float>::Zero();
 
   float control_dt_{0.002f};
   ula::core::GaitState state_{};

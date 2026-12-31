@@ -63,7 +63,6 @@ void MdlCtGaitScheduler::update() {
   for (int leg = 0; leg < ula::core::kLegs; ++leg) {
     contact_phase[leg] = schedule.contact_state[leg];
   }
-  _contact_phase_vec = contact_phase;
   if (_state_estimator) {
     _state_estimator->setContactOverride(contact_phase);
   }
@@ -79,7 +78,6 @@ void MdlCtGaitScheduler::reset_() {
   _phase_delta_input = ula::core::kDefaultPhaseDelta;
   _has_schedule = false;
   _last_schedule = GaitSchedule{};
-  _contact_phase_vec.setZero();
 }
 
 }  // namespace quadruped

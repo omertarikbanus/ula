@@ -73,7 +73,6 @@ class MdlStateEstimator : public rtcore::Module {
   }
   void setContactOverride(const Vec4<float>& contact);
   void clearContactOverride();
-  void resetEstimatorState();
 
  private:
   void _loadConfig();
@@ -126,8 +125,7 @@ class MdlStateEstimator : public rtcore::Module {
   Vec4<float> _contactProb = Vec4<float>::Zero();  // from the observer's Fz
   bool _useContactProbability = false;  // [state_estimator] kf_use_contact_probability
   // True until the estimate has been seeded from live sensor data; set by
-  // init() and resetEstimatorState(), cleared on the first update() that has
-  // a valid IMU reading.
+  // init(), cleared on the first update() that has a valid IMU reading.
   bool _needsInitialization = true;
 
   MotorHW::state_t _jointState[12];

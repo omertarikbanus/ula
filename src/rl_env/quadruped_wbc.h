@@ -50,9 +50,6 @@ namespace mujoco_gym {
 struct RLConstants {
   static constexpr int kNumLegs = 4;
   static constexpr int kActionDim = 25;
-  // The gait phase delta is the last of the 25 actions; the optional swing
-  // height (swing_height_action) follows it.
-  static constexpr int kPhaseDeltaIdx = kActionDim - 1;
   static constexpr int kActorObservationDim = 54;
   // v2: the 54 inputs, then est_foot (12), est_body (3), torque (12) and
   // true_foot (12), in that order.

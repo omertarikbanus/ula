@@ -30,7 +30,6 @@ cc_library(
         [
             "include/**/*.h",
             "include/**/*.hh",
-            "include/**/*.hpp",
         ],
         exclude = [
             "include/controllers/mpc/**",

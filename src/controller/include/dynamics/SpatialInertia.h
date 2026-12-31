@@ -88,24 +88,10 @@ class SpatialInertia {
    */
   const Mat6<T>& getMatrix() const { return _inertia; }
 
-  void setMatrix(const Mat6<T>& mat) { _inertia = mat; }
-
-  void addMatrix(const Mat6<T>& mat) { _inertia += mat; }
-
   /*!
    * Get mass
    */
   T getMass() { return _inertia(5, 5); }
-
-  /*!
-   * Get center of mass location
-   */
-  Vec3<T> getCOM() {
-    T m = getMass();
-    Mat3<T> mcSkew = _inertia.template topRightCorner<3, 3>();
-    Vec3<T> com = matToSkewVec(mcSkew) / m;
-    return com;
-  }
 
   /*!
    * Get 3x3 rotational inertia

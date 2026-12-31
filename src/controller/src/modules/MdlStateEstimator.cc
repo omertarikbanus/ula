@@ -492,35 +492,4 @@ void MdlStateEstimator::clearContactOverride() {
   _has_contact_override = false;
 }
 
-void MdlStateEstimator::resetEstimatorState() {
-  _has_contact_override = false;
-  _cheetahContactOverride.setZero();
-  _haveImuData = false;
-
-  _estimate = StateEstimate<float>{};
-  _estimate.orientation << 1.f, 0.f, 0.f, 0.f;
-
-  _imuOrientation = Quat<double>(1, 0, 0, 0);
-  _gyro.setZero();
-  _accelerometer.setZero();
-
-  for (int leg = 0; leg < ula::core::kLegs; ++leg) {
-    _footBody[leg].setZero();
-    _footVelocity[leg].setZero();
-  }
-  _contactPhase = Vec4<float>::Ones();
-  _contactProb.setZero();
-  _cheetahEstimate = StateEstimate<float>{};
-
-  _clearFilter();
-  if (_contactObserver) _contactObserver->reset();
-  // Re-seed from the (post-reset) robot state on the next update() with
-  // live sensors.
-  _needsInitialization = true;
-
-  _applyCheaterState();
-  _updateCheetahEstimate();
-  _updateLogBuffers();
-}
-
 }  // namespace quadruped

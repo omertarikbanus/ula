@@ -222,8 +222,6 @@ void* ula_batch_create(const char* urdf, int size, unsigned long long seed,
 
 void ula_batch_delete(void* handle) { delete static_cast<Batch*>(handle); }
 
-int ula_batch_robot_bytes() { return static_cast<int>(sizeof(Robot)); }
-
 // Starts an episode where mask is true (everywhere if it is null) and writes
 // the first observation of those robots.
 int ula_batch_start(void* handle, const bool* mask, float* qpos, float* qvel,

@@ -29,12 +29,6 @@ using quadruped::FootstepTargets;
 using quadruped::GaitSchedule;
 using quadruped::StateEstimate;
 
-// The number type of the quadratic program. float needs a base weight well
-// below 10,000 (see solveWholeBody); training uses 50.
-#ifndef ULA_GPU_QP_TYPE
-#define ULA_GPU_QP_TYPE float
-#endif
-
 // Same for all robots.
 struct Settings {
   core::RobotModel<float> model;
@@ -305,7 +299,9 @@ ULA_HD inline void controlTick(const Settings& s, Robot& r, const float* action,
   core::WholeBodyOutput<float> output;
   const bool have_dynamics = core::computeDynamics<float>(s.model, state, dynamics);
   const bool valid = have_dynamics &&
-                     core::solveWholeBody<float, ULA_GPU_QP_TYPE>(
+                     // float is enough for the quadratic program with a base weight
+                     // well below 10,000 (see solveWholeBody); training uses 50.
+                     core::solveWholeBody<float, float>(
                          s.whole_body, state, dynamics, targets, output);
   if (valid) {
     core::applyKneeFloor<float>(s.whole_body.knee_lower_limit, state.q, output);
