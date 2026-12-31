@@ -103,7 +103,8 @@ refuses to overwrite a populated run directory. Reproduce both stages for a pape
 
 `src/rl_env/gpu` holds the WBC robots of `QuadrupedWBC-v0`, `v2` and `v3` in MuJoCo Warp, and
 `src/training/gpu` the same PPO in PyTorch. Controller, reward, fall rule and observation are the
-code of the CPU environment; the robot's meshes are a box and capsules that touch only the floor.
+code of the CPU environment. The robot touches only the floor, with the trunk's mesh and with capsules
+for the legs.
 
 ```bash
 make gpu-library    # robot library, built in the CUDA image; needs no GPU

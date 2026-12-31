@@ -6,11 +6,13 @@
 import sys
 from pathlib import Path
 
+import mujoco
+import numpy as np
 import pytest
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gpu.env import GpuEnv
+from gpu.env import GpuEnv, cfg, simple_model
 
 ROBOTS = 32
 
@@ -28,6 +30,24 @@ def walk(device):
     assert falls == 0
     assert ((env.qpos[:, 2] > 0.28) & (env.qpos[:, 2] < 0.38)).all()
     assert env.qvel[:, 0].mean() > 0.2    # commands are 0.5 m/s on average
+
+
+def test_trunk_meets_the_floor_as_in_the_full_model():
+    scene = str(cfg.REPO / "src/controller/models/go2/scene.xml")
+    models = mujoco.MjModel.from_xml_path(scene), simple_model(scene)
+    random = np.random.default_rng(0)
+    for _ in range(50):
+        roll, pitch = random.uniform(-0.8, 0.8), random.uniform(-1.0, 1.0)
+        depths = []
+        for model in models:
+            data = mujoco.MjData(model)
+            data.qpos[2] = 0.05
+            mujoco.mju_euler2Quat(data.qpos[3:7], [roll, pitch, 0], "xyz")
+            mujoco.mj_forward(model, data)
+            trunk = model.body("go2/base_link_inertia").id
+            depths.append(min(c.dist for c in data.contact
+                              if set(model.geom_bodyid[c.geom]) == {0, trunk}))
+        assert abs(depths[0] - depths[1]) < 1e-6
 
 
 def test_walks_on_the_cpu():

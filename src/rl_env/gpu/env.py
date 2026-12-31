@@ -21,22 +21,24 @@ POLICY_TICKS = 5
 
 
 def simple_model(scene):
-    """The scene with boxes and capsules in place of the robot's meshes, which
-    touch only the floor. Masses and inertias are those of the file."""
+    """The scene with capsules in place of the legs' meshes. The robot touches only
+    the floor. Masses and inertias are those of the file. The trunk keeps its mesh:
+    its lowest point decides when the robot has fallen."""
     spec = mujoco.MjSpec.from_file(str(scene))
-    capsule, box = mujoco.mjtGeom.mjGEOM_CAPSULE, mujoco.mjtGeom.mjGEOM_BOX
+    capsule = mujoco.mjtGeom.mjGEOM_CAPSULE
     for body in spec.bodies:
+        if body.name == "go2/base_link_inertia":
+            continue
         for geom in list(body.geoms):
             if geom.type == mujoco.mjtGeom.mjGEOM_MESH:
                 spec.delete(geom)
-        if body.name == "go2/base_link_inertia":
-            body.add_geom(name="go2/trunk", type=box, size=[0.1881, 0.04675, 0.057])
-        elif body.name.startswith("go2/hip_"):
+        if body.name.startswith("go2/hip_"):
             body.add_geom(type=capsule, fromto=[0, 0, 0, 0, 0, -0.213], size=[0.025, 0, 0])
         elif body.name.startswith("go2/knee_"):
             body.add_geom(type=capsule, fromto=[0, 0, 0, 0, 0, -0.213], size=[0.012, 0, 0])
     for mesh in list(spec.meshes):
-        spec.delete(mesh)
+        if mesh.name != "base":
+            spec.delete(mesh)
     for body in spec.bodies[1:]:
         for geom in body.geoms:
             geom.contype, geom.conaffinity = 1, 0
