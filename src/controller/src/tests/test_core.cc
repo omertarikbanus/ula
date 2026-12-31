@@ -216,6 +216,22 @@ void testJointCommand() {
   }
 }
 
+// A force that starts suddenly: after 1 / cutoff seconds 1 - 1/e of it must show.
+void testForceObserver() {
+  Check rise{"force observer: time constant is 1 / cutoff [share]", 1e-9};
+  const auto s = robot(0);
+  const auto d = dynamicsAt(s);  // at rest without torque the input is gravity
+  for (const int ticks : {2, 5, 10}) {
+    core::ForceObserverState<double> memory;
+    for (int k = 0; k < ticks; ++k) {
+      core::updateForceObserver<double>(memory, s, d, Vec12<double>::Zero(),
+                                        1 / (0.002 * ticks), 0.002);
+    }
+    rise((memory.tau_d - (1 - std::exp(-1.0)) * d.gravity).norm() /
+         d.gravity.norm());
+  }
+}
+
 void testSwing() {
   Check ends{"swing: starts and ends where it should [m]", 1e-5};
   const Vec3<float> start(0, 0.1f, 0.02f), end(0.2f, 0, 0.05f);
@@ -291,6 +307,7 @@ int main() {
   testDynamics();
   testWholeBody();
   testJointCommand();
+  testForceObserver();
   testSwing();
   testGaitAndFilter("at the origin", {0, 0, 0});
   testGaitAndFilter("100 m away", {100, -100, 0});

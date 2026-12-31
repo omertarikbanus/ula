@@ -80,7 +80,6 @@ cc_library(
 cc_library(
     name = "estimators",
     srcs = [
-        "src/estimators/DisturbanceEstimator.cc",
         "src/estimators/MomentumContactObserver.cc",
     ],
     deps = [

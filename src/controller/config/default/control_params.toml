@@ -50,8 +50,8 @@ contact_consistent_stacked_solve_enable = true
 #   "per_leg"   - from each leg's own joints.
 #   "foot_body" - from the stacked solve, which is then always on.
 foot_force_source = "per_leg"
-# Momentum-observer cut-off of that estimator, rad/s.
-contact_consistent_cut_off_freq = 500.0
+# Cut-off of that estimator's momentum observer, rad/s: a time constant of 4.4 ms.
+force_observer_cutoff = 229.34
 # Blends contact_prob into the KF foot trust. Needs contact_observer_enable.
 kf_use_contact_probability = false
 # Where the controller's base state comes from:

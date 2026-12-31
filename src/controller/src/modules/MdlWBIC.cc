@@ -30,11 +30,11 @@ void MdlWBIC::init() {
   _prev_contact_state = Vec4<float>::Ones();
   _disturbance_enable = false;
   _disturbance_stacked_solve = true;
-  _disturbance_cut_off_freq = 500.0f;
+  _force_observer_cutoff = 229.34f;
   _foot_body_force = false;
   _model.reset();
   _observer = {};
-  _disturbance = {};
+  _external_forces = {};
   _zeroForces();
   std::fill(std::begin(_measured_torque), std::end(_measured_torque), 0.0f);
 
@@ -44,8 +44,8 @@ void MdlWBIC::init() {
         se_config.getBool("contact_consistent_estimator_enable", false);
     _disturbance_stacked_solve =
         se_config.getBool("contact_consistent_stacked_solve_enable", true);
-    _disturbance_cut_off_freq = static_cast<float>(se_config.getDouble(
-        "contact_consistent_cut_off_freq", _disturbance_cut_off_freq));
+    _force_observer_cutoff = static_cast<float>(
+        se_config.getDouble("force_observer_cutoff", _force_observer_cutoff));
     const std::string source =
         se_config.getString("foot_force_source", "per_leg");
     if (source == "foot_body") {
@@ -221,13 +221,12 @@ void MdlWBIC::_estimateForces(const core::RobotState<float>& state,
   const float dt =
       static_cast<float>(_control_params->controlParams()->controller_dt);
   core::updateForceObserver<float>(_observer, state, *dynamics, torque,
-                                   _disturbance_cut_off_freq, dt);
+                                   _force_observer_cutoff, dt);
   if (_disturbance_stacked_solve) {
-    const Eigen::Matrix<float, 15, 1> force = _disturbance.solve(
-        state, *dynamics, _observer.tau_d, torque, contact_state);
-    std::copy_n(force.data(), 12, _dist_foot_force);
-    std::copy_n(force.data() + 12, 3, _dist_body_force);
-    std::copy_n(_disturbance.jointAcc().data(), 12, _dist_joint_acc);
+    core::updateExternalForces<float>(_external_forces, state, *dynamics,
+                                      _observer.tau_d, torque, contact_state,
+                                      _dist_foot_force, _dist_body_force);
+    std::copy_n(_external_forces.joint_acceleration.data(), 12, _dist_joint_acc);
   }
   for (int leg = 0; leg < 4; ++leg) {
     const Vec3<float> force =

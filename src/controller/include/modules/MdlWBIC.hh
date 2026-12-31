@@ -16,7 +16,6 @@
 #include "control/core/force_observer.hh"
 #include "control/core/whole_body.hh"
 #include "controllers/LegController.h"
-#include "estimators/DisturbanceEstimator.hh"
 #include "estimators/StateEstimatorTypes.hh"
 #include "rtcore/LogServer.hh"
 #include "rtcore/Module.hh"
@@ -97,7 +96,7 @@ class MdlWBIC : public rtcore::Module {
   StateEstimate<float> _last_state{};
   std::optional<ula::core::RobotModel<float>> _model;
   ula::core::ForceObserverState<float> _observer;
-  ula::core::DisturbanceEstimator<float> _disturbance;
+  ula::core::ExternalForceState<float> _external_forces;
   LocomotionCtrlData<float> _wbcData{};
   bool _has_command = false;
   float _floating_base_weight = 250.0f;
@@ -110,7 +109,7 @@ class MdlWBIC : public rtcore::Module {
   // the momentum observer and the per-leg forces run; the foot and body forces
   // and the joint accelerations stay zero.
   bool _disturbance_stacked_solve = true;
-  float _disturbance_cut_off_freq = 500.0f;  // rad/s
+  float _force_observer_cutoff = 229.34f;  // rad/s
   // [state_estimator] foot_force_source is "foot_body"; turns the stacked solve
   // on.
   bool _foot_body_force = false;

@@ -3,10 +3,12 @@
  */
 
 // The contact-consistent disturbance estimator (Ozden et al., CASE 2024;
-// ula::core::DisturbanceEstimator) against the model's own dynamics:
-//  - the body-centre Jacobian built in the estimator against the columns of
-//    the model's foot Jacobian for the base's linear velocity;
-//  - a static stance with known foot forces and four feet in contact.
+// control/core/force_observer.hh) against the model's own dynamics:
+//  - the columns of the foot Jacobian for the base's linear velocity;
+//  - a static stance with known foot forces and four feet in contact;
+//  - one solve against the paper's stacked system, solved as one large
+//    least-squares problem;
+//  - a leg whose force does not follow from its torques.
 
 #include <Eigen/QR>
 #include <Eigen/SVD>
@@ -20,7 +22,6 @@
 #include "control/core/force_observer.hh"
 #include "dynamics/ParseURDFtoQuadruped.h"
 #include "dynamics/Quadruped.h"
-#include "estimators/DisturbanceEstimator.hh"
 #include "math/orientation_tools.h"
 
 using ula::core::Dynamics;
@@ -104,177 +105,169 @@ void testStaticStance() {
   }
 
   ula::core::ForceObserverState<double> observer;
-  ula::core::DisturbanceEstimator<double> estimator;
-  DVec<double> est;
+  ula::core::ExternalForceState<double> filter;
+  float foot[12], body[3];
   for (int k = 0; k < 2000; ++k) {
     ula::core::updateForceObserver<double>(observer, state, dynamics, tau, 500, 0.002);
-    est = estimator.solve(state, dynamics, observer.tau_d, tau, Vec4<double>::Ones());
+    ula::core::updateExternalForces<double>(filter, state, dynamics, observer.tau_d, tau,
+                                            Vec4<double>::Ones(), foot, body);
   }
 
   double foot_err = 0, fz_sum = 0;
   for (int leg = 0; leg < 4; ++leg) {
-    foot_err = std::max(foot_err, (est.segment<3>(3 * leg) - f.segment<3>(3 * leg)).norm());
-    fz_sum += est(3 * leg + 2);
-    std::cout << "     leg " << leg << " est " << est.segment<3>(3 * leg).transpose()
+    const Vec3<double> est(foot[3 * leg], foot[3 * leg + 1], foot[3 * leg + 2]);
+    foot_err = std::max(foot_err, (est - f.segment<3>(3 * leg)).norm());
+    fz_sum += est[2];
+    std::cout << "     leg " << leg << " est " << est.transpose()
               << "  true " << f.segment<3>(3 * leg).transpose() << std::endl;
   }
-  std::cout << "     body force est " << est.tail<3>().transpose() << std::endl;
+  const Vec3<double> body_est(body[0], body[1], body[2]);
+  std::cout << "     body force est " << body_est.transpose() << std::endl;
   const double weight = grav(5);  // base z row of g = m g in body coordinates
-  check(std::abs(fz_sum + est(14) - weight) < 0.02 * weight,
+  check(std::abs(fz_sum + body_est[2] - weight) < 0.02 * weight,
         "static: sum foot Fz + body Fz vs weight " + std::to_string(weight),
-        fz_sum + est(14));
+        fz_sum + body_est[2]);
   check(foot_err < 0.05 * weight / 4, "static: max foot force error [N]", foot_err);
-  check(est.tail<3>().norm() < 0.02 * weight, "static: body force [N]",
-        est.tail<3>().norm());
-  check(estimator.jointAcc().norm() < 1e-3, "static: joint acc",
-        estimator.jointAcc().norm());
+  check(body_est.norm() < 0.02 * weight, "static: body force [N]", body_est.norm());
+  check(filter.joint_acceleration.norm() < 1e-3, "static: joint acc",
+        filter.joint_acceleration.norm());
 }
 
-void buildAugmentedSystem(float knee, DMat<float>& A_con,
-                          DVec<float>& Tau_con) {
-  bool ok = false;
-  Quadruped<float> quad = ParseURDFtoQuadruped<float>(
-      "src/controller/models/go2/go2.urdf", RobotType::MINI_CHEETAH, &ok);
-  if (!ok) std::exit(2);
-
-  const RobotState<double> sd = stance(knee);
-  const RobotState<float> s{sd.orientation.cast<float>(), sd.position.cast<float>(),
-                            sd.omega_body.cast<float>(), sd.v_body.cast<float>(),
-                            sd.q.cast<float>(), sd.qd.cast<float>()};
-  const Dynamics<float> d = dynamicsAt(quad, s);
-
-  const DMat<float> A = d.mass;
-  const DMat<float> Ainv = A.inverse();
-  const DVec<float> grav = d.gravity;
-  const DVec<float> cori = d.coriolis;
-
-  D3Mat<float> Jc_centre = D3Mat<float>::Zero(3, 18);
-  Jc_centre.block(0, 3, 3, 3) =
+// Eq. (21) as the paper writes it, for the 18 forces (moment and force on the
+// base, then the feet; world frame) and the 12 joint accelerations. Returns the
+// smallest singular value; the solution is that of minimum norm, with singular
+// values up to 0.001 taken as zero.
+double solveStacked(const RobotState<double>& s, const Dynamics<double>& d,
+                    const Vec18<double>& tau_d, const Vec12<double>& torque,
+                    const Vec18<double>& v_dot, const Vec4<double>& contact,
+                    Eigen::VectorXd& x) {
+  const Mat3<double> to_world =
       ori::quaternionToRotationMatrix(s.orientation).transpose();
-  DMat<float> Jc_body = DMat<float>::Zero(6, 18);
-  Jc_body.block(0, 0, 3, 3) = Jc_centre.block(0, 3, 3, 3);
-  Jc_body.block(3, 0, 3, 18) = Jc_centre;
-
-  DMat<float> JC_bar(18, 18);
-  JC_bar << Jc_body, d.foot_jacobian[0], d.foot_jacobian[1], d.foot_jacobian[2],
-      d.foot_jacobian[3];
-
-  DMat<float> A_sub = DMat<float>::Zero(12, 18);
-  DVec<float> Tau_sub = DVec<float>::Zero(12);
-  DVec<float> est_tau = DVec<float>::Zero(18);
-  est_tau.tail(12) = grav.tail(12);
+  Mat18<double> J = Mat18<double>::Zero();
+  J.block<3, 3>(0, 0) = J.block<3, 3>(3, 3) = to_world;
+  int contacts = 0;
   for (int leg = 0; leg < 4; ++leg) {
-    const D3Mat<float>& Jc_foot = d.foot_jacobian[leg];
-    A_sub.block(leg * 3, 0, 3, 18) = Jc_foot * Ainv * JC_bar.transpose();
-    Tau_sub.block(leg * 3, 0, 3, 1) = -Jc_foot * Ainv * (est_tau - cori - grav);
+    J.block<3, 18>(6 + 3 * leg, 0) = d.foot_jacobian[leg];
+    if (contact[leg] > 0) ++contacts;
   }
-
-  A_con = DMat<float>::Zero(60, 30);
-  A_con.block(0, 0, 18, 18) = JC_bar.transpose();
-  A_con.block(18, 0, 12, 18) = A_sub;
-  A_con.block(30, 0, 18, 18) = -JC_bar.transpose();
-  A_con.block(30, 18, 18, 12) = A.block(0, 6, 18, 12);
-  A_con.block(48, 18, 12, 12).setIdentity();
-
-  DVec<float> tau_del = DVec<float>::LinSpaced(18, -5.f, 5.f);
-  DVec<float> Est_qddot = Ainv * ((tau_del + est_tau) - grav - cori);
-  Tau_con = DVec<float>::Zero(60);
-  Tau_con.block(0, 0, 18, 1) = tau_del;
-  Tau_con.block(18, 0, 12, 1) = Tau_sub;
-  Tau_con.block(30, 0, 18, 1) =
-      est_tau - cori - grav - A.block(0, 0, 18, 6) * Est_qddot.block(0, 0, 6, 1);
-  Tau_con.block(48, 0, 12, 1) = Est_qddot.block(6, 0, 12, 1);
+  Vec18<double> drive = -d.coriolis - d.gravity;
+  drive.tail<12>() += torque;
+  const int sub = 3 * contacts;
+  Eigen::MatrixXd A = Eigen::MatrixXd::Zero(48 + sub, 30);
+  Eigen::VectorXd b = Eigen::VectorXd::Zero(48 + sub);
+  A.block(0, 0, 18, 18) = J.transpose();
+  b.head(18) = tau_d;
+  int row = 18;
+  for (int leg = 0; leg < 4; ++leg) {
+    if (!(contact[leg] > 0)) continue;
+    const Eigen::Matrix<double, 3, 18> P = d.foot_jacobian[leg] * d.mass_inverse;
+    A.block(row, 0, 3, 18) = P * J.transpose();
+    b.segment(row, 3) = -P * drive - d.foot_bias[leg];
+    row += 3;
+  }
+  A.block(row, 0, 18, 18) = -J.transpose();
+  A.block(row, 18, 18, 12) = d.mass.rightCols<12>();
+  b.segment(row, 18) = drive - d.mass.leftCols<6>() * v_dot.head<6>();
+  A.block(row + 18, 18, 12, 12).setIdentity();
+  b.tail(12) = v_dot.tail<12>();
+  Eigen::JacobiSVD<Eigen::MatrixXd> svd(A, Eigen::ComputeThinU | Eigen::ComputeThinV);
+  svd.setThreshold(0.001 / svd.singularValues()(0));
+  x = svd.solve(b);
+  return svd.singularValues()(29);
 }
 
-void testDisturbanceSolveAgreement() {
-  constexpr double kCutoff = 0.001;
-  // Float singular values can shift by ~few * eps_f * sigma_max (~1e-6);
-  // skip a case only if a singular value falls within this band of 0.001.
-  constexpr double kRoundingBand = 5e-6;
-  constexpr double kRelTol = 1e-3;
-
-  auto compare_one = [&](const DMat<float>& A, const DVec<float>& b,
-                         bool& skipped, double& smin_out) -> double {
-    Eigen::JacobiSVD<DMat<float>> svd(A, Eigen::ComputeThinU | Eigen::ComputeThinV);
-    const DVec<float>& sv = svd.singularValues();
-    smin_out = sv(sv.size() - 1);
-    skipped = false;
-    for (int i = 0; i < sv.size(); ++i) {
-      if (std::abs(static_cast<double>(sv(i)) - kCutoff) <= kRoundingBand) {
-        skipped = true;
-        return 0.0;
-      }
-    }
-    svd.setThreshold(kCutoff / sv(0));
-    const DVec<float> x_ref = svd.solve(b);
-    const DVec<float> x_sol =
-        ula::core::DisturbanceEstimator<float>::solveDisturbanceSystem(A, b);
-    const double denom = std::max(1e-12, static_cast<double>(x_ref.norm()));
-    return static_cast<double>((x_sol - x_ref).norm()) / denom;
-  };
-
-  for (const auto& [label, knee] :
-       std::vector<std::pair<std::string, float>>{
-           {"typical standing (knee=-1.5)", -1.5f},
-           {"nearly straight knee (knee=-0.02)", -0.02f}}) {
-    DMat<float> A_con;
-    DVec<float> Tau_con;
-    buildAugmentedSystem(knee, A_con, Tau_con);
-    bool skipped = false;
-    double smin = 0.0;
-    const double rel = compare_one(A_con, Tau_con, skipped, smin);
-    if (skipped) {
-      std::cout << "skip solve vs SVD " << label
-                << ": singular value within float rounding of 0.001 (smin="
-                << smin << ")" << std::endl;
-    } else {
-      check(rel <= kRelTol,
-            "solve vs SVD " + label + " (smin=" +
-                std::to_string(smin) + ", rel err)",
-            rel);
-    }
+template <class T>
+double relativeError(const RobotState<double>& s, const Vec18<double>& tau_d, const Vec12<double>& torque,
+                     const Vec18<double>& v_dot, const Vec4<double>& contact,
+                     const Eigen::VectorXd& x) {
+  static const Quadruped<T> quad = [] {
+    bool ok = false;
+    Quadruped<T> q = ParseURDFtoQuadruped<T>("src/controller/models/go2/go2.urdf",
+                                             RobotType::MINI_CHEETAH, &ok);
+    if (!ok) std::exit(2);
+    return q;
+  }();
+  const RobotState<T> state{s.orientation.cast<T>(), s.position.cast<T>(),
+                            s.omega_body.cast<T>(),  s.v_body.cast<T>(),
+                            s.q.cast<T>(),           s.qd.cast<T>()};
+  const Dynamics<T> dynamics = dynamicsAt(quad, state);
+  const auto out = ula::core::contactConsistentForces<T>(
+      state, dynamics, tau_d.cast<T>(), torque.cast<T>(), v_dot.cast<T>(),
+      contact.cast<T>());
+  Eigen::VectorXd ours(27), theirs(27);
+  for (int leg = 0; leg < 4; ++leg) {
+    ours.segment<3>(3 * leg) = out.foot[leg].template cast<double>();
   }
+  ours.segment<3>(12) = out.body.template cast<double>();
+  ours.tail<12>() = out.joint_acceleration.template cast<double>();
+  theirs << x.segment<12>(6), x.segment<3>(3), x.tail<12>();
+  return (ours.head<15>() - theirs.head<15>()).norm() / theirs.head<15>().norm() +
+         (ours.tail<12>() - theirs.tail<12>()).norm() / theirs.tail<12>().norm();
+}
 
+// Random states with the feet below the hips, every set of feet on the ground.
+void testAgainstStackedSystem() {
   std::mt19937 rng(2);
-  std::normal_distribution<double> normal(0.0, 1.0);
-  std::uniform_real_distribution<double> uniform(0.0, 1.0);
-  constexpr int kRows = 60, kCols = 30, kTrials = 25;
-  for (double smin_target : {0.0, 1e-5, 3e-4, 6e-4, 9e-4, 1.5e-3, 1e-2}) {
-    double worst = 0.0;
-    int skipped_count = 0;
-    for (int t = 0; t < kTrials; ++t) {
-      Eigen::MatrixXd Ud = Eigen::MatrixXd::NullaryExpr(
-          kRows, kCols, [&]() { return normal(rng); });
-      Ud = Eigen::HouseholderQR<Eigen::MatrixXd>(Ud).householderQ() *
-           Eigen::MatrixXd::Identity(kRows, kCols);
-      Eigen::MatrixXd Vd = Eigen::MatrixXd::NullaryExpr(
-          kCols, kCols, [&]() { return normal(rng); });
-      Vd = Eigen::HouseholderQR<Eigen::MatrixXd>(Vd).householderQ();
-      Eigen::VectorXd s(kCols);
-      for (int i = 0; i < kCols; ++i) s[i] = 0.1 + uniform(rng) * 2.9;
-      s[kCols - 1] = smin_target;
-      const DMat<float> A = (Ud * s.asDiagonal() * Vd.transpose()).cast<float>();
-      const DVec<float> b = DVec<float>::NullaryExpr(
-          kRows, [&]() { return static_cast<float>(5.0 * normal(rng)); });
-      bool skipped = false;
-      double smin_actual = 0.0;
-      const double rel = compare_one(A, b, skipped, smin_actual);
-      if (skipped) {
-        ++skipped_count;
-      } else {
-        worst = std::max(worst, rel);
-      }
+  auto uniform = [&](double low, double high) {
+    return std::uniform_real_distribution<double>(low, high)(rng);
+  };
+  const Quadruped<double> quad = parseGo2();
+  double worst_double = 0, worst_float = 0, smallest = 1e9;
+  for (int trial = 0; trial < 160; ++trial) {
+    RobotState<double> s;
+    s.orientation = ori::rpyToQuat(
+        Vec3<double>(uniform(-1, 1), uniform(-1, 1), uniform(-3, 3)));
+    s.position = Vec3<double>(uniform(-5, 5), uniform(-5, 5), 0.3);
+    for (int i = 0; i < 3; ++i) {
+      s.omega_body[i] = uniform(-4, 4);
+      s.v_body[i] = uniform(-3, 3);
     }
-    if (skipped_count > 0) {
-      std::cout << "     synthetic sigma_min=" << smin_target << ": skipped "
-                << skipped_count << "/" << kTrials
-                << " near 0.001 float rounding" << std::endl;
+    for (int leg = 0; leg < 4; ++leg) {
+      s.q.segment<3>(3 * leg) << uniform(-0.8, 0.8), uniform(0.2, 1.4), uniform(-2.4, -0.84);
     }
-    check(worst <= kRelTol,
-          "solve vs SVD synthetic sigma_min=" +
-              std::to_string(smin_target) + " (max rel err)",
-          worst);
+    Vec18<double> tau_d, v_dot;
+    Vec12<double> torque;
+    for (int i = 0; i < 12; ++i) {
+      s.qd[i] = uniform(-10, 10);
+      torque[i] = uniform(-23, 23);
+    }
+    for (int i = 0; i < 18; ++i) {
+      tau_d[i] = uniform(-60, 60);
+      v_dot[i] = uniform(-80, 80);
+    }
+    Vec4<double> contact;
+    for (int leg = 0; leg < 4; ++leg) contact[leg] = (trial >> leg) & 1 ? 0.7 : 0.0;
+    const Dynamics<double> d = dynamicsAt(quad, s);
+    Eigen::VectorXd x;
+    smallest = std::min(smallest, solveStacked(s, d, tau_d, torque, v_dot, contact, x));
+    worst_double = std::max(worst_double, relativeError<double>(s, tau_d, torque, v_dot, contact, x));
+    worst_float = std::max(worst_float, relativeError<float>(s, tau_d, torque, v_dot, contact, x));
   }
+  check(smallest > 0.02, "stacked system: smallest singular value", smallest);
+  check(worst_double < 1e-8, "one solve vs the stacked system, double (max rel err)", worst_double);
+  check(worst_float < 2e-3, "one solve vs the stacked system, float (max rel err)", worst_float);
+}
+
+// A leg that swings back until its foot is as high as its hip, and further.
+void testSingularLeg() {
+  const Quadruped<double> quad = parseGo2();
+  RobotState<double> s = moving();
+  int singular = 0, steps = 0;
+  double largest = 0;
+  for (double hip = -0.9; hip < 0; hip += 0.0005, ++steps) {
+    s.q.segment<3>(3) << 0.1, hip, -2.14;
+    const Dynamics<double> d = dynamicsAt(quad, s);
+    if (!ula::core::legIsSingular<double>(d, 1)) continue;
+    ++singular;
+    const auto out = ula::core::contactConsistentForces<double>(
+        s, d, Vec18<double>::Constant(20), Vec12<double>::Constant(5),
+        Vec18<double>::Constant(10), Vec4<double>::Ones());
+    if (out.foot[1].norm() != 0) singular = steps + 1;
+    largest = std::max({largest, out.body.norm(), out.foot[0].norm(),
+                        out.foot[2].norm(), out.foot[3].norm()});
+  }
+  check(singular > 0 && singular < steps / 4, "singular leg: poses found", singular);
+  check(largest < 2000, "singular leg: largest other force [N]", largest);
 }
 
 }  // namespace
@@ -282,7 +275,8 @@ void testDisturbanceSolveAgreement() {
 int main() {
   testBodyCentreJacobian();
   testStaticStance();
-  testDisturbanceSolveAgreement();
+  testAgainstStackedSystem();
+  testSingularLeg();
   if (g_failures) {
     std::cout << g_failures << " check(s) failed" << std::endl;
     return 1;
