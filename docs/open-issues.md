@@ -78,14 +78,18 @@ not part of the repository.
   improved isolated simulation to ~11.1 s but needs a custom collector; defer until the
   collector is the bottleneck.
 
-- **Weak against 3 m/s left, right and up kicks since the push-ramp fix:** the 11 flat-ground policies of
-  families 00 and 01 and Epsilon s0 (own code) survive 93-100 % of the sideways and 82-96 % of the
-  upward kicks. Three GPU runs on flat ground survive 65-96 % and 44-62 % (`261231_gpufull_s0`, `_s1`,
-  `261231_gpufull_trunk_s0`); family 02, trained on bumps on the CPU, 78-97 % and 26-76 %. One known
-  difference: before c0f3393 the ramp reached 3 m/s at 2.2 M steps instead of 24.3 M. The GPU runs were
-  still learning at the end: seed 0 survived 62, 63 and 94 % of the left kicks at 60, 70 and 80 M steps,
-  seed 1 55, 61 and 56 %. Not tested yet: a GPU run with the early ramp (`--ramp-steps 7500000`).
-  4 m/s downward kicks are not part of this: the old flat-ground policies survive only 0-41 % too.
+- **No self-contact on the GPU:** the GPU robot touches only the floor, so its policies learn recovery
+  steps in which the legs hit each other in the CPU simulator. `261231_gpufull_s1` survives 65 and 78 of
+  100 left and right kicks of 3 m/s there, and 99 and 100 with self-contact switched off;
+  `261231_gpufull_s0` at 70 M steps 63 and 100 (left), `pi_02_0200` 81 and 94 (left). The 11 flat-ground
+  policies of families 00 and 01 and Epsilon s0, trained with self-contact, survive 93-100 in their own
+  code. In up and down kicks self-contact changes nothing. Speed of the GPU environment on a V100 with
+  4,096 robots: 167,000 steps/s now, 120,000 with every real mesh against the floor, 112,000 with
+  self-contact too (`nconmax=48`, `njmax=192`). To do: switch it on and retrain.
+- **Upward kicks, policies trained on the GPU:** 44-62 of 100 survive 3 m/s, against 82-96 for the same
+  11 policies and 26-76 for family 02. Shapes and self-contact do not explain it. One known difference:
+  before c0f3393 the ramp reached 3 m/s at 2.2 M steps instead of 24.3 M. Not tested yet: a GPU run with
+  the early ramp (`--ramp-steps 7500000`).
 
 ## Controller and estimator
 
