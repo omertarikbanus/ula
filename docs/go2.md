@@ -122,7 +122,7 @@ the logs/probe data; screenshots are supplementary.
 | 4 | Scripted stand-up → balance → zero-command MPC trot. Checks runtime/log health, that fall detection armed and saw no fall, and ≥60% upright probe samples (|qw| >0.95 and z >0.17 m). Travel is diagnostic. |
 | 5 | Exported joint-PD policy, scripted 0.4 m/s, same health/upright checks plus forward travel ≥1 m. |
 | 6 | Kill the simulator mid-bench run. Verify staleness latch and continuity of CRC-valid damping frames with `go2probe lowcmd`. |
-| 7 | Roll/height limit and absent-deadman injections. Check warning, latched estop bit in CSV, and drop below 0.20 m while the controller is running. |
+| 7 | Roll/height limit, absent-deadman and frozen-simulator (0.5 s) injections. Check warning, latched estop bit in CSV, and drop below 0.20 m while the controller is running. After the freeze also: fresh state again, and the robot stays down. |
 
 Loopback ignores firmware CRC acceptance and servo header/mode semantics, has no real
 motion-service switch or LowCmd-loss watchdog, and does not reproduce real actuator

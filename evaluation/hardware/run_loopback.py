@@ -13,9 +13,9 @@ Stages:
   5    RL-mode rollout (go2robot with the exported policy)
   6    fault injection (kill the simulator under go2bench damping; the
        driver must latch estop and keep publishing CRC-correct damping)
-  7    safety-gate fault injection (three runs: roll limit, deadman with
-       no remote, height limit -- each must warn, latch its estop bit and
-       keep the robot damped)
+  7    safety-gate fault injection (four runs: roll limit, deadman with
+       no remote, height limit, a simulator that freezes for 0.5 s -- each
+       must warn, latch its estop bit and keep the robot damped)
   all  all of the above in order
 
 The simulator is third-party/unitree_mujoco, built with Bazel
@@ -32,6 +32,7 @@ import argparse
 import csv
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -375,10 +376,11 @@ def stage6(out, display):
 
 
 def fault_stage(out, display, name, extra_config, expect_warning,
-                expect_bit):
+                expect_bit, freeze_at=None):
     """Fault injection (audit B3/B5): run the controller with a sabotaged
-    safety limit or an unmet deadman; the gate must warn, latch its estop
-    bit, and keep the robot damped inside the controller window."""
+    safety limit, an unmet deadman, or a simulator that freezes for 0.5 s
+    after freeze_at seconds; the gate must warn, latch its estop bit, and
+    keep the robot damped inside the controller window."""
     sim = Simulator(display, os.path.join(out, f"{name}_sim.log"))
     logf = probef = None
     p = probe = None
@@ -405,6 +407,11 @@ def fault_stage(out, display, name, extra_config, expect_warning,
         p = subprocess.Popen([f"{BIN}/go2robot", "-c", extra],
                              stdout=logf, stderr=subprocess.STDOUT,
                              env=env, cwd=BIN)
+        if freeze_at is not None:
+            time.sleep(freeze_at)
+            sim.proc.send_signal(signal.SIGSTOP)
+            time.sleep(0.5)
+            sim.proc.send_signal(signal.SIGCONT)
         _wait(p, exit_s + 60)
         _wait(probe, 30)
         _close_all(logf, probef)
@@ -419,12 +426,15 @@ def fault_stage(out, display, name, extra_config, expect_warning,
         # rows after the LAST clean (0) row must all carry the expected bit.
         # Everything before that is the bring-up window, where the staleness
         # bit legitimately blinks on and off.
+        ages_us = []
         try:
             with open(csv_path) as f:
                 rows = list(csv.reader(f))
             flags_col = rows[0].index("MdlUnitreeDriver_estop_flags")
-            flags = [int(float(r[flags_col])) for r in rows[1:]
-                     if len(r) == len(rows[0])]
+            rows = [r for r in rows if len(r) == len(rows[0])]
+            flags = [int(float(r[flags_col])) for r in rows[1:]]
+            age_col = rows[0].index("MdlUnitreeDriver_state_age_us")
+            ages_us = [float(r[age_col]) for r in rows[1:]]
             last_zero = max((i for i, f in enumerate(flags) if f == 0),
                             default=-1)
             tail = flags[last_zero + 1:]
@@ -454,6 +464,14 @@ def fault_stage(out, display, name, extra_config, expect_warning,
         record(name, "damped_in_window", down,
                f"min z {min(window):.3f} m in t=12..18 s"
                if window else "no probe samples in the window")
+
+        if freeze_at is not None:
+            # The state stream is back, and the robot stays down with it.
+            age_ms = max(ages_us[-1000:], default=float("inf")) / 1000
+            z = max(window[-4:], default=1.0)
+            record(name, "no_restart", age_ms < 20 and z < 0.20,
+                   f"in the last 2 s the state is at most {age_ms:.1f} ms "
+                   f"old; max z {z:.3f} m in t=15..18 s")
     finally:
         _stop(p)
         _stop(probe)
@@ -509,6 +527,10 @@ def run_stages(stages, out, display):
                 fault_stage(out, display, "stage7_height",
                             "[go2_safety]\nfall_height = 0.5",
                             "fall detected", 0x8)
+                # The trot starts at 10 s. The robot must stay damped when
+                # the state stream comes back.
+                fault_stage(out, display, "stage7_frozen", "",
+                            "re-subscribed", 0x1, freeze_at=12)
         except Exception as e:  # noqa: BLE001 - a harness error must not
             # eat the results of the other stages; fail this one and run on.
             record(f"stage{s}", "harness_error", False, f"{type(e).__name__}: "
