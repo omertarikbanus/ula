@@ -134,9 +134,11 @@ def main(argv=None):
         raise SystemExit("require --std-min <= --std-final <= --std-max")
     if args.learning_rate < 0 or (args.learning_rate_final is not None and args.learning_rate_final < 0):
         raise SystemExit("learning rates must be non-negative")
+    device = torch.device(args.device)
+    if device.type == "cuda" and not torch.cuda.is_available():
+        raise SystemExit("CUDA device requested, but no GPU is available (pass --device cpu to run on CPU)")
     write_run_record(args, argv)
     started = time.perf_counter()
-    device = torch.device(args.device)
     torch.manual_seed(args.seed)
 
     def clock():

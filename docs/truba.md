@@ -131,8 +131,8 @@ ssh truba-acc "cd -P scratch/ula && \
 ```
 
 Options after the script's name replace its settings, for example `--obs-blocks est_foot,est_body
---contact-flags estimate`, or `--terrain-max-height 0.16` for bumps (then also `--time=0:30:00` before the
-script's name).
+--contact-flags estimate`, or `--terrain-max-height 0.16 --n-steps 64 --std-max 0.50 --ent-coef 0.01`
+for bumps (then also `--time=0:30:00` before the script's name; ~17 min train + 2 min score on one H100).
 
 Before you submit, try the exact package on the local machine; it holds the library for the CPU too:
 

@@ -12,9 +12,11 @@ not part of the repository.
   [paper protocol](paper.md#still-undecided). The heading of the MPC gait follows the turn command now, and
   the joint-PD task has a right first observation and noise that differs between seeds, so do not mix new
   cells with old ones.
-- [ ] Retrain family 02 (`pi_02_0200`, `pi_02_0300`) with the noise settings of `pi_02_0101` and
-  repeat with multiple seeds (or settle the same question with multi-seed GPU runs on bumps). Until
-  then it is open whether contact sensing helps on bumps.
+- [ ] Validate the 3-seed GPU family `04` force-sensing results (`pi_04_41xx`–`44xx`) on CPU bumps
+  and/or with more seeds if higher statistical power is needed for the paper. On 3 H100 seeds,
+  `est_leg` and `est_foot,est_body + estimate` beat no-force on kicks (88.8–89.8 % vs 86.8 % CPU,
+  down 4 m/s 60–62 % vs 41 %) and 12 cm GPU bumps (10.6–11.0 % vs 11.9 %), with seed spread
+  ~1.3–2.5 pp; `true_foot` scores worse on GPU bumps because Warp 3.11 height-field contacts spike.
 - [ ] Find the cause of the log-server crash after several hundred resets (in `rtrobot`).
 
 ## Go2 readiness
@@ -60,9 +62,11 @@ not part of the repository.
 - **Bumps of 16 cm are harder on the GPU:** with kicks, 43-56 % of the robots fall within 10 s there with
   the four policies of family 02, against 29-40 % in the CPU environment; on flat ground and 12 cm bumps they
   agree. MuJoCo Warp 3.11 gives some contacts with a height field a false depth.
-- **Hard downward kicks:** of 100 robots kicked straight down at 4 m/s only a few stay up, and how many
-  depends on the training run: 6 for `261231_gpuflight_leg_s0` and `261231_gpuflight_body_s0`, 20 to 55 for
-  `pi_00_0100`, `pi_01_0100` and `pi_02_0200`. At 3 m/s, the strongest kick in training, it is 86 to 100.
+- **Hard downward kicks on flat-ground 32-step GPU runs:** flat-ground GPU runs with 32-step rounds
+  (`261231_gpuflight_leg_s0/s1`, `body_s0`) survive 2–6 % of 4 m/s straight-down kicks in CPU MuJoCo
+  against 30 % for the matched CPU run (`261231_cpuflight_leg_s0`) and 20–55 % for older CPU policies
+  (the other 11 kicks match, 92–93 %). Longer rounds on bumps (`--n-steps 64 --std-max 0.50 --ent-coef 0.01`,
+  family `04`) lift 4 m/s downward survival to 57–76 % for force-sensing policies (and 86–100 % at 3 m/s).
 
 ## Controller and estimator
 

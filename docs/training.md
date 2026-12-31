@@ -150,8 +150,12 @@ per direction. Results for a paper come from `evaluation/`.
 ### Checks
 
 ```bash
-docker run --rm --gpus all -v $PWD:/app -w /app ula:gpu python3 -m pytest --confcutdir=src/rl_env/gpu src/rl_env/gpu
-docker run --rm --gpus all -v $PWD:/app -w /app ula:gpu python3 -m pytest --confcutdir=src/training/gpu src/training/gpu
+docker run --rm --gpus all --user $(id -u):$(id -g) -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+  -v $PWD:/app -w /app ula:gpu python3 -m pytest -o cache_dir=/tmp/.pytest_cache \
+  --confcutdir=src/rl_env/gpu src/rl_env/gpu
+docker run --rm --gpus all --user $(id -u):$(id -g) -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+  -v $PWD:/app -w /app ula:gpu python3 -m pytest -o cache_dir=/tmp/.pytest_cache \
+  --confcutdir=src/training/gpu src/training/gpu
 ```
 
 They check walking, flight, forces and contacts, the GPU build of the robot library against its CPU build,
