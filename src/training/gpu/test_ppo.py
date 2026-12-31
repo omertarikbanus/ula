@@ -193,6 +193,8 @@ def test_train_script_learns_a_toy_task(tmp_path, monkeypatch):
     assert rows[0]["fall_share"] > 0.9 and rows[-1]["fall_share"] < 0.1
     assert rows[-1]["ep_length"] > 45
     assert "- purpose: toy\n- commit: " in (out / "RUN.md").read_text()
+    settings = json.loads((out / "quadruped_ppo_model_manifest.json").read_text())["args"]
+    assert (settings["obs_blocks"], settings["contact_flags"]) == ("", "schedule")
     assert len(list(out.glob("quadruped_ppo_model_ckpt_*.zip"))) == 1
     assert load_policy(str(out))(np.ones((1, 2), np.float32)).max() < -0.1
     with pytest.raises(FileExistsError):

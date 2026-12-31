@@ -4,7 +4,8 @@
   python3 src/training/gpu/train.py --purpose "<why>" --out data/<run>
 
 Writes RUN.md, progress.jsonl (one line per round) and the policy as
-quadruped_ppo_model.zip with its _vecnormalize.pkl, which the evaluation loads.
+quadruped_ppo_model.zip with its _vecnormalize.pkl and _manifest.json, which the
+evaluation loads.
 """
 
 import argparse
@@ -74,6 +75,13 @@ def write_run_record(args, argv):
                    f"- purpose: {' '.join(args.purpose.split())}\n"
                    f"- commit: {commit}\n"
                    f"- command: {shlex.join(['python3', 'src/training/gpu/train.py', *argv])}\n")
+    # The evaluation reads from it how to rebuild the policy's observation.
+    settings = {name: str(value) if isinstance(value, Path) else value
+                for name, value in vars(args).items() if value != math.inf}
+    settings.update(env_name=f"QuadrupedWBC-{args.observations}", contact_flags="schedule",
+                    obs_blocks="est_leg" if args.est_leg else "")
+    (args.out / "quadruped_ppo_model_manifest.json").write_text(
+        json.dumps({"commit": commit, "args": settings}, indent=2) + "\n")
 
 
 class Episodes:
