@@ -65,10 +65,11 @@ python3 evaluation/journal_plots.py --run "$RUN" --direction fwd --controllers w
 Set `CHECKPOINT` to your artifact path. For journal tracking and effort, collect traced
 cells by omitting `--survival-only`; the Ours sweep above is for survival.
 
-For Rudin use `--rl-model-rudin` with an rsl_rl `.pt` on the mount; the current harness
-supports that checkpoint format **only with `--survival-only`**. For Kim omit the model and
-`--survival-only`. `probe` is an adaptive range finder, not a fixed-grid result. The CLI
-defaults to 25 episodes and seed 42, so set the comparison parameters explicitly.
+For Rudin use `--rl-model-rudin` with an rsl_rl `.pt` on the mount, with or without
+`--survival-only`; its traced cells leave contact duty and action peaks empty, which its log does
+not have. For Kim omit the model and `--survival-only`. `probe` is an adaptive range finder, not a
+fixed-grid result. The CLI defaults to 25 episodes and seed 42, so set the comparison parameters
+explicitly.
 
 All ordinary simulator commands share the nonblocking lock
 `src/controller/data/current/.simulator.lock` for UDP 5500 and the shared log. RL-only
@@ -116,8 +117,7 @@ paired cells. `--no-randomize-init` disables the harness's initialization random
 Tracking references come from `MdlConvexMPC` (Kim), `MdlRLLocomotionState` (Ours), or
 `MdlRLJointPD`'s command and nominal posture (PD). Before collecting tracking/effort results,
 check a full-log cell for finite required fields. Missing channels in archived logs cannot
-be recovered retroactively. The current rsl_rl checkpoint trace restriction blocks that
-smoke check for the official Rudin artifacts.
+be recovered retroactively.
 
 `analyse` writes `journal_episode_metrics.csv`, `journal_metrics_long.csv` and
 `journal_protocol.json`. Check exclusions for incomplete and unmatched cells. Survival

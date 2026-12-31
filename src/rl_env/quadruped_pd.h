@@ -499,6 +499,12 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
     commands_[2] = std::clamp(0.5 * WrapToPi(commands_[3] - b.heading),
                               static_cast<mjtNum>(-1.0),
                               static_cast<mjtNum>(1.0));
+    // For the log only (MdlRLJointPD's cmd_vel): the policy reads commands_.
+    quadruped::RlDesiredVelocity command;
+    for (int i = 0; i < 3; ++i) {
+      command.body_velocity[i] = static_cast<float>(commands_[i]);
+    }
+    runtime_->setPolicyBaseVelocity(command);
   }
 
   // compute_observations(), noise and clip included.
