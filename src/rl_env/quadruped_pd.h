@@ -206,6 +206,7 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
       std::lock_guard<std::mutex> lock(s_init_mutex);
       quadruped::RLPipelineRuntime::Options rt_opts;
       rt_opts.env_id = env_id_;
+      rt_opts.run_seed = static_cast<unsigned int>(spec.config["seed"_]);
       rt_opts.sim_config_path = sim_config_path_;
       rt_opts.sim_config_overlay = sim_config_overlay_;
       rt_opts.pipeline = quadruped::RLPipelineRuntime::Pipeline::kJointPD;
@@ -255,6 +256,9 @@ class QuadrupedPDEnv : public Env<QuadrupedPDEnvSpec> {
       st.qd[i] = 0.0;
     }
     runtime_->setRobotState(st);
+    // One tick, so that the estimator and the leg controller have read this
+    // state before the first observation.
+    runtime_->stepFrame();
     // One draw per episode, before the first resample reads it.
     episode_vx_ = fixed_vx_;
     if (fixed_command_ && cmd_vx_jitter_ > 0.0) {
