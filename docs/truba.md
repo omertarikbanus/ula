@@ -14,7 +14,7 @@ Expect a Slurm job ID, then a log under `~/scratch/ula/logs/` when it starts.
 Set the core count for your queue and choose a fresh name for each new run.
 
 ULA trains under Apptainer on CPU queues; you do not need a GPU. Flat-ground training also runs
-on one H100, in about 10 minutes: see [On an H100](#on-an-h100).
+on one H100, in about 12 minutes: see [On an H100](#on-an-h100).
 The pinned `rtrobot` checkout must already be available locally. Keep the staged code, wheel
 and image synchronized. Jobs resolve `~/ula` and the image symlink at startup; do not update
 either while queued jobs still depend on them. Be aware that `rsync --delete` mirrors the
@@ -127,7 +127,9 @@ ssh <username>@172.16.6.16 "cd -P /arf/scratch/<username>/ula && \
   sbatch -J 261231_demo_s0 ~/ula-train-h100.slurm --purpose '<why>' --seed 0"
 ```
 
-A run leaves two files on `/arf`: `ula/<run>.tar.gz` and its log. Fetch both, then delete them there:
+Before each submission, unpack the exact package on the local machine and run the job script with a few
+robots for a few seconds. `/arf` counts files, so a job works in `/tmp` on its node, and a run leaves two
+files: `ula/<run>.tar.gz` and its log. After the [kick test](#kick-test), fetch both and delete them there:
 
 ```bash
 rsync truba:scratch/ula/<run>.tar.gz truba:scratch/ula/logs/<run>-<job>.out data/ && tar -xzf data/<run>.tar.gz -C data
@@ -135,7 +137,7 @@ ssh truba 'rm scratch/ula/<run>.tar.gz scratch/ula/logs/<run>-<job>.out'
 ```
 
 The script's settings are 4,096 robots, minibatches of 4,096 and a learning rate of 4e-5 (about
-160,000 steps/s). In 12 M-step tests they learned as well as minibatches of 1,024 at 1e-5. 16,384
+125,000 steps/s). In 12 M-step tests they learned as well as minibatches of 1,024 at 1e-5. 16,384
 robots ran twice as fast but had learned nothing after 12 M steps.
 
 Three full runs in the CPU simulator with 3 and 4 m/s kicks (100 robots for each of six directions and
@@ -143,6 +145,19 @@ both speeds, flat ground): 74 %, 71 % and 75 % stayed up (`261231_gpufull_s0`, `
 `261231_gpufull_trunk_s0`, the only one with the real trunk shape), against 76 % for `pi_02_0200` and
 50 % for zero actions. They are weaker than older policies
 against sideways and upward kicks ([Open issues](open-issues.md#training-and-environments)).
+
+### Kick test
+
+`experiments/ula-kicks.slurm` scores packed runs in the CPU simulator with `evaluation/run.py`, in the
+CPU `debug` queue: 100 robots for each of the six directions at 3 m/s and for up and down at 4 m/s.
+
+```bash
+make kicks-bundle      # needs data/ula_envs.whl, see "Build and upload"
+rsync data/ula-kicks.tgz experiments/ula-kicks.slurm truba:scratch/ula/
+ssh truba 'cd -P scratch/ula && sbatch -A $USER ula-kicks.slurm <run> [<run> ...]'
+```
+
+The log lists the survival per kick; `ula/ula-kicks-<job>.tgz` holds the summaries.
 
 ## Common errors
 
