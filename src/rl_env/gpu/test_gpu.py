@@ -108,6 +108,27 @@ def test_senses_forces_on_the_cpu():
     forces("cpu")
 
 
+def test_estimates_speed_and_height_from_the_legs():
+    """With the filter of the course's config the policy sees the robot's own speed and height."""
+    from score import to_world
+    env = GpuEnv(ROBOTS, "cpu", seed=3, sim_config=cfg.CONFIG / "envpool_train_course.toml",
+                 override={"push_mode": 0})
+    env.reset()
+    action, errors = torch.zeros((ROBOTS, env.num_actions)), []
+    for step in range(200):
+        obs = env.step(action)[0]
+        to_body = env.qpos[:, 3:7] * torch.tensor([1, -1, -1, -1])
+        errors.append(torch.stack([obs[:, 1] - to_world(to_body, env.qvel[:, :3])[:, 0],
+                                   obs[:, 52] - env.qpos[:, 2]]))
+    errors = torch.stack(errors[50:])
+    assert (errors.mean((0, 2)).abs() < torch.tensor([0.05, 0.01])).all(), errors.mean((0, 2))
+    assert (errors.std((0, 2)) < torch.tensor([0.10, 0.02])).all(), errors.std((0, 2))
+
+    env.qvel[0, 0] = torch.nan    # breaks the robot, which must start again with a clean filter
+    assert env.step(action)[2][0]
+    assert all(env.step(action)[0].isfinite().all() for _ in range(5)) and env.broken == 1
+
+
 def test_contact_flags_require_v2_or_v3():
     config = cfg.load_toml(cfg.CONFIG / "envpool_train_ramp123.toml")
     with pytest.raises(ValueError, match="contact_flags"):
@@ -157,7 +178,7 @@ def test_gpu_gives_the_cpus_motor_commands():
         gpu.qpos.copy_(cpu.qpos)
         gpu.qvel.copy_(cpu.qvel)
         for env in (cpu, gpu):
-            env._on_stream(lambda: env.robots.call("sense", env.qpos, env.qvel))
+            env._on_stream(lambda: env.robots.call("sense", env.qpos, env.qvel, env.qacc))
         # q_des, qd_des, tau_ff, kp and kd: 12 numbers each.
         for part, limit in zip(range(5), (1e-3, 2e-2, 5e-2, 1e-6, 1e-6)):
             a, b = (c[:, 12 * part:12 * part + 12] for c in commands)

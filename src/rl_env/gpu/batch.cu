@@ -124,6 +124,14 @@ bool set(Settings& s, const std::string& name, const double* v, int n) {
   if (name == "noise_orientation") return one(s.noise_orientation);
   if (name == "noise_velocity") return one(s.noise_velocity);
   if (name == "noise_omega") return one(s.noise_omega);
+  if (name == "noise_acceleration") return one(s.noise_acceleration);
+  if (name == "filter_base") return one(s.filter_base);
+  if (name == "filter") {
+    if (n != 7) return false;
+    const auto f = [&](int i) { return static_cast<float>(v[i]); };
+    s.filter = {f(0), f(1), f(2), f(3), f(4), f(5), f(6)};
+    return true;
+  }
   if (name == "start_position") return three(s.start_position);
   if (name == "start_leg") return three(s.start_leg);
   if (name == "start_height_noise") return one(s.start_height_noise);
@@ -266,12 +274,12 @@ int ula_batch_torque(void* handle, const float* qpos, const float* qvel,
 }
 
 int ula_batch_sense(void* handle, const float* qpos, const float* qvel,
-                    void* stream) {
+                    const float* qacc, void* stream) {
   const Batch& b = *static_cast<Batch*>(handle);
   const Settings* s = b.shared;
   Robot* robots = b.robots;
   return forEach(b.size, stream, ROBOT(int i) {
-    sense(*s, robots[i], qpos + 19 * i, qvel + 18 * i);
+    sense(*s, robots[i], qpos + 19 * i, qvel + 18 * i, qacc + 18 * i);
   });
 }
 

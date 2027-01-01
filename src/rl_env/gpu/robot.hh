@@ -44,9 +44,14 @@ struct Settings {
   bool estimate_forces, solve_foot_body, foot_body_force;
   float force_observer_cutoff;
 
-  // Half-widths of the uniform noise.
+  // Half-widths of the uniform noise. Position and velocity: of the truth, without
+  // the filter; acceleration: of the IMU, with it.
   float noise_q, noise_qd;
-  float noise_position, noise_orientation, noise_velocity, noise_omega;
+  float noise_position, noise_orientation, noise_velocity, noise_omega,
+      noise_acceleration;
+  // Base position and velocity from the legs and the IMU instead of the simulator.
+  bool filter_base;
+  core::BaseFilterConfig<float> filter;
 
   // Start of an episode.
   Vec3<float> start_position, start_leg;  // leg: ab/ad, hip, knee (rad)
@@ -109,6 +114,7 @@ struct Robot {
 
   // From the last tick.
   StateEstimate<float> estimate;
+  core::BaseFilterState<float> filter;
   GaitSchedule schedule;
   Vec2<float> ground_slope;
   float ground_height, bump;
@@ -159,6 +165,42 @@ ULA_HD inline void damp(Robot& r) {
   r.kd.setZero();
 }
 
+// The state estimate of MdlStateEstimator: orientation from a noisy IMU at the trunk's
+// origin, position and velocity from the filter on the newest joint samples.
+ULA_HD inline void filterBase(const Settings& s, Robot& r, const float* qpos,
+                              const float* qvel, const float* qacc, bool first) {
+  const Quat<float> orientation(qpos[3], qpos[4], qpos[5], qpos[6]);
+  const Vec3<float> gravity(0.0f, 0.0f, 9.81f);
+  Vec3<float> rpy = core::detail::rpyFromQuat<float>(orientation);
+  Vec3<float> gyro(qvel[3], qvel[4], qvel[5]);
+  Vec3<float> acceleration =
+      core::rotationFromQuat<float>(core::detail::unitQuat<float>(orientation)) *
+      (Vec3<float>(qacc[0], qacc[1], qacc[2]) + gravity);
+  for (int i = 0; i < 3; ++i) {
+    rpy[i] += r.random.around(s.noise_orientation);
+    gyro[i] += r.random.around(s.noise_omega);
+    acceleration[i] += r.random.around(s.noise_acceleration);
+  }
+  core::setOrientation<float>(r.estimate, core::quatFromRpy<float>(rpy), gyro, acceleration);
+  Vec3<float> foot[4], foot_velocity[4];
+  Vec4<float> contact;
+  for (int leg = 0; leg < 4; ++leg) {
+    Mat3<float> jacobian;
+    core::legKinematics<float>(s.footsteps.legs, leg, r.sample_q.segment<3>(3 * leg),
+                               Vec3<float>(0.0f, 0.0f, -1.0f), foot[leg], jacobian);
+    foot[leg] += s.footsteps.legs.hip[leg];
+    foot_velocity[leg] = jacobian * r.sample_qd.segment<3>(3 * leg);
+    contact[leg] = 0.5f * r.schedule.contact_state[leg];  // the filter trusts 0.5 most
+  }
+  if (first) {
+    core::resetBaseFilter<float>(r.filter, Vec3<float>(qpos[0], qpos[1], qpos[2]),
+                                 Vec3<float>(qvel[0], qvel[1], qvel[2]),
+                                 r.estimate.rBody, foot);
+  }
+  core::stepBaseFilter<float>(s.filter, r.filter, r.estimate, foot, foot_velocity,
+                              contact, nullptr);
+}
+
 // The kick of this tick, if one is due.
 ULA_HD inline void push(const Settings& s, Robot& r, float ceiling_scale,
                         float* qvel) {
@@ -193,13 +235,15 @@ ULA_HD inline void push(const Settings& s, Robot& r, float ceiling_scale,
 
 }  // namespace detail
 
-// Sensor samples and state estimate from the simulator's qpos and qvel.
+// Sensor samples and state estimate from the simulator's qpos, qvel and qacc. `first`
+// in an episode, the filter starts from the true position and velocity.
 ULA_HD inline void sense(const Settings& s, Robot& r, const float* qpos,
-                         const float* qvel) {
+                         const float* qvel, const float* qacc, bool first = false) {
   for (int j = 0; j < 12; ++j) {
     r.sample_q[j] = qpos[7 + j] + r.random.around(s.noise_q);
     r.sample_qd[j] = qvel[6 + j] + r.random.around(s.noise_qd);
   }
+  if (s.filter_base) return detail::filterBase(s, r, qpos, qvel, qacc, first);
   const float half[4] = {s.noise_position, s.noise_orientation, s.noise_velocity,
                          s.noise_omega};
   float noise[12];
@@ -258,7 +302,8 @@ ULA_HD inline void startEpisode(const Settings& s, Robot& r, float* qpos,
   r.cycles = 0;
   r.push_window = -1;
   detail::damp(r);
-  sense(s, r, qpos, qvel);
+  const float still[3] = {0.0f, 0.0f, 0.0f};
+  sense(s, r, qpos, qvel, still, true);
   detail::readLegs(s, r);
 }
 

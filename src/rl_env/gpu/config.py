@@ -68,8 +68,9 @@ def settings(config, *, env_name="QuadrupedWBC-v0", obs_blocks="", contact_flags
     rl, plan = config["rl_command_source"], config.get("footstep_planner", {})
     if sim.get("sphere_foot", False):
         raise ValueError("sphere_foot is not supported on the GPU")
-    if state["state_source"] not in ("noisy_truth", "truth"):
-        raise ValueError(f"state_source {state['state_source']} is not supported on the GPU yet")
+    if state["state_source"] not in ("estimator", "noisy_truth", "truth"):
+        raise ValueError(f"unknown state_source {state['state_source']}")
+    estimator = state["state_source"] == "estimator"
     noisy = state["state_source"] == "noisy_truth"
     sensors = sim.get("sensor_noise_enable", False)
     # What is computed only if something uses it.
@@ -102,9 +103,18 @@ def settings(config, *, env_name="QuadrupedWBC-v0", obs_blocks="", contact_flags
         "noise_q": sensors * sim["sensor_joint_position_noise"],
         "noise_qd": sensors * sim["sensor_joint_velocity_noise"],
         "noise_position": noisy * state["truth_noise_position"],
-        "noise_orientation": noisy * state["truth_noise_orientation"],
+        "noise_orientation": (sensors * sim["sensor_imu_orientation_noise"] if estimator
+                              else noisy * state["truth_noise_orientation"]),
         "noise_velocity": noisy * state["truth_noise_velocity"],
-        "noise_omega": noisy * state["truth_noise_angular_velocity"],
+        "noise_omega": (sensors * sim["sensor_imu_gyro_noise"] if estimator
+                        else noisy * state["truth_noise_angular_velocity"]),
+        "noise_acceleration": sensors * sim["sensor_imu_accel_noise"],
+        "filter_base": estimator,
+        # In the order of BaseFilterConfig.
+        "filter": [control["controller_dt"], state["imu_process_noise_position"],
+                   state["imu_process_noise_velocity"], state["foot_process_noise_position"],
+                   state["foot_sensor_noise_position"], state["foot_sensor_noise_velocity"],
+                   state["foot_height_sensor_noise"]],
         "start_position": sim["initial_position"],
         "start_leg": [math.radians(a) for a in sim["initial_leg_joint_deg"]],
         "start_height_noise": sim.get("initial_height_noise", 0.0),

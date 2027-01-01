@@ -91,7 +91,7 @@ def test_robots_touch_the_course_as_in_mujoco():
     for robot, x in enumerate(np.linspace(0.5, 24, 48)):
         height = 3 - mujoco.mj_ray(model, data, np.array([x, 0, 3.0]), np.array([0, 0, -1.0]), None, 1, -1, hit)
         env.qpos[robot, 0], env.qpos[robot, 2] = x, height + 0.4
-    env.robots.call("sense", env.qpos, env.qvel)
+    env.robots.call("sense", env.qpos, env.qvel, env.qacc)
     for _ in range(20):
         env.step(torch.zeros((48, env.num_actions)))
     assert env.check() == 0

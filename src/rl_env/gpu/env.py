@@ -143,7 +143,7 @@ class GpuEnv:
             self.part = wp.array(part, dtype=int)
             if self.ground:
                 self.ground.attach(mj, self.model, d)
-        self.qpos, self.qvel = wp.to_torch(d.qpos), wp.to_torch(d.qvel)
+        self.qpos, self.qvel, self.qacc = (wp.to_torch(a) for a in (d.qpos, d.qvel, d.qacc))
         self.ctrl, self.warmstart = wp.to_torch(d.ctrl), wp.to_torch(d.qacc_warmstart)
         self.contact_force = wp.to_torch(self.force)
         self.obs = torch.zeros((n, self.num_obs), device=self.device)
@@ -250,7 +250,8 @@ class GpuEnv:
                 self._timed("controller", lambda: self.robots.call(
                     "control", actions, count, scale, self.qvel))
                 self._timed("physics", self._run_physics)
-                self._timed("sensors", lambda: self.robots.call("sense", self.qpos, self.qvel))
+                self._timed("sensors", lambda: self.robots.call(
+                    "sense", self.qpos, self.qvel, self.qacc))
             self._timed("finish", lambda: finish(count))
 
         def finish(count):
