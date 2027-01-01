@@ -132,6 +132,9 @@ struct Robot {
 
   Vec12<float> q_des, qd_des, tau_ff, kp, kd;  // to the motors
   Vec12<float> torque;                         // applied last
+  // Since the last policy step, over physics steps and motors: the sums of |power| and
+  // of the squared torque, the largest torque, and how often one was at its limit.
+  float effort[4];
 
   // Kicks.
   float push_phase, last_phase, push_start;  // push_start < 0: not yet
@@ -294,6 +297,7 @@ ULA_HD inline void startEpisode(const Settings& s, Robot& r, float* qpos,
   detail::clearForces(r);
   for (float& f : r.true_foot_force) f = 0.0f;
   for (bool& c : r.contact_estimate) c = false;
+  for (float& e : r.effort) e = 0.0f;
   r.measured_torque.setZero();
   r.torque.setZero();
   r.push_phase = r.random.unit();
@@ -408,6 +412,11 @@ ULA_HD inline float motorTorque(const Settings& s, Robot& r, int j, float q,
   const float torque = -kp * (q - r.q_des[j]) - kd * (qd - r.qd_des[j]) + r.tau_ff[j];
   const float limit = s.max_torque[j % 3];
   r.torque[j] = std::isfinite(torque) ? core::clampTo(torque, -limit, limit) : 0.0f;
+  const float size = std::fabs(r.torque[j]);
+  r.effort[0] += size * std::fabs(qd);
+  r.effort[1] += size * size;
+  if (size > r.effort[2]) r.effort[2] = size;
+  if (size >= 0.99f * limit) r.effort[3] += 1.0f;
   return r.torque[j];
 }
 

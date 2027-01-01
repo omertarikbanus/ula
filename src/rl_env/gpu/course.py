@@ -83,3 +83,89 @@ def add_to_scene(boxes, scene):
         f'quat="{np.cos(p / 2):.7f} 0 {np.sin(p / 2):.7f} 0" friction="1.0 0.005 0.0001" '
         'rgba="0.55 0.47 0.36 1" />\n' for x, y, z, a, b, c, p in boxes)
     return scene.replace("</worldbody>", geoms + "</worldbody>", 1)
+
+
+EXAMS = 128           # courses of the exam, all at the top level
+ROBOT_KG = 15.017     # as in docs/evaluation.md
+
+
+def draw_exam(k):
+    """Course k of the exam, 0 to EXAMS - 1."""
+    return draw(10_000 + k)
+
+
+class Exam:
+    """Follows robots that start at x = 0 on exam courses, and says how far they got. Robot i walks
+    the obstacles of course[i]."""
+
+    def __init__(self, course):
+        self.course = np.asarray(course)
+        self.obstacles = np.stack([draw_exam(k)[1] for k in range(EXAMS)])[self.course]
+        n = len(self.course)
+        self.reach, self.steps, self.effort = np.zeros(n), np.zeros(n), np.zeros((n, 4))
+        self.active, self.fell, self.left = np.ones(n, bool), np.zeros(n, bool), np.zeros(n, bool)
+
+    @classmethod
+    def join(cls, exams):
+        """One exam with the robots of several."""
+        whole = cls(np.concatenate([exam.course for exam in exams]))
+        for name in ("reach", "steps", "effort", "active", "fell", "left"):
+            setattr(whole, name, np.concatenate([getattr(exam, name) for exam in exams]))
+        return whole
+
+    def step(self, x, y, fell, effort=None):
+        """After every policy step: true trunk positions, who fell in it, and the legs' effort in it
+        [n, 4] (work J, integral of torque squared, peak torque N m, joint seconds at the limit).
+        Returns whether anyone is still on the way."""
+        _, start, end = np.moveaxis(self.obstacles, 2, 0)
+        beside = ((x[:, None] > start) & (x[:, None] < end)).any(1) & (np.abs(y) > 2.9)
+        self.left |= self.active & beside
+        self.fell |= self.active & ~beside & fell
+        self.active &= ~beside & ~fell
+        self.reach = np.where(self.active, np.maximum(self.reach, x), self.reach)
+        self.steps += self.active
+        if effort is not None:
+            peak = np.maximum(self.effort[:, 2], effort[:, 2] * self.active)
+            self.effort += effort * self.active[:, None]
+            self.effort[:, 2] = peak
+        self.active &= self.reach < end[:, -1]
+        return self.active.any()
+
+    def results(self):
+        """Percent of the robots by how they ended, [passed, tried] per obstacle, the crossings per
+        course and, over the robots that crossed, the effort as in docs/evaluation.md."""
+        crossed = self.reach >= self.obstacles[:, -1, 2]
+        stuck = ~(crossed | self.fell | self.left)
+        percent = {name: round(100 * float(who.mean()), 1) for name, who in (
+            ("crossed", crossed), ("fell", self.fell), ("stuck", stuck), ("left", self.left))}
+        obstacles = {}
+        for kind, name in enumerate(KINDS):
+            _, start, end = self.obstacles[self.obstacles[:, :, 0] == kind].T
+            middle = (start + end) / 2
+            parts = ([(f"{name} up", start - GAP, middle), (f"{name} down", middle, end)]
+                     if name == "stairs" else [(name, start - GAP, end)])
+            for part, x0, x1 in parts:
+                passed = self.reach >= x1
+                tried = (self.reach >= x0) & (passed | ~self.left)
+                obstacles[part] = [int(passed.sum()), int(tried.sum())]
+        out = dict(robots=len(crossed), **percent, obstacles=obstacles,
+                   crossings=np.bincount(self.course[crossed], minlength=EXAMS).tolist())
+        if crossed.any() and self.effort.any():
+            work, squares, peak, limited = self.effort[crossed].T
+            joint_seconds = 12 * 0.01 * self.steps[crossed]
+            out.update(torque_rms=round(float(np.sqrt(squares.sum() / joint_seconds.sum())), 2),
+                       torque_peak=round(float(peak.max()), 1),
+                       at_torque_limit=round(100 * float(limited.sum() / joint_seconds.sum()), 2),
+                       energy=round(float(work.mean()), 1),
+                       cost_of_transport=round(float((work / (ROBOT_KG * 9.81 * self.reach[crossed])).mean()), 3))
+        return out
+
+
+def summary(results):
+    """The results in two lines."""
+    return ("crossed {crossed:.1f} % of {robots}, fell {fell:.1f}, stuck {stuck:.1f}, left {left:.1f} | passed: "
+            .format(**results)
+            + ", ".join(f"{name} {100 * p / max(t, 1):.0f} %" for name, (p, t) in results["obstacles"].items())
+            + ("\n  torque rms {torque_rms} N m, peak {torque_peak}, at the limit {at_torque_limit} % of the time, "
+               "energy {energy} J, cost of transport {cost_of_transport}".format(**results)
+               if "energy" in results else ""))

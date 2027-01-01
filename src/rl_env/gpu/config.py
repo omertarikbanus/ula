@@ -58,7 +58,7 @@ def observed_blocks(env_name, obs_blocks):
 
 
 def settings(config, *, env_name="QuadrupedWBC-v0", obs_blocks="", contact_flags="schedule",
-             jitter_start=True, stagger=False, max_steps=1000):
+             bump_reflex=False, jitter_start=True, stagger=False, max_steps=1000):
     """Names and numbers for ula_batch_create, and the push ramp."""
     if contact_flags != "schedule" and env_name == "QuadrupedWBC-v0":
         raise ValueError("contact_flags needs QuadrupedWBC-v2 or v3")
@@ -74,7 +74,7 @@ def settings(config, *, env_name="QuadrupedWBC-v0", obs_blocks="", contact_flags
     noisy = state["state_source"] == "noisy_truth"
     sensors = sim.get("sensor_noise_enable", False)
     # What is computed only if something uses it.
-    bump_reflex = plan.get("bump_reflex", False)
+    bump_reflex = bump_reflex or plan.get("bump_reflex", False)
     acts_on_forces = bump_reflex or contact_flags == "estimate"
     foot_body_force = state.get("foot_force_source", "per_leg") == "foot_body"
     foot_or_body = blocks & (BLOCKS["est_foot"] | BLOCKS["est_body"])

@@ -15,7 +15,7 @@ import numpy as np
 import torch
 import warp as wp
 
-from .course import TOP, draw
+from .course import EXAMS, draw, draw_exam
 
 LEVELS = 9                       # as kTerrainLevels of quadruped_wbc.h
 CELL = 0.1                       # m, as scene_rough.xml
@@ -106,7 +106,6 @@ class Ground:
 
 NEAR = 32                        # boxes in a robot's world; on tiles it touches the nearest 28 at most
 VARIANTS, PERIOD = 64, 3.2       # courses per level, and the period they repeat with sideways (m)
-EXAMS = 128                      # courses of the exam, all at the top level
 
 
 class Course(Ground):
@@ -115,7 +114,7 @@ class Course(Ground):
 
     def __init__(self, num_envs, seed, device, exam=False):
         self.exam, self.step = exam, 1    # levels are their own unit here
-        drawn = ([draw(10_000 + k) for k in range(EXAMS)] if exam else
+        drawn = ([draw_exam(k) for k in range(EXAMS)] if exam else
                  [draw([seed, level, k], level, PERIOD / 2, repeat=True)
                   for level in range(LEVELS) for k in range(VARIANTS)])
         boxes = np.tile([-1000.0, 0, -10, 0.1, 0.1, 0.1, 0],    # where a course has fewer: far away

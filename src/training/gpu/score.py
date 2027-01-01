@@ -91,7 +91,9 @@ def load(run, device):
     model = run / "quadruped_ppo_model"
     args = json.loads(Path(f"{model}_manifest.json").read_text())["args"]
     options = dict(env_name=args["env_name"], obs_blocks=args.get("obs_blocks") or "",
-                   contact_flags=args.get("contact_flags") or "schedule")
+                   contact_flags=args.get("contact_flags") or "schedule",
+                   swing_height_action=bool(args.get("swing_height_action")),
+                   bump_reflex=bool(args.get("bump_reflex")))
     sim_config = args.get("sim_config") or args.get("sim_config_path")
     if sim_config:
         options["sim_config"] = sim_config

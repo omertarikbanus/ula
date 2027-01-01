@@ -95,7 +95,7 @@ def _contact_forces(nacon: wp.array(dtype=int), world: wp.array(dtype=int),
 class GpuEnv:
     def __init__(self, num_envs, device="cuda", *, seed=0, env_name="QuadrupedWBC-v0",
                  obs_blocks="", contact_flags="schedule", terrain_max_height=0.0,
-                 course=None, swing_height=False,
+                 course=None, swing_height_action=False, bump_reflex=False,
                  sim_config=cfg.CONFIG / "envpool_train_ramp123.toml", total_steps=85_000_000,
                  max_steps=1000, jitter_start=True, stagger=False, override=None, library=None,
                  graph=True,
@@ -106,11 +106,11 @@ class GpuEnv:
             self.device = torch.device("cuda", 0)
         settings, self.ramp = cfg.settings(
             cfg.load_toml(sim_config), env_name=env_name, obs_blocks=obs_blocks,
-            contact_flags=contact_flags, jitter_start=jitter_start, stagger=stagger,
-            max_steps=max_steps)
+            contact_flags=contact_flags, bump_reflex=bump_reflex, jitter_start=jitter_start,
+            stagger=stagger, max_steps=max_steps)
         settings.update(override or {})
         self.num_obs = settings["observations"]
-        self.num_actions = 26 if swing_height else 25
+        self.num_actions = 26 if swing_height_action else 25
         library = library or LIBRARY / ("libula_batch.so" if self.device.type == "cuda"
                                         else "libula_batch_cpu.so")
         models = cfg.REPO / "src/controller/models/go2"
@@ -152,6 +152,9 @@ class GpuEnv:
         self.fell = torch.zeros(n, dtype=torch.bool, device=self.device)
         self.timeout = torch.zeros(n, dtype=torch.bool, device=self.device)
         self.kept_up = torch.zeros(n, dtype=torch.bool, device=self.device)
+        # Of the last policy step: |power|, squared torque, peak torque, motors at the limit;
+        # all but the peak are sums over the motors and the physics steps.
+        self.effort = torch.zeros((n, 4), device=self.device)
         self.broken = torch.zeros((), dtype=torch.long, device=self.device)
         self.graph, self.use_graph = None, graph and self.device.type == "cuda"
         self.stream = torch.cuda.Stream(self.device) if self.device.type == "cuda" else None
@@ -257,7 +260,7 @@ class GpuEnv:
         def finish(count):
             self._forces()
             self.robots.call("finish", actions, count, self.contact_force, self.final_obs,
-                             self.reward, self.fell, self.timeout, self.kept_up)
+                             self.reward, self.fell, self.timeout, self.kept_up, self.effort)
             self.obs.copy_(self.final_obs)
             finite = self.qpos.isfinite().all(1) & self.qvel.isfinite().all(1)
             self.broken += (~finite).sum()
