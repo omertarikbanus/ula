@@ -173,7 +173,7 @@ def test_act():
 class PointEnv:
     """Points that drift away from the origin and fall beyond 2; the policy pushes them back."""
 
-    num_obs = num_actions = 2
+    num_obs = actor_obs = num_actions = 2
     ground = None
 
     def __init__(self, num_envs, device, seed, **options):
@@ -237,12 +237,17 @@ def test_train_script_learns_a_toy_task(tmp_path, monkeypatch):
 
 
 def test_save_sb3(tmp_path):
-    """The files give the learner's actions through SB3 and through rollout.py,
-    also in a continuation with another number of environments."""
+    """The files give the learner's actions through SB3 and through rollout.py, also in a
+    continuation with another number of environments. The last 10 inputs are the critic's:
+    they change the value but not the actions, which do without them."""
     spec = types.SimpleNamespace(num_obs=54, num_actions=25)
-    learner = Learner(16, 54, 25, "cpu", n_steps=2, batch_size=32)
+    learner = Learner(16, 54, 25, "cpu", actor_obs=44, n_steps=2, batch_size=32)
     learner.start(3 + 5 * torch.randn(16, 54))
     torch.nn.init.normal_(learner.policy.action_net.weight, std=0.1)
+    seen = torch.randn(100, 54)
+    other = torch.cat([seen[:, :44], torch.randn(100, 10)], 1)
+    assert torch.equal(learner.policy.mean(seen), learner.policy.mean(other))
+    assert (learner.policy.value(seen) != learner.policy.value(other)).all()
     path = tmp_path / "quadruped_ppo_model"
     save_sb3(path, learner, spec)
 
@@ -259,15 +264,15 @@ def test_save_sb3(tmp_path):
     theirs, _ = model.predict(env.normalize_obs(obs.numpy()), deterministic=True)
     np.testing.assert_allclose(ours, theirs, atol=1e-5)
     np.testing.assert_allclose(ours, load_policy(str(tmp_path))(obs.numpy()), atol=1e-5)
+    policy, normalizer = load_sb3(path)
+    with torch.no_grad():
+        again = policy.mean(normalizer.normalize_obs(obs[:, :44])).clamp(-1, 1).numpy()
+    np.testing.assert_allclose(ours, again, atol=1e-5)
 
 
 @pytest.mark.skipif(not CPU_POLICY.is_dir(), reason="needs data/pi_02_0200")
-def test_load_sb3(monkeypatch):
+def test_load_sb3():
     """A policy of ULA's CPU training gives the same actions as in SB3."""
-    # Its policy class is in `common`, whose __init__ imports EnvPool.
-    common = types.ModuleType("common")
-    common.__path__ = [str(HERE.parent / "common")]
-    monkeypatch.setitem(sys.modules, "common", common)
     policy, normalizer = load_sb3(CPU_POLICY / "quadruped_ppo_model.zip")
     obs = (normalizer.obs_rms.mean + 2 * normalizer.obs_rms.var.sqrt()
            * torch.randn(1000, 105, dtype=torch.float64)).float()

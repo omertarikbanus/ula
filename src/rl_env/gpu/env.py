@@ -20,6 +20,7 @@ from .ground import Course, Ground
 
 LIBRARY = cfg.REPO / "data/gpu"
 POLICY_TICKS = 5
+CRITIC_TRUTH = 60
 
 
 def robot_model(scene, ground=None):
@@ -95,7 +96,7 @@ def _contact_forces(nacon: wp.array(dtype=int), world: wp.array(dtype=int),
 class GpuEnv:
     def __init__(self, num_envs, device="cuda", *, seed=0, env_name="QuadrupedWBC-v0",
                  obs_blocks="", contact_flags="schedule", terrain_max_height=0.0,
-                 course=None, swing_height_action=False, bump_reflex=False,
+                 course=None, swing_height_action=False, bump_reflex=False, privileged_critic=False,
                  sim_config=cfg.CONFIG / "envpool_train_ramp123.toml", total_steps=85_000_000,
                  max_steps=1000, jitter_start=True, stagger=False, override=None, library=None,
                  graph=True,
@@ -108,8 +109,12 @@ class GpuEnv:
             cfg.load_toml(sim_config), env_name=env_name, obs_blocks=obs_blocks,
             contact_flags=contact_flags, bump_reflex=bump_reflex, jitter_start=jitter_start,
             stagger=stagger, max_steps=max_steps)
+        self.kicks = course == "train"    # those of _kick() instead of the config's
+        settings.update({"push_mode": 0} if self.kicks else {})
         settings.update(override or {})
-        self.num_obs = settings["observations"]
+        # An observation is the policy's inputs, then what only the critic sees.
+        self.actor_obs = settings["observations"]
+        self.num_obs = self.actor_obs + (CRITIC_TRUTH if privileged_critic else 0)
         self.num_actions = 26 if swing_height_action else 25
         library = library or LIBRARY / ("libula_batch.so" if self.device.type == "cuda"
                                         else "libula_batch_cpu.so")
@@ -148,6 +153,13 @@ class GpuEnv:
         self.contact_force = wp.to_torch(self.force)
         self.obs = torch.zeros((n, self.num_obs), device=self.device)
         self.final_obs = torch.zeros_like(self.obs)
+        # The policy's inputs, which the robots write: the whole observation without the truth.
+        self.seen, self.final_seen = (
+            torch.zeros((n, self.actor_obs), device=self.device) if privileged_critic else obs
+            for obs in (self.obs, self.final_obs))
+        # The points around the trunk at which the critic sees the ground (m).
+        self.ahead = (0.1 * torch.arange(15, device=self.device) - 0.4).repeat_interleave(3)
+        self.side = (0.17 * (torch.arange(3, device=self.device) - 1)).repeat(15)
         self.reward = torch.zeros(n, device=self.device)
         self.fell = torch.zeros(n, dtype=torch.bool, device=self.device)
         self.timeout = torch.zeros(n, dtype=torch.bool, device=self.device)
@@ -201,7 +213,12 @@ class GpuEnv:
         wp.capture_launch(self.graph, stream=self.wp_stream)
 
     def push_ceiling(self):
-        """Largest kick of the training ramp now (m/s); 1 without a ramp."""
+        """Largest kick now (m/s), by the config's ramp; 1 without a ramp. On the training
+        courses that of the robots on level ground: none in the first half of the run, then
+        from 1 to 3."""
+        if self.kicks:
+            half = 2 * self.steps_done / self.total_steps - 1
+            return 1 + 2 * half if half >= 0 else 0.0
         if self.ramp is None:
             return 1.0
         fractions, ceilings = self.ramp
@@ -211,9 +228,9 @@ class GpuEnv:
         """Stops if contacts were lost: a list of the simulator was too short. Returns
         how many robots had a state that is not finite since the last call. They
         count as fallen."""
-        # A trunk flat on bumps touches more than the 50 triangles Warp looks at. It has
-        # fallen anyway, so that flag does not count.
-        lists = ~int(OverflowType.HFIELD)
+        # A trunk flat on bumps touches more than the 50 triangles Warp looks at, and one on
+        # tiles needs more than njmax rows. It has fallen anyway, so these flags do not count.
+        lists = ~int(OverflowType.NEFC if isinstance(self.ground, Course) else OverflowType.HFIELD)
         overflow = int((wp.to_torch(self.data.overflow) & lists).max())
         if overflow:
             raise RuntimeError(f"MuJoCo Warp lost contacts (overflow bits {overflow}): "
@@ -232,10 +249,45 @@ class GpuEnv:
         torch.cuda.current_stream(self.device).wait_stream(self.stream)
         return result
 
+    def _kick(self):
+        """Random horizontal kicks on the training courses: one every 10 s and up to 1 m/s on the
+        obstacles, every 3 s and up to the ceiling on level ground."""
+        ceiling = self.push_ceiling()
+        if not ceiling:
+            return
+        flat, draw = self.ground.flat, torch.rand((3, self.num_envs), device=self.device,
+                                                  generator=self.ground.rng)
+        kicked = draw[0] < torch.where(flat, 0.01 / 3, 0.01 / 10)
+        size = kicked * draw[1] * torch.where(flat, ceiling, min(ceiling, 1.0))
+        angle = 2 * torch.pi * draw[2]
+        self.qvel[:, :2] += torch.stack((size * angle.cos(), size * angle.sin()), 1)
+
+    def _complete(self, obs, seen, started):
+        """Fills an observation: the policy's inputs, then what only the critic sees, as
+        WritePrivileged of quadruped_wbc.h does: the trunk's height over the ground at 15 x 3
+        points around it, its velocity, and the ground's force on each foot, both in its own
+        frame. The robots in `started` have no contact forces yet."""
+        if obs is seen:
+            return
+        w, x, y, z = self.qpos[:, 3:7].T
+        to_world = torch.stack([1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y),
+                                2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
+                                2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)], 1).view(-1, 3, 3)
+        cos, sin = torch.nn.functional.normalize(to_world[:, :2, 0]).split(1, 1)
+        over = self.qpos[:, 2:3] - self.ground.height_at(
+            self.qpos[:, :1] + cos * self.ahead - sin * self.side,
+            self.qpos[:, 1:2] + sin * self.ahead + cos * self.side)
+        velocity = self.qvel[:, None, :3] @ to_world
+        forces = self.contact_force[:, :12].reshape(-1, 4, 3) @ to_world * ~started[:, None, None]
+        torch.cat((seen, over.clamp(-1, 2).nan_to_num(), velocity.flatten(1).nan_to_num(),
+                   forces.flatten(1).clamp(-500, 500).nan_to_num()), 1, out=obs)
+
     @torch.no_grad()
     def reset(self):
-        self._on_stream(lambda: self.robots.call(
-            "start", None, self.qpos, self.qvel, self.warmstart, self.obs))
+        def start():
+            self.robots.call("start", None, self.qpos, self.qvel, self.warmstart, self.seen)
+            self._complete(self.obs, self.seen, torch.ones_like(self.fell))
+        self._on_stream(start)
         return self.obs
 
     @torch.no_grad()
@@ -249,6 +301,8 @@ class GpuEnv:
             count, scale = actions.shape[1], self.push_ceiling()
             if self.ground:
                 self._timed("ground", lambda: self.ground.follow(self.qpos))
+            if self.kicks:
+                self._kick()
             for _ in range(POLICY_TICKS):
                 self._timed("controller", lambda: self.robots.call(
                     "control", actions, count, scale, self.qvel))
@@ -259,15 +313,17 @@ class GpuEnv:
 
         def finish(count):
             self._forces()
-            self.robots.call("finish", actions, count, self.contact_force, self.final_obs,
+            self.robots.call("finish", actions, count, self.contact_force, self.final_seen,
                              self.reward, self.fell, self.timeout, self.kept_up, self.effort)
-            self.obs.copy_(self.final_obs)
+            self.seen.copy_(self.final_seen)
+            self._complete(self.final_obs, self.final_seen, torch.zeros_like(self.fell))
             finite = self.qpos.isfinite().all(1) & self.qvel.isfinite().all(1)
             self.broken += (~finite).sum()
             if self.ground:
                 self.ground.next_episode(self.fell, self.timeout, self.kept_up)
-            self.robots.call("start", self.fell | self.timeout, self.qpos, self.qvel,
-                             self.warmstart, self.obs)
+            done = self.fell | self.timeout
+            self.robots.call("start", done, self.qpos, self.qvel, self.warmstart, self.seen)
+            self._complete(self.obs, self.seen, done)
 
         self._on_stream(run)
         self.steps_done += self.num_envs

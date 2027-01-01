@@ -15,7 +15,7 @@ import numpy as np
 import torch
 import warp as wp
 
-from .course import EXAMS, draw, draw_exam
+from .course import EXAMS, MAP_CELL, draw, draw_exam, height_map
 
 LEVELS = 9                       # as kTerrainLevels of quadruped_wbc.h
 CELL = 0.1                       # m, as scene_rough.xml
@@ -109,8 +109,8 @@ VARIANTS, PERIOD = 64, 3.2       # courses per level, and the period they repeat
 
 
 class Course(Ground):
-    """Obstacle courses along +x, in which the robots start at x = 0. In the exam robot i walks
-    course i % EXAMS, every time."""
+    """Obstacle courses along +x, in which the robots start at x = 0. Every tenth robot stays on
+    level ground. In the exam robot i walks course i % EXAMS, every time."""
 
     def __init__(self, num_envs, seed, device, exam=False):
         self.exam, self.step = exam, 1    # levels are their own unit here
@@ -124,8 +124,11 @@ class Course(Ground):
         reach = boxes[..., 3] * np.cos(boxes[..., 6]) + boxes[..., 5] * np.abs(np.sin(boxes[..., 6]))
         self.boxes = torch.tensor(np.dstack([boxes, reach]), dtype=torch.float32, device=device)
         self.obstacles = torch.tensor(np.stack([o for _, o in drawn]), dtype=torch.float32, device=device)
+        self.heights = None if exam else torch.tensor(
+            np.stack([height_map(b, PERIOD / 2) for b, _ in drawn]), dtype=torch.float32, device=device)
         self.rng = torch.Generator(device).manual_seed(seed)
         self.level = torch.randint(LEVELS, (num_envs,), device=device, generator=self.rng)
+        self.flat = torch.arange(num_envs, device=device) % 10 == 0
         self.course = torch.arange(num_envs, device=device) % len(drawn)
         self.shift = torch.zeros(num_envs, device=device)    # of the pattern, sideways (m)
 
@@ -140,6 +143,7 @@ class Course(Ground):
     def attach(self, mj, model, data):
         """Lets every robot have its own boxes."""
         n, first = data.nworld, mj.geom("box_0").id
+        model.opt.warn_overflow = False    # see env.check()
         model.geom_size = wp.array(np.tile(mj.geom_size, (n, 1, 1)), dtype=wp.vec3)
         model.geom_rbound = wp.array(np.tile(mj.geom_rbound, (n, 1)), dtype=float)
         model.geom_aabb = wp.array(np.tile(mj.geom_aabb.reshape(-1, 2, 3), (n, 1, 1, 1)), dtype=wp.vec3)
@@ -153,6 +157,7 @@ class Course(Ground):
         """Draws one of the courses of their level, and a place on it sideways, for these robots."""
         if self.exam:
             return
+        self.level = self.level * ~self.flat
         drawn = self.level * VARIANTS + torch.randint(VARIANTS, robots.shape, device=robots.device,
                                                       generator=self.rng)
         shift = PERIOD * torch.rand(robots.shape, device=robots.device, generator=self.rng)
@@ -177,3 +182,14 @@ class Course(Ground):
         sin, cos = boxes[..., 6].sin(), boxes[..., 6].cos()
         self.turn[..., 0, 0] = self.turn[..., 2, 2] = cos
         self.turn[..., 0, 2], self.turn[..., 2, 0] = sin, -sin
+
+    def height_at(self, x, y):
+        """Height of the ground under points [n, k] of the robots' worlds."""
+        _, rows, columns = self.heights.shape
+        i = (x / MAP_CELL).long().clamp(0, rows - 1)
+        j = ((y - self.shift[:, None] + PERIOD / 2).remainder(PERIOD) / MAP_CELL).long().clamp(0, columns - 1)
+        return self.heights[self.course[:, None], i, j]
+
+    def mean_height(self):
+        """Mean level of the robots on obstacles."""
+        return float(self.level.float().sum() / (~self.flat).sum())

@@ -18,7 +18,7 @@ SRC = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(SRC / "rl_env"), str(SRC / "training/gpu")]
 
 from gpu.course import EXAMS, Exam, summary
-from gpu.env import GpuEnv
+from gpu.env import GpuEnv, cfg
 from score import load
 
 
@@ -27,7 +27,8 @@ def examine(act, options, *, robots=8, seconds=45.0, device="cuda", seed=700):
     """The results of `robots` robots on each course; act maps observations to actions."""
     n = robots * EXAMS
     speed = {"push_mode": 0, "command_min": [0.8, 0, 0], "command_max": [0.8, 0, 0]}
-    env = GpuEnv(n, device, seed=seed, max_steps=10**6, course="exam", override=speed, **options)
+    env = GpuEnv(n, device, seed=seed, max_steps=10**6, course="exam", override=speed,
+                 **options | {"sim_config": cfg.CONFIG / "envpool_train_course.toml"})
     exam, obs = Exam(torch.arange(n) % EXAMS), env.reset()
     step = env.model.opt.timestep.numpy()[0]
     scale = torch.tensor([step, step, 1, step], device=device)    # sums over physics steps to integrals

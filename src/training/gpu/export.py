@@ -11,6 +11,7 @@ from stable_baselines3.common.save_util import load_from_zip_file
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from ppo import ActorCritic, Normalizer
+from common.asymmetric_policy import AsymmetricActorCriticPolicy
 
 
 def save_sb3(path, learner, env_spec):
@@ -34,31 +35,32 @@ def save_sb3(path, learner, env_spec):
         theirs.count = ours.count
     env.save(f"{path}_vecnormalize.pkl")
 
-    model = PPO("MlpPolicy", env, device="cpu", n_steps=512, batch_size=1024,
+    model = PPO(AsymmetricActorCriticPolicy, env, device="cpu", n_steps=512, batch_size=1024,
                 learning_rate=learner.learning_rate, n_epochs=learner.n_epochs,
                 gamma=learner.gamma, gae_lambda=learner.gae_lambda,
                 clip_range=learner.clip_range, clip_range_vf=learner.clip_range_vf,
                 ent_coef=learner.ent_coef, vf_coef=learner.vf_coef,
                 max_grad_norm=learner.max_grad_norm, target_kl=learner.target_kl,
-                policy_kwargs=dict(activation_fn=torch.nn.Tanh,
-                                   net_arch=dict(pi=[256, 128], vf=[256, 128])))
+                policy_kwargs=dict(activation_fn=torch.nn.Tanh, net_arch=dict(pi=[256, 128], vf=[256, 128]),
+                                   actor_obs_dim=learner.policy.mlp_extractor.actor_feature_dim))
     model.policy.load_state_dict(learner.policy.state_dict())
     model.num_timesteps = learner.num_timesteps
     model.save(f"{path}.zip")
 
 
 def load_sb3(path, device="cpu"):
-    """Read a policy that was trained on the CPU: (ActorCritic, Normalizer).
+    """Read a policy of either trainer: (ActorCritic, Normalizer).
 
-    The deterministic actions are
-    policy.mean(normalizer.normalize_obs(obs)).clamp(-1, 1). Policies with a
-    privileged critic or a history network have other layers and are refused.
+    The deterministic actions are policy.mean(normalizer.normalize_obs(obs)).clamp(-1, 1),
+    where obs may end after the actor's inputs. Policies with a history network have
+    other layers and are refused.
     """
     path = str(path).removesuffix(".zip")
     _, parameters, _ = load_from_zip_file(f"{path}.zip", device="cpu", load_data=False)
     weights = parameters["policy"]
-    num_obs = weights["mlp_extractor.policy_net.0.weight"].shape[1]
-    policy = ActorCritic(num_obs, len(weights["log_std"]))
+    actor_obs, num_obs = (weights[f"mlp_extractor.{net}_net.0.weight"].shape[1]
+                          for net in ("policy", "value"))
+    policy = ActorCritic(num_obs, len(weights["log_std"]), actor_obs)
     policy.load_state_dict(weights)
 
     with open(f"{path}_vecnormalize.pkl", "rb") as file:

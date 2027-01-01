@@ -12,9 +12,17 @@ it, for environments that return torch tensors:
 """
 
 import math
+import sys
+import types
+from pathlib import Path
 
 import torch
 from torch import nn
+
+# Only the folder of the package `common`, whose __init__ imports EnvPool.
+sys.modules.setdefault("common", types.ModuleType("common")).__path__ = [
+    str(Path(__file__).resolve().parents[1] / "common")]
+from common.asymmetric_policy import AsymmetricMlpExtractor
 
 
 class RunningMeanStd:
@@ -49,7 +57,9 @@ class Normalizer:
         self.returns = 0.0
 
     def normalize_obs(self, obs):
-        obs = (obs - self.obs_rms.mean) / (self.obs_rms.var + self.EPSILON).sqrt()
+        """Of whole observations, or of the actor's part at their start."""
+        n = obs.shape[-1]
+        obs = (obs - self.obs_rms.mean[:n]) / (self.obs_rms.var[:n] + self.EPSILON).sqrt()
         return obs.clamp(-self.CLIP, self.CLIP).float()
 
     def normalize_reward(self, reward, done):
@@ -63,13 +73,13 @@ class Normalizer:
 
 class ActorCritic(nn.Module):
     """Separate tanh networks for the action mean and the value, and one std per
-    action. The parameters have the names of SB3's MlpPolicy."""
+    action. Only the value sees the inputs after the first `actor_obs`. The parameters
+    have the names of AsymmetricActorCriticPolicy."""
 
-    def __init__(self, num_obs, num_actions, std_init=0.30):
+    def __init__(self, num_obs, num_actions, actor_obs=None, std_init=0.30):
         super().__init__()
-        self.mlp_extractor = nn.ModuleDict({
-            name: nn.Sequential(nn.Linear(num_obs, 256), nn.Tanh(), nn.Linear(256, 128), nn.Tanh())
-            for name in ("policy_net", "value_net")})
+        self.mlp_extractor = AsymmetricMlpExtractor(
+            num_obs, actor_obs or num_obs, dict(pi=[256, 128], vf=[256, 128]), nn.Tanh, "cpu")
         self.action_net = nn.Linear(128, num_actions)
         self.value_net = nn.Linear(128, 1)
         self.log_std = nn.Parameter(torch.full((num_actions,), math.log(std_init)))
@@ -81,10 +91,10 @@ class ActorCritic(nn.Module):
                     nn.init.zeros_(layer.bias)
 
     def mean(self, obs):
-        return self.action_net(self.mlp_extractor["policy_net"](obs))
+        return self.action_net(self.mlp_extractor.forward_actor(obs))
 
     def value(self, obs):
-        return self.value_net(self.mlp_extractor["value_net"](obs)).squeeze(-1)
+        return self.value_net(self.mlp_extractor.forward_critic(obs)).squeeze(-1)
 
     def log_prob(self, actions, mean):
         z = (actions - mean) / self.log_std.exp()
@@ -118,7 +128,7 @@ class Rollout:
 
 
 class Learner:
-    def __init__(self, num_envs, num_obs, num_actions, device, n_steps=32,
+    def __init__(self, num_envs, num_obs, num_actions, device, actor_obs=None, n_steps=32,
                  learning_rate=1e-5, batch_size=1024, n_epochs=10, gamma=0.995, gae_lambda=0.97,
                  clip_range=0.1, clip_range_vf=0.2, vf_coef=1.0, ent_coef=0.01,
                  max_grad_norm=0.1, target_kl=0.01, std_init=0.30, std_min=0.05, std_max=0.50):
@@ -138,7 +148,7 @@ class Learner:
         self._log_std_min = torch.tensor(math.log(std_min), device=device)
         self._log_std_max = torch.tensor(math.log(std_max), device=device)
 
-        self.policy = ActorCritic(num_obs, num_actions, std_init).to(device)
+        self.policy = ActorCritic(num_obs, num_actions, actor_obs, std_init).to(device)
         self.normalizer = Normalizer(num_obs, device)
         self.rollout = Rollout(n_steps, num_envs, num_obs, num_actions, device)
         self.num_timesteps = 0      # robot steps recorded so far

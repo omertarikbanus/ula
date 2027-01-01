@@ -26,11 +26,11 @@ def test_heights_are_those_of_the_scene():
     rng = np.random.default_rng(0)
     i, j = rng.integers(0, heights.shape[0], 2000), rng.integers(0, heights.shape[1], 2000)
     for a, b in zip(i, j):
-        start = np.array([(a + 0.5) * C.CELL, (b + 0.5) * C.CELL - half, 2.0])
+        start = np.array([(a + 0.5) * C.MAP_CELL, (b + 0.5) * C.MAP_CELL - half, 2.0])
         depth = mujoco.mj_ray(model, data, start, np.array([0, 0, -1.0]), None, 1, -1, hit)
         assert abs(heights[a, b] - (2.0 - depth if depth >= 0 else 0)) < 1e-4
 
-    top = {C.KINDS[int(k)]: heights[round(x0 / C.CELL):round(x1 / C.CELL)].max() for k, x0, x1 in obstacles}
+    top = {C.KINDS[int(k)]: heights[round(x0 / C.MAP_CELL):round(x1 / C.MAP_CELL)].max() for k, x0, x1 in obstacles}
     assert 0.155 < top["rough"] <= 0.16 and 0.19 < top["blocks"] <= 0.20
     assert abs(top["stairs"] - 0.90) < 1e-9 and abs(top["hill"] - 2 * np.tan(np.radians(20))) < 1e-9
     gaps = obstacles[:, 1] - np.concatenate([[0], obstacles[:-1, 2]])

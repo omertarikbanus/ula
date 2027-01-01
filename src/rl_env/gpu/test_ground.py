@@ -131,3 +131,45 @@ def test_courses_follow_the_level():
     start = (env.ground.place[..., 0] - env.ground.size[..., 0])[on_course]
     assert (top > 0).all() and (start > 0.9).all() and (start.amin(1) < 1.3).all()
     assert (env.ground.place[~on_course, :, 2] < -9).all()
+
+
+def test_critic_sees_the_ground_and_the_robot():
+    """Robots put down all over their courses: under every stance foot the ground is where the
+    critic sees it, and its other inputs are the robot's velocity and weight."""
+    env = GpuEnv(ROBOTS, "cpu", seed=3, course="train", privileged_critic=True)
+    env.reset()
+    x = torch.linspace(1, 20, ROBOTS)
+    env.qpos[:, 0] = x
+    env.qpos[:, 2] = env.ground.height_at(x[:, None] + env.ahead, env.side + 0 * x[:, None]).amax(1) + 0.34
+    env.robots.call("sense", env.qpos, env.qvel, env.qacc)
+    for _ in range(25):
+        obs, _, fell, *_ = env.step(torch.zeros((ROBOTS, env.num_actions)))
+    assert obs.shape == (ROBOTS, env.actor_obs + 60)
+    n = int(env.data.nacon.numpy()[0])
+    contact, feet = env.data.contact, env.part.numpy()
+    robot, place, depth = (torch.tensor(a.numpy()[:n]) for a in (contact.worldid, contact.pos, contact.dist))
+    world = torch.tensor((feet[contact.geom.numpy()[:n]] == 5).any(1))
+    up = torch.tensor(contact.frame.numpy()[:n])[:, 0, 2].abs() > 0.99    # on a top, not at an edge
+    at = (depth < -1e-4) & world & up
+    seen = env.ground.height_at(*(torch.zeros(ROBOTS, n).index_put((robot[at], at.nonzero()[:, 0]), place[at, k])
+                                  for k in (0, 1)))[robot[at], at.nonzero()[:, 0]]
+    assert at.sum() > ROBOTS and (seen - place[at, 2]).abs().median() < 3e-3
+    speed = obs[:, env.actor_obs + 45:env.actor_obs + 48].norm(dim=1)
+    torch.testing.assert_close(speed, env.qvel[:, :3].norm(dim=1), atol=1e-4, rtol=1e-4)
+    assert 0.5 * 147 < obs[:, env.actor_obs + 48:].view(-1, 4, 3).sum(1).norm(dim=1).median() < 1.5 * 147
+
+
+def test_kicks_start_halfway_and_stay_small_on_obstacles():
+    env = GpuEnv(ROBOTS, "cpu", seed=3, course="train", total_steps=100)
+    env.reset()
+    env._kick()
+    assert (env.qvel == 0).all()
+    env.steps_done, kicks = 100, []    # the end of the run
+    for _ in range(3000):
+        env.qvel[:] = 0
+        env._kick()
+        kicks.append(env.qvel[:, :2].norm(dim=1))
+    kicks, flat = torch.stack(kicks), env.ground.flat
+    assert 0.8 < kicks[:, ~flat].max() <= 1 and 2 < kicks[:, flat].max() <= 3
+    assert abs((kicks[:, ~flat] > 0).float().mean() - 1 / 1000) < 4e-4
+    assert abs((kicks[:, flat] > 0).float().mean() - 1 / 300) < 2e-3

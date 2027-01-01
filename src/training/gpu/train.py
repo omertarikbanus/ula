@@ -48,8 +48,19 @@ def parse_args(argv):
                         help="source of the four contact inputs")
     parser.add_argument("--terrain-max-height", type=float, default=0.0, metavar="M",
                         help="bumps up to this height, with a level per robot (default 0: flat)")
+    parser.add_argument("--terrain-course", action="store_true",
+                        help="obstacle courses, with a level per robot, 20 s per episode and their own kicks")
+    parser.add_argument("--swing-height-action", action="store_true",
+                        help="a 26th action sets the swing height")
+    parser.add_argument("--swing-height-start", type=float, default=0.15, metavar="M",
+                        help="swing height that the policy starts from, 0.05 to 0.25 (default 0.15)")
+    parser.add_argument("--bump-reflex", action="store_true",
+                        help="the controller steps high for 2 s after a front foot bumps into something")
+    parser.add_argument("--privileged-critic", action="store_true",
+                        help="the critic also sees the ground, the true velocity and the foot forces")
     parser.add_argument("--sim-config", type=Path, metavar="TOML",
-                        help="simulation settings instead of envpool_train_ramp123.toml")
+                        help="simulation settings instead of envpool_train_ramp123.toml, or "
+                             "envpool_train_course.toml with --terrain-course")
     parser.add_argument("--n-steps", type=int, default=32, help="steps per robot and round")
     parser.add_argument("--total-timesteps", type=int, default=10_000_000)
     parser.add_argument("--ramp-steps", type=int, metavar="N",
@@ -137,6 +148,8 @@ def main(argv=None):
     device = torch.device(args.device)
     if device.type == "cuda" and not torch.cuda.is_available():
         raise SystemExit("CUDA device requested, but no GPU is available (pass --device cpu to run on CPU)")
+    if args.terrain_course and not args.sim_config:
+        args.sim_config = Path("src/controller/config/robots/sim/envpool_train_course.toml")
     write_run_record(args, argv)
     started = time.perf_counter()
     torch.manual_seed(args.seed)
@@ -150,11 +163,18 @@ def main(argv=None):
     env = GpuEnv(args.num_envs, device, seed=args.seed, env_name=args.env_name,
                  obs_blocks=args.obs_blocks, contact_flags=args.contact_flags, stagger=True,
                  terrain_max_height=args.terrain_max_height,
+                 course="train" if args.terrain_course else None,
+                 max_steps=2000 if args.terrain_course else 1000,
+                 swing_height_action=args.swing_height_action, bump_reflex=args.bump_reflex,
+                 privileged_critic=args.privileged_critic,
                  total_steps=args.ramp_steps or args.total_timesteps, **options)
-    learner = Learner(env.num_envs, env.num_obs, env.num_actions, device, n_steps=args.n_steps,
+    learner = Learner(env.num_envs, env.num_obs, env.num_actions, device,
+                      actor_obs=env.actor_obs, n_steps=args.n_steps,
                       learning_rate=args.learning_rate, batch_size=args.batch_size,
                       n_epochs=args.epochs, ent_coef=args.ent_coef, std_init=args.std_init,
                       std_min=args.std_min, std_max=args.std_max)
+    if args.swing_height_action:    # the action's range -1 to 1 is 0.05 to 0.25 m
+        learner.policy.action_net.bias.data[-1] = (args.swing_height_start - 0.15) / 0.10
     episodes = Episodes(env.num_envs, device)
     learner.start(env.reset())
     model_path = args.out / "quadruped_ppo_model"
@@ -205,7 +225,8 @@ def main(argv=None):
                   "policy {policy_s:.2f} s, update {update_s:.2f} s | "
                   "kicks to {kick_limit:g} m/s | ".format(**row) + ended
                   + (" | {broken_robots} BROKEN ROBOTS".format(**row) if row["broken_robots"] else "")
-                  + (" | bumps {terrain_height:.3f} m".format(**row) if env.ground else "")
+                  + (" | course level {terrain_height:.2f}" if args.terrain_course else
+                     " | bumps {terrain_height:.3f} m" if env.ground else "").format(**row)
                   + " | std {std:.3f} | KL {kl:.4f}".format(**row), flush=True)
 
             if learner.num_timesteps >= next_save:

@@ -44,4 +44,8 @@ PYTHON=(apptainer exec --nv --no-home --bind "$ROOT" --bind "$WORK" --pwd "$WORK
 "${PYTHON[@]}" src/training/gpu/train.py --out "$WORK/$RUN" --env-name QuadrupedWBC-v3 --obs-blocks est_leg \
   --num-envs 4096 --n-steps 32 --batch-size 4096 --learning-rate 4e-5 \
   --std-init 0.30 --std-max 0.30 --ent-coef 0.05 --total-timesteps 85000000 "$@"
-"${PYTHON[@]}" src/training/gpu/score.py "$WORK/$RUN" --robots "${SCORE_ROBOTS:-512}"
+if [[ " $* " == *" --terrain-course "* ]]; then
+  "${PYTHON[@]}" src/training/gpu/exam.py "$WORK/$RUN"
+else
+  "${PYTHON[@]}" src/training/gpu/score.py "$WORK/$RUN" --robots "${SCORE_ROBOTS:-512}"
+fi

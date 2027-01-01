@@ -14,7 +14,7 @@ KINDS = ("rough", "hill", "blocks", "stairs")
 LENGTH = (3.2, 5.0, 3.6, 4.6)    # m
 GAP = 1.0                        # m of level ground before each obstacle
 TOP = 8                          # the hardest level
-TILE, CELL = 0.16, 0.05          # m, of the rough tiles and of height_map()
+TILE, MAP_CELL = 0.16, 0.05          # m, of the rough tiles and of height_map()
 
 
 def draw(seed, level=TOP, half_width=3.04, repeat=False):
@@ -62,16 +62,16 @@ def draw(seed, level=TOP, half_width=3.04, repeat=False):
 def height_map(boxes, half_width):
     """Height of a repeating course's ground at the centres of its cells [x, y]; x starts at 0, y
     at -half_width."""
-    rows = round(2 * half_width / CELL)
-    heights = np.zeros((round((sum(LENGTH) + 5 * GAP) / CELL), rows))
+    rows = round(2 * half_width / MAP_CELL)
+    heights = np.zeros((round((sum(LENGTH) + 5 * GAP) / MAP_CELL), rows))
     for x, y, z, length, width, thick, pitch in boxes:
         x, z = x + thick * np.sin(pitch), z + thick * np.cos(pitch)    # the top face's centre
         length *= np.cos(pitch)
-        i = np.arange(np.ceil((x - length) / CELL - 0.5), np.floor((x + length) / CELL - 0.5) + 1, dtype=int)
-        j = np.arange(np.ceil((y - width + half_width) / CELL - 0.5),
-                      np.floor((y + width + half_width) / CELL - 0.5) + 1, dtype=int)[:rows] % rows
+        i = np.arange(np.ceil((x - length) / MAP_CELL - 0.5), np.floor((x + length) / MAP_CELL - 0.5) + 1, dtype=int)
+        j = np.arange(np.ceil((y - width + half_width) / MAP_CELL - 0.5),
+                      np.floor((y + width + half_width) / MAP_CELL - 0.5) + 1, dtype=int)[:rows] % rows
         cells = np.ix_(i, j)
-        top = z - np.tan(pitch) * ((i + 0.5) * CELL - x)
+        top = z - np.tan(pitch) * ((i + 0.5) * MAP_CELL - x)
         heights[cells] = np.maximum(heights[cells], top[:, None])
     return heights
 
