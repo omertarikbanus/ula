@@ -303,7 +303,8 @@ class GpuEnv:
 
     @torch.no_grad()
     def reset(self):
-        return self._on_stream(self._start)
+        self.obs = self._on_stream(self._start)
+        return self.obs
 
     @torch.no_grad()
     def step(self, actions):
