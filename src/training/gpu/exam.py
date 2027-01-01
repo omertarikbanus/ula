@@ -55,7 +55,7 @@ def main(argv=None):
         if args.reflex is not None:
             options["bump_reflex"] = bool(args.reflex)
         results = examine(act, options, robots=args.robots, device=args.device)
-        print(f"{run.name}, reflex {'on' if options['bump_reflex'] else 'off'}: {summary(results)}", flush=True)
+        print(f"{run.name}, reflex {'on' if options.get('bump_reflex') else 'off'}: {summary(results)}", flush=True)
         name = "exam.json" if args.reflex is None else f"exam_reflex{args.reflex}.json"
         (run / name).write_text(json.dumps(results, indent=2) + "\n")
 

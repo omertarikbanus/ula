@@ -24,19 +24,13 @@ SRC = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(SRC / "rl_env"), str(SRC / "training/gpu")]
 
 from export import load_sb3
-from gpu.env import GpuEnv
+from gpu.config import POLICY_OPTIONS
+from gpu.env import GpuEnv, to_world
 
 DIRECTIONS = {"fwd": (1, 0, 0), "back": (-1, 0, 0), "left": (0, 1, 0), "right": (0, -1, 0),
               "up": (0, 0, 1), "down": (0, 0, -1)}
 KICKS = [(direction, speed) for speed in (3.0, 4.0) for direction in DIRECTIONS]
 BUMPS = {"flat": 0, "12 cm": 6, "16 cm": 8}    # levels of ground.py at 0.16 m
-
-
-def to_world(quaternion, v):
-    """Rotates v by quaternions (w, x, y, z)."""
-    w, axis = quaternion[:, :1], quaternion[:, 1:]
-    t = 2 * torch.linalg.cross(axis, v)
-    return v + w * t + torch.linalg.cross(axis, t)
 
 
 @torch.no_grad()
@@ -90,12 +84,7 @@ def load(run, device):
     """The final policy in a run directory, as a function, and its GpuEnv options."""
     model = run / "quadruped_ppo_model"
     args = json.loads(Path(f"{model}_manifest.json").read_text())["args"]
-    options = dict(env_name=args["env_name"], obs_blocks=args.get("obs_blocks") or "",
-                   contact_flags=args.get("contact_flags") or "schedule",
-                   swing_height_action=bool(args.get("swing_height_action")),
-                   swing_curve_action=bool(args.get("swing_curve_action")),
-                   bump_reflex=bool(args.get("bump_reflex")),
-                   history_frames=args.get("history_frames") or 0)
+    options = {name: args[name] for name in ("env_name", *POLICY_OPTIONS) if args.get(name)}
     sim_config = args.get("sim_config") or args.get("sim_config_path")
     if sim_config:
         options["sim_config"] = sim_config

@@ -42,15 +42,12 @@ ULA_HD inline void swingPoint(const Vec3<float>& start, const Vec3<float>& end,
                               Vec3<float>& p, Vec3<float>& v, Vec3<float>& a,
                               float lift_first = 0.0f) {
   const float moving = 1.0f - std::fabs(lift_first);
-  const float ahead = (phase - (lift_first > 0.0f ? lift_first : 0.0f)) / moving;
-  const float time = moving * swing_time;
-  p = cubicBezier<Vec3<float>>(start, end, clampTo(ahead, 0.0f, 1.0f));
-  v.setZero();
-  a.setZero();
-  if (ahead >= 0.0f && ahead <= 1.0f) {
-    v = cubicBezierFirstDerivative<Vec3<float>>(start, end, ahead) / time;
-    a = cubicBezierSecondDerivative<Vec3<float>>(start, end, ahead) / (time * time);
-  }
+  const float share = (phase - (lift_first > 0.0f ? lift_first : 0.0f)) / moving;
+  const float ahead = clampTo(share, 0.0f, 1.0f), time = moving * swing_time;
+  p = cubicBezier<Vec3<float>>(start, end, ahead);
+  v = cubicBezierFirstDerivative<Vec3<float>>(start, end, ahead) / time;
+  a = cubicBezierSecondDerivative<Vec3<float>>(start, end, ahead) / (time * time);
+  if (ahead != share) a.setZero();
 
   // Height: up to the apex in the first half, down to the end in the second.
   const bool rising = phase < 0.5f;

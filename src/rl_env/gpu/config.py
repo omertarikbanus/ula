@@ -11,6 +11,9 @@ OBSERVATIONS = {"QuadrupedWBC-v0": 54, "QuadrupedWBC-v2": 93, "QuadrupedWBC-v3":
 # The bits of ObsBlock and the order of ContactFlags in wbc_observation.hh.
 BLOCKS = {"est_foot": 1, "est_body": 2, "torque": 4, "true_foot": 8, "est_leg": 16}
 CONTACT_FLAGS = ("schedule", "none", "truth", "estimate")
+# What a policy's inputs and actions depend on besides env_name: in both trainers, and both environments.
+POLICY_OPTIONS = ("obs_blocks", "contact_flags", "swing_height_action", "swing_curve_action", "bump_reflex",
+                  "history_frames")
 
 
 def load_toml(path):

@@ -102,14 +102,12 @@ ULA_HD inline ActionCommand decodeAction(const ActionConfig& config,
       offset[2] = 0.0f;
     }
 
-    const bool curves = count >= kSwingCurveDim;
     for (int leg = 0; leg < kLegs && count > kSwingHeightIndex; ++leg) {
-      command.residuals.swing_height[leg] = mapRange(
-          read(kSwingHeightIndex + (curves ? leg : 0)), -1.0f, 1.0f, 0.05f, 0.25f);
-      if (curves) {
-        command.residuals.lift_first[leg] =
-            0.5f * clampTo(read(kSwingHeightIndex + kLegs + leg), -1.0f, 1.0f);
-      }
+      const int height = kSwingHeightIndex + (count >= kSwingCurveDim ? leg : 0);
+      command.residuals.swing_height[leg] =
+          mapRange(read(height), -1.0f, 1.0f, 0.05f, 0.25f);
+      command.residuals.lift_first[leg] =
+          0.5f * clampTo(read(kSwingHeightIndex + kLegs + leg), -1.0f, 1.0f);
     }
 
     // Body-height residual: the only action that reaches pBody_des[2].

@@ -22,14 +22,13 @@ import torch
 
 SRC = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SRC / "rl_env"))
-# As a plain module: the package `common` imports EnvPool.
-sys.path.append(str(SRC / "training/common"))
+sys.path.append(str(SRC / "training"))
 
+from common.provenance import REPO_ROOT, git
 from export import save_sb3
-from gpu.config import BLOCKS, CONTACT_FLAGS, OBSERVATIONS
+from gpu.config import BLOCKS, CONTACT_FLAGS, OBSERVATIONS, POLICY_OPTIONS
 from gpu.env import GpuEnv
 from ppo import Learner
-from provenance import REPO_ROOT, git
 
 
 def parse_args(argv):
@@ -165,15 +164,12 @@ def main(argv=None):
             torch.cuda.synchronize(device)
         return time.perf_counter()
 
-    options = {"sim_config": args.sim_config} if args.sim_config else {}
-    env = GpuEnv(args.num_envs, device, seed=args.seed, env_name=args.env_name,
-                 obs_blocks=args.obs_blocks, contact_flags=args.contact_flags, stagger=True,
-                 terrain_max_height=args.terrain_max_height,
+    options = {name: getattr(args, name) for name in ("env_name", *POLICY_OPTIONS, "sim_config")
+               if getattr(args, name)}
+    env = GpuEnv(args.num_envs, device, seed=args.seed, stagger=True,
+                 terrain_max_height=args.terrain_max_height, privileged_critic=args.privileged_critic,
                  course="train" if args.terrain_course else None,
                  max_steps=2000 if args.terrain_course else 1000,
-                 swing_height_action=args.swing_height_action,
-                 swing_curve_action=args.swing_curve_action, bump_reflex=args.bump_reflex,
-                 privileged_critic=args.privileged_critic, history_frames=args.history_frames,
                  total_steps=args.ramp_steps or args.total_timesteps, **options)
     learner = Learner(env.num_envs, env.num_obs, env.num_actions, device,
                       actor_obs=env.actor_obs, history=env.history, n_steps=args.n_steps,

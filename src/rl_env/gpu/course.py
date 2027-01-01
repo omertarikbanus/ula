@@ -14,7 +14,7 @@ KINDS = ("rough", "hill", "blocks", "stairs")
 LENGTH = (3.2, 5.0, 3.6, 4.6)    # m
 GAP = 1.0                        # m of level ground before each obstacle
 TOP = 8                          # the hardest level
-TILE, MAP_CELL = 0.16, 0.05          # m, of the rough tiles and of height_map()
+TILE, MAP_CELL = 0.16, 0.05      # m, of the rough tiles and of height_map()
 
 
 def draw(seed, level=TOP, half_width=3.04, repeat=False):

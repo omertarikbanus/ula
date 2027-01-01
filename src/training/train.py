@@ -15,7 +15,7 @@ from stable_baselines3.common.vec_env import VecMonitor, VecNormalize
 from stable_baselines3.common.evaluation import evaluate_policy
 from stable_baselines3.common.utils import LinearSchedule, get_schedule_fn
 
-from common import (
+from common.utils import (
     setup_environment,
     create_policy_kwargs,
     setup_logging,
@@ -354,7 +354,7 @@ def parse_args():
                              "heights around the robot, velocity and foot forces.")
     parser.add_argument("--history-frames", type=int, default=0, metavar="N",
                         help="WBC envs: the policy also sees N past frames of its "
-                             "inputs and actions, 20 ms apart, through a small "
+                             "inputs and actions, 40 ms apart, through a small "
                              "convolutional network that learns to predict the "
                              "critic's inputs. Needs --privileged-critic.")
     return parser.parse_args()

@@ -237,38 +237,40 @@ def test_train_script_learns_a_toy_task(tmp_path, monkeypatch):
         assert not bad_out.exists()
 
 
+def saved_actions(learner, obs, truth, directory):
+    """The learner's actions, which its files must give too: through rollout.py and, without the
+    last `truth` inputs, through load_sb3."""
+    torch.nn.init.normal_(learner.policy.action_net.weight, std=0.1)
+    path = directory / "quadruped_ppo_model"
+    save_sb3(path, learner, types.SimpleNamespace(num_obs=obs.shape[1], num_actions=len(learner.policy.log_std)))
+    policy, normalizer = load_sb3(path)
+    with torch.no_grad():
+        ours = learner.policy.mean(learner.normalizer.normalize_obs(obs)).clamp(-1, 1).cpu().numpy()
+        again = policy.mean(normalizer.normalize_obs(obs.cpu()[:, :-truth])).clamp(-1, 1).numpy()
+    np.testing.assert_allclose(ours, again, atol=1e-5)
+    np.testing.assert_allclose(ours, load_policy(str(directory))(obs.cpu().numpy()), atol=1e-5)
+    return ours
+
+
 def test_save_sb3(tmp_path):
-    """The files give the learner's actions through SB3 and through rollout.py, also in a
-    continuation with another number of environments. The last 10 inputs are the critic's:
-    they change the value but not the actions, which do without them."""
-    spec = types.SimpleNamespace(num_obs=54, num_actions=25)
+    """The files give the learner's actions, also in a continuation with another number of
+    environments. The last 10 inputs are the critic's: they change the value but not the actions."""
     learner = Learner(16, 54, 25, "cpu", actor_obs=44, n_steps=2, batch_size=32)
     learner.start(3 + 5 * torch.randn(16, 54))
-    torch.nn.init.normal_(learner.policy.action_net.weight, std=0.1)
-    seen = torch.randn(100, 54)
+    obs, seen = 3 + 8 * torch.randn(1000, 54), torch.randn(100, 54)
+    ours = saved_actions(learner, obs, 10, tmp_path)
+    assert ours.max() == 1 and np.abs(ours).min() < 0.01
     other = torch.cat([seen[:, :44], torch.randn(100, 10)], 1)
     assert torch.equal(learner.policy.mean(seen), learner.policy.mean(other))
     assert (learner.policy.value(seen) != learner.policy.value(other)).all()
-    path = tmp_path / "quadruped_ppo_model"
-    save_sb3(path, learner, spec)
-
-    obs = 3 + 8 * torch.randn(1000, 54)
-    with torch.no_grad():
-        ours = learner.policy.mean(learner.normalizer.normalize_obs(obs)).clamp(-1, 1).numpy()
-    assert ours.max() == 1 and np.abs(ours).min() < 0.01
 
     class Spaces(gym.Env):
         observation_space = gym.spaces.Box(-np.inf, np.inf, (54,), np.float32)
         action_space = gym.spaces.Box(-1, 1, (25,), np.float32)
-    env = VecNormalize.load(f"{path}_vecnormalize.pkl", DummyVecEnv([Spaces] * 4))
-    model = PPO.load(path, env=env, device="cpu")
+    env = VecNormalize.load(tmp_path / "quadruped_ppo_model_vecnormalize.pkl", DummyVecEnv([Spaces] * 4))
+    model = PPO.load(tmp_path / "quadruped_ppo_model", env=env, device="cpu")
     theirs, _ = model.predict(env.normalize_obs(obs.numpy()), deterministic=True)
     np.testing.assert_allclose(ours, theirs, atol=1e-5)
-    np.testing.assert_allclose(ours, load_policy(str(tmp_path))(obs.numpy()), atol=1e-5)
-    policy, normalizer = load_sb3(path)
-    with torch.no_grad():
-        again = policy.mean(normalizer.normalize_obs(obs[:, :44])).clamp(-1, 1).numpy()
-    np.testing.assert_allclose(ours, again, atol=1e-5)
 
 
 @pytest.mark.parametrize("device", DEVICES)
@@ -290,18 +292,7 @@ def test_history(device, tmp_path):
             learner.record(observe(), -learner.act().square().sum(1), going, going, observe())
         explained.append(learner.update()["history_explains"])
     assert explained[0] < 0.6 and explained[-1] > 0.8
-
-    torch.nn.init.normal_(learner.policy.action_net.weight, std=0.1)
-    path, obs = tmp_path / "quadruped_ppo_model", observe()
-    save_sb3(path, learner, types.SimpleNamespace(num_obs=obs.shape[1], num_actions=2))
-    with torch.no_grad():
-        ours = learner.policy.mean(learner.normalizer.normalize_obs(obs)).clamp(-1, 1).cpu().numpy()
-    obs = obs.cpu()
-    np.testing.assert_allclose(ours, load_policy(str(tmp_path))(obs.numpy()), atol=1e-5)
-    policy, normalizer = load_sb3(path)
-    with torch.no_grad():
-        again = policy.mean(normalizer.normalize_obs(obs[:, :-truth])).clamp(-1, 1).numpy()
-    np.testing.assert_allclose(ours, again, atol=1e-5)
+    saved_actions(learner, observe(), truth, tmp_path)
 
 
 @pytest.mark.skipif(not CPU_POLICY.is_dir(), reason="needs data/pi_02_0200")

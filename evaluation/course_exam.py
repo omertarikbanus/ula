@@ -20,6 +20,7 @@ REPO = Path(__file__).resolve().parents[1]
 # At the end: src/rl_env also holds the sources of ula_envs, without the compiled part.
 sys.path += [str(REPO / "src/rl_env"), str(REPO / "src/training")]
 
+from gpu.config import POLICY_OPTIONS
 from gpu.course import EXAMS, Exam, add_to_scene, draw_exam, summary
 
 GO2 = REPO / "src/controller/models/go2"
@@ -44,11 +45,10 @@ def walk(job):
         env = envpool.make(
             spec["env_name"], env_type="gymnasium", num_envs=robots, batch_size=robots, num_threads=1,
             seed=700 + k, max_episode_steps=steps, wbc_randomize_init=True,
-            obs_blocks=spec.get("obs_blocks") or "", contact_flags=spec.get("contact_flags") or "schedule",
-            swing_height_action=bool(spec.get("swing_height_action")),
-            swing_curve_action=bool(spec.get("swing_curve_action")), bump_reflex=reflex,
-            history_frames=spec.get("history_frames") or 0,
             privileged_observations=bool(spec.get("privileged_critic")),
+            **{name: spec[name] for name in POLICY_OPTIONS if spec.get(name)}
+            # The option is also an input, which policies of the GPU trainer do not have.
+            | {"bump_reflex": reflex and "sim_config_path" in spec},
             sim_config_path=str(REPO / "src/controller/config/robots/sim/envpool_train_course.toml"),
             sim_config_overlay=f"""
 [simulation]
@@ -58,6 +58,10 @@ external_force_enable = false
 policy_random_velocity_enabled = false
 desired_velocity = [0.8, 0.0, 0.0]
 policy_base_velocity = [0.8, 0.0, 0.0]
+[footstep_planner]
+bump_reflex = {str(reflex).lower()}
+[state_estimator]
+contact_consistent_estimator_enable = {str(reflex).lower()}
 """)
         exam, obs = Exam([k] * robots), env.reset()[0]
         for _ in range(steps):

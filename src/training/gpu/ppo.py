@@ -13,15 +13,12 @@ it, for environments that return torch tensors:
 
 import math
 import sys
-import types
 from pathlib import Path
 
 import torch
 from torch import nn
 
-# Only the folder of the package `common`, whose __init__ imports EnvPool.
-sys.modules.setdefault("common", types.ModuleType("common")).__path__ = [
-    str(Path(__file__).resolve().parents[1] / "common")]
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 from common.asymmetric_policy import AsymmetricMlpExtractor
 
 

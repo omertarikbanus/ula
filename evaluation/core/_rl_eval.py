@@ -34,7 +34,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from common import setup_environment, load_model_and_normalization  # noqa: E402
+from common.evaluation import load_model_and_normalization  # noqa: E402
+from common.utils import setup_environment  # noqa: E402
 from evaluation.core import metrics as M  # noqa: E402
 from evaluation.core import results as R  # noqa: E402
 from evaluation.core import trace as T  # noqa: E402

@@ -268,16 +268,7 @@ class QuadrupedWBCEnvFns {
   }
   template <typename Config>
   static decltype(auto) ActionSpec(const Config& conf) {
-    // Action layout (25 dims total):
-    // [0] vBody_des.x residual, [1] vBody_des.y residual, [2] yaw_rate residual
-    // [3..14] per-leg ground reaction force targets (4 legs x 3): [fx, fy, fz]
-    // [15..22] per-leg swing foot residuals (4 legs x 2): [x, y]
-    // [23] body-height residual (mapped to +-height_residual_limit, added to
-    //      the commanded stance height in MdlRLLocomotionState)
-    // [24] gait phase delta_theta (normalized, mapped to 0..kMaxPhaseDelta)
-    // [25] swing height, 0.05..0.25 m (only with swing_height_action), or with
-    //      swing_curve_action [25..28] that of each leg and [29..32] the part of its
-    //      swing in which the foot only rises, -0.5..0.5
+    // The layout is in control/core/action.hh.
     return MakeDict(
         "action"_.Bind(Spec<mjtNum>({-1, ActionDim(conf)}, {-1.0, 1.0})));
   }
