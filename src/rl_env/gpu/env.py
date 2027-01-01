@@ -273,9 +273,13 @@ class GpuEnv:
 
     def _complete(self, obs, seen, started):
         """Fills an observation from the policy's inputs in it."""
+        parts = [seen]
+        if self.history[0]:
+            parts.append(self.frames[:, self.now - self.steps_back].flatten(1))
+        if self.truth:
+            parts.append(self._truth(started))
         if obs is not seen:
-            torch.cat([seen] + [self.frames[:, self.now - self.steps_back].flatten(1)] * (self.history[0] > 0)
-                      + [self._truth(started)] * (self.truth > 0), 1, out=obs)
+            torch.cat(parts, 1, out=obs)
 
     def _remember(self, seen, actions=None, started=None):
         """Adds the frame of a step to the history. For robots that start, all of it: as if they
