@@ -134,6 +134,22 @@ effort (skips all-missing panels), and archived traces for recovery overlays; se
 tiers with `--impulses 0.5:Low 3:Near 5:High`. Publication plots use shared styles and
 paired PDF/PNG output; keep the archive rather than citing an overwritten summary table.
 
+## Obstacle-course exam
+
+128 fixed courses at the hardest level, 8 robots on each, told to walk straight ahead at 0.8 m/s for up to
+45 s, without kicks. Every course has the four obstacles in random order, 1 m apart, built from boxes: 3.2 m
+of 16 cm tiles up to 16 cm high, a 20° hill, 3.6 m of blocks up to 20 cm high, and six 15 cm steps up and
+down. A robot has crossed once its trunk is past the last one; one more than 2.9 m off the middle has left
+the course. Both simulators walk the same courses and share the scoring (`src/rl_env/gpu/course.py`):
+
+```bash
+python3 src/training/gpu/exam.py data/<run>     # MuJoCo Warp, in the GPU image; also torque, energy and CoT
+python3 evaluation/course_exam.py data/<run>    # MuJoCo, in ula-dev; 20 minutes on 8 cores
+```
+
+`--reflex 0|1` turns the bump reflex off or on. Use many courses: on one course the robots walk nearly the
+same line and mostly share its fate.
+
 ## Common errors
 
 - **Velocity probe aborts:** the default coarse grid includes 32, above the 20 m/s guard.

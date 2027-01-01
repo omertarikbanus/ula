@@ -151,6 +151,24 @@ kick of 3 or 4 m/s in each direction, how many fall in 10 s on flat ground, 12 c
 random kicks, and writes `score.json`. The kicks agree with `evaluation/run.py` within about ten points
 per direction. Results for a paper come from `evaluation/`.
 
+### Obstacle courses
+
+```bash
+... train.py --terrain-course --env-name QuadrupedWBC-v2 --obs-blocks est_foot,est_body --swing-height-action \
+  --swing-height-start 0.21 --privileged-critic --n-steps 64 --batch-size 4096 --learning-rate 1.2e-4 \
+  --learning-rate-final 1.2e-5 --std-max 0.30 --std-final 0.15 --ent-coef 0.01 --total-timesteps 85000000
+... exam.py data/<run>
+```
+
+The obstacles are those of the [exam](evaluation.md#obstacle-course-exam), in random order with 1 m between
+them, all built from boxes: the contacts are then exact, but not those of the CPU's height field. Each level
+from 0 to 8 has 64 courses that repeat sideways. A robot has one level for the whole course, with the rule of
+the bumps, and starts on a random one; its episodes last 20 s. Its simulated world holds only the 32 boxes
+nearest to it. Instead of the kicks of the TOML file there are none in the first half of the run, then one
+every 10 s up to 1 m/s on average. A tenth of the robots stays on level ground and is kicked every 3 s, up to
+1 m/s at first and 3 m/s at the end. `--swing-height-start 0.21` starts with high steps: from 15 cm the
+policies never learned to lift the feet over a 15 cm step.
+
 ### Checks
 
 ```bash
@@ -169,15 +187,14 @@ and PPO against stable-baselines3. Without `--gpus all` the parts that need a GP
 
 ### Differences from the CPU environment
 
-- Of the lower legs only the foot spheres touch the floor, and the meshes' hulls have 128 corners. A
-  loaded foot sinks in by 4 mm instead of 1 mm. This made no difference to the survival of kicks. Do not
-  use it for steps with edges: the shins would pass through them.
+- Of the lower legs only the foot spheres touch the floor and the bumps, but the whole leg touches the
+  obstacle courses. The meshes' hulls have 128 corners. A loaded foot sinks in by 4 mm instead of 1 mm.
+  This made no difference to the survival of kicks.
 - The bumps stay the same for a whole run, with 32 start squares per level, and the robots start on random
   levels instead of on flat ground. In MuJoCo Warp 3.11 some contacts with bumps are too deep: the peaks of
   the true foot force are higher, and on 16 cm bumps the robots fall more often than in MuJoCo
   ([Open issues](open-issues.md#training-and-environments)), on flat ground and 12 cm bumps as often.
-- The states `noisy_truth` and `truth` only. The obstacle course, history, the privileged critic and
-  continuing a run need the CPU trainer.
+- History and continuing a run need the CPU trainer.
 - The same seed does not repeat a run exactly.
 
 ## Common errors

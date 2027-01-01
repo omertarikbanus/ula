@@ -16,7 +16,7 @@ Expect the task dimensions and an `OK` check for finite observations and rewards
 | `QuadrupedWBC-v3` | 105 | 25 | Same; also allows `est_leg` |
 | `QuadrupedPD-v1` | 48 | 12 | 20 ms (10 × 2 ms) / timeout after step 1,000 |
 
-The first three also run on a GPU, on flat ground and bumps: see [Training](training.md#on-the-gpu).
+The first three also run on a GPU, on flat ground, bumps and obstacle courses: see [Training](training.md#on-the-gpu).
 
 Indices are zero-based and inclusive. In all tables the leg order is FR, FL, RR, RL
 (RR/RL are also called HR/HL). Joint order in each leg is abduction, hip/thigh, knee/calf.
@@ -131,7 +131,8 @@ over 5 cm.
 Each robot has a level from 0 (level ground) to 8 for every kind. Crossing an obstacle lifts its
 kind one level, past the top to a random one. A fall on it, or an episode that ends there with less
 than half the commanded distance covered, drops its kind one level. TensorBoard shows them as
-`rollout/level_<kind>_mean`; robots that never fail average 5.3.
+`rollout/level_<kind>_mean`; robots that never fail average 5.3. The courses of the GPU environment differ a
+little, see [Training](training.md#obstacle-courses).
 
 The config walks straight ahead at 0.3–1 m/s, uses the foot-based state estimate and turns on
 [ground following](controller.md#estimation-and-control). Height, vertical speed and tilt in the
