@@ -141,8 +141,9 @@ ULA_HD void resetBaseFilter(BaseFilterState<T>& filter,
 // origin and foot_velocity is its rate in the body frame.
 // A number that is not finite would stay in the filter for good: such a tick is
 // skipped, and the position and velocity stay as they were.
+// Never inlined: nvcc 12.6 then reads foot_velocity[0] from the wrong memory.
 template <class T>
-ULA_HD void stepBaseFilter(const BaseFilterConfig<T>& config,
+__attribute__((noinline)) ULA_HD void stepBaseFilter(const BaseFilterConfig<T>& config,
                            BaseFilterState<T>& filter,
                            StateEstimate<T>& estimate,
                            const Vec3<T> foot_body[4],
