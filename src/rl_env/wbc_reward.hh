@@ -131,8 +131,12 @@ ULA_HD T kneeLimitPenalty(T lower, T upper, const T knee[4]) {
 template <class T>
 ULA_HD T swingHeightCost(const T* action, int actions) {
   if (actions <= core::kSwingHeightIndex) return T(0);
-  return T(0.01) *
-         (core::clampTo(action[core::kSwingHeightIndex], T(-1), T(1)) + T(1));
+  const int heights = actions >= core::kSwingCurveDim ? core::kLegs : 1;
+  T sum = 0;
+  for (int i = 0; i < heights; ++i) {
+    sum += core::clampTo(action[core::kSwingHeightIndex + i], T(-1), T(1)) + T(1);
+  }
+  return T(0.01) * sum / T(heights);
 }
 
 template <class T>

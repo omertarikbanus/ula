@@ -52,6 +52,9 @@ def parse_args(argv):
                         help="obstacle courses, with a level per robot, 20 s per episode and their own kicks")
     parser.add_argument("--swing-height-action", action="store_true",
                         help="a 26th action sets the swing height")
+    parser.add_argument("--swing-curve-action", action="store_true",
+                        help="eight actions instead set every leg's swing height, and in which part of "
+                             "its swing the foot only rises before it moves ahead")
     parser.add_argument("--swing-height-start", type=float, default=0.15, metavar="M",
                         help="swing height that the policy starts from, 0.05 to 0.25 (default 0.15)")
     parser.add_argument("--bump-reflex", action="store_true",
@@ -168,7 +171,8 @@ def main(argv=None):
                  terrain_max_height=args.terrain_max_height,
                  course="train" if args.terrain_course else None,
                  max_steps=2000 if args.terrain_course else 1000,
-                 swing_height_action=args.swing_height_action, bump_reflex=args.bump_reflex,
+                 swing_height_action=args.swing_height_action,
+                 swing_curve_action=args.swing_curve_action, bump_reflex=args.bump_reflex,
                  privileged_critic=args.privileged_critic, history_frames=args.history_frames,
                  total_steps=args.ramp_steps or args.total_timesteps, **options)
     learner = Learner(env.num_envs, env.num_obs, env.num_actions, device,
@@ -176,8 +180,8 @@ def main(argv=None):
                       learning_rate=args.learning_rate, batch_size=args.batch_size,
                       n_epochs=args.epochs, ent_coef=args.ent_coef, std_init=args.std_init,
                       std_min=args.std_min, std_max=args.std_max)
-    if args.swing_height_action:    # the action's range -1 to 1 is 0.05 to 0.25 m
-        learner.policy.action_net.bias.data[-1] = (args.swing_height_start - 0.15) / 0.10
+    if args.swing_height_action or args.swing_curve_action:    # -1 to 1 is 0.05 to 0.25 m
+        learner.policy.action_net.bias.data[25:29] = (args.swing_height_start - 0.15) / 0.10
     episodes = Episodes(env.num_envs, device)
     learner.start(env.reset())
     model_path = args.out / "quadruped_ppo_model"

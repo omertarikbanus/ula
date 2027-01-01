@@ -34,14 +34,23 @@ ULA_HD Y cubicBezierSecondDerivative(const Y& y0, const Y& yf, float x) {
 
 // Position, velocity and acceleration of a foot swinging from start to end.
 // height is how far it rises above start, reached halfway; phase is 0 to 1;
-// swing_time is the length of the swing (s).
+// swing_time is the length of the swing (s). lift_first is the part of the swing in
+// which the foot only rises before it moves ahead; negative, the part at the end in
+// which it only sinks.
 ULA_HD inline void swingPoint(const Vec3<float>& start, const Vec3<float>& end,
                               float height, float phase, float swing_time,
-                              Vec3<float>& p, Vec3<float>& v, Vec3<float>& a) {
-  p = cubicBezier<Vec3<float>>(start, end, phase);
-  v = cubicBezierFirstDerivative<Vec3<float>>(start, end, phase) / swing_time;
-  a = cubicBezierSecondDerivative<Vec3<float>>(start, end, phase) /
-      (swing_time * swing_time);
+                              Vec3<float>& p, Vec3<float>& v, Vec3<float>& a,
+                              float lift_first = 0.0f) {
+  const float moving = 1.0f - std::fabs(lift_first);
+  const float ahead = (phase - (lift_first > 0.0f ? lift_first : 0.0f)) / moving;
+  const float time = moving * swing_time;
+  p = cubicBezier<Vec3<float>>(start, end, clampTo(ahead, 0.0f, 1.0f));
+  v.setZero();
+  a.setZero();
+  if (ahead >= 0.0f && ahead <= 1.0f) {
+    v = cubicBezierFirstDerivative<Vec3<float>>(start, end, ahead) / time;
+    a = cubicBezierSecondDerivative<Vec3<float>>(start, end, ahead) / (time * time);
+  }
 
   // Height: up to the apex in the first half, down to the end in the second.
   const bool rising = phase < 0.5f;

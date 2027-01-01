@@ -52,14 +52,19 @@ struct FootForceTargets {
 struct FootstepResiduals {
   static constexpr float kNominalSwingHeight = 0.10f;
   Vec3<float> offsets[4];
-  // Height (m) the swing feet rise above where they left the ground.
-  float swing_height = kNominalSwingHeight;
+  // Height (m) that each foot rises in its swing above where it left the ground, and
+  // the part of the swing in which it only rises before it moves ahead. Negative: it
+  // moves ahead first and only sinks in the last part.
+  float swing_height[4]{kNominalSwingHeight, kNominalSwingHeight,
+                        kNominalSwingHeight, kNominalSwingHeight};
+  float lift_first[4]{};
 
   ULA_HD void reset() {
     for (int leg = 0; leg < 4; ++leg) {
       offsets[leg].setZero();
+      swing_height[leg] = kNominalSwingHeight;
+      lift_first[leg] = 0.0f;
     }
-    swing_height = kNominalSwingHeight;
   }
 };
 

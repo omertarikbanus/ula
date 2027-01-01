@@ -163,14 +163,9 @@ ULA_HD inline FootstepTargets planFootsteps(
         state.ground_slope.dot(base_pos.head<2>() -
                                state.stance_center.head<2>());
   }
-  float swing_height = residuals.swing_height;
   if (config.bump_reflex) {
     updateBump(state, gait, estimate.rpy, foot_force, dt);
     targets.bump = state.bump;
-    constexpr float kReflexHeight = 0.21f;  // clears a 15 cm step
-    if (state.bump > 0.0f && swing_height < kReflexHeight) {
-      swing_height = kReflexHeight;
-    }
   }
 
   for (int leg = 0; leg < kLegs; ++leg) {
@@ -262,9 +257,12 @@ ULA_HD inline FootstepTargets planFootsteps(
       foot_target = hip_world + rel;
     }
 
+    constexpr float kReflexHeight = 0.21f;  // clears a 15 cm step
+    float swing_height = residuals.swing_height[leg];
+    if (targets.bump > 0.0f && swing_height < kReflexHeight) swing_height = kReflexHeight;
     swingPoint(state.swing_start[leg], foot_target, swing_height, phase,
                swing_duration, targets.pFoot_des[leg], targets.vFoot_des[leg],
-               targets.aFoot_des[leg]);
+               targets.aFoot_des[leg], residuals.lift_first[leg]);
   }
   return targets;
 }

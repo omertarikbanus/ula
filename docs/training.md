@@ -167,7 +167,8 @@ the bumps, and starts on a random one; its episodes last 20 s. Its simulated wor
 nearest to it. Instead of the kicks of the TOML file there are none in the first half of the run, then one
 every 10 s up to 1 m/s on average. A tenth of the robots stays on level ground and is kicked every 3 s, up to
 1 m/s at first and 3 m/s at the end. `--swing-height-start 0.21` starts with high steps: from 15 cm the
-policies never learned to lift the feet over a 15 cm step. `--history-frames 50` adds the last 2 s.
+policies never learned to lift the feet over a 15 cm step. `--history-frames 50` adds the last 2 s,
+and `--swing-curve-action` in place of `--swing-height-action` gives every leg its own swing.
 
 ### Checks
 

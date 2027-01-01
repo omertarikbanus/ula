@@ -176,6 +176,9 @@ class QuadrupedWBCEnvFns {
         "terrain_course"_.Bind(false),
         // true -> 26 actions: the last one sets the swing height.
         "swing_height_action"_.Bind(false),
+        // true -> 33 actions: the last eight set the swing height of each leg, and in
+        // which part of its swing the foot only rises before it moves ahead.
+        "swing_curve_action"_.Bind(false),
         // true -> the controller steps high for 2 s after a front foot bumps
         // into something, and the observation ends with one more value: the
         // share of those 2 s left. Turns the disturbance estimator on.
@@ -199,13 +202,18 @@ class QuadrupedWBCEnvFns {
         "healthy_z_min"_.Bind(0.20), "healthy_z_max"_.Bind(0.75));
   }
   template <typename Config>
+  static int ActionDim(const Config& conf) {
+    return conf["swing_curve_action"_]
+               ? ula::core::kSwingCurveDim
+               : RLConstants::kActionDim + (conf["swing_height_action"_] ? 1 : 0);
+  }
+  template <typename Config>
   static int HistoryFrameDim(const Config& conf) {
     return RLConstants::kHistoryInputs +
            (SeesExternalForces(ParseObsBlocks(conf["obs_blocks"_]))
                 ? RLConstants::kHistoryForces
                 : 0) +
-           (conf["bump_reflex"_] ? 1 : 0) +
-           RLConstants::kActionDim + (conf["swing_height_action"_] ? 1 : 0);
+           (conf["bump_reflex"_] ? 1 : 0) + ActionDim(conf);
   }
   template <typename Config>
   static decltype(auto) StateSpec(const Config& conf) {
@@ -267,11 +275,11 @@ class QuadrupedWBCEnvFns {
     // [23] body-height residual (mapped to +-height_residual_limit, added to
     //      the commanded stance height in MdlRLLocomotionState)
     // [24] gait phase delta_theta (normalized, mapped to 0..kMaxPhaseDelta)
-    // [25] swing height, 0.05..0.25 m (only with swing_height_action)
-    const int act_n =
-        RLConstants::kActionDim + (conf["swing_height_action"_] ? 1 : 0);
+    // [25] swing height, 0.05..0.25 m (only with swing_height_action), or with
+    //      swing_curve_action [25..28] that of each leg and [29..32] the part of its
+    //      swing in which the foot only rises, -0.5..0.5
     return MakeDict(
-        "action"_.Bind(Spec<mjtNum>({-1, act_n}, {-1.0, 1.0})));
+        "action"_.Bind(Spec<mjtNum>({-1, ActionDim(conf)}, {-1.0, 1.0})));
   }
 };
 

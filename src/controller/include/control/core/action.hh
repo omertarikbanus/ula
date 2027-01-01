@@ -9,6 +9,9 @@
  * [23]     body height residual
  * [24]     gait phase delta
  * [25]     swing height, optional
+ * or, also optional, the swing curve of each leg:
+ * [25..28] swing height
+ * [29..32] the part of the swing in which the foot only rises
  */
 
 #ifndef ULA_CONTROL_CORE_ACTION_HH
@@ -28,6 +31,7 @@ using quadruped::RlDesiredVelocity;
 
 constexpr int kActionDim = 25;
 constexpr int kSwingHeightIndex = kActionDim;
+constexpr int kSwingCurveDim = kActionDim + 2 * kLegs;
 
 struct ActionConfig {
   float linear_limit, yaw_limit, force_xy_limit, force_z_max, residual_xy_scale,
@@ -98,9 +102,14 @@ ULA_HD inline ActionCommand decodeAction(const ActionConfig& config,
       offset[2] = 0.0f;
     }
 
-    if (count > kSwingHeightIndex) {
-      command.residuals.swing_height =
-          mapRange(read(kSwingHeightIndex), -1.0f, 1.0f, 0.05f, 0.25f);
+    const bool curves = count >= kSwingCurveDim;
+    for (int leg = 0; leg < kLegs && count > kSwingHeightIndex; ++leg) {
+      command.residuals.swing_height[leg] = mapRange(
+          read(kSwingHeightIndex + (curves ? leg : 0)), -1.0f, 1.0f, 0.05f, 0.25f);
+      if (curves) {
+        command.residuals.lift_first[leg] =
+            0.5f * clampTo(read(kSwingHeightIndex + kLegs + leg), -1.0f, 1.0f);
+      }
     }
 
     // Body-height residual: the only action that reaches pBody_des[2].

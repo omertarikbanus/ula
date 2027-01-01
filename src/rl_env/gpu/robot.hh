@@ -103,7 +103,7 @@ struct Robot {
   int steps;            // policy steps in this episode
   int time_limit;       // of this episode, in policy steps
   int ticks;            // control ticks in this episode
-  float previous_action[core::kActionDim + 1];
+  float previous_action[core::kSwingCurveDim];
 
   core::GaitState gait;
   core::FootstepState footsteps;

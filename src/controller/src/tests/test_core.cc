@@ -10,6 +10,7 @@
 #include <string>
 
 #include "control/ControlParams.hh"
+#include "control/core/action.hh"
 #include "control/core/base_state.hh"
 #include "control/core/footsteps.hh"
 #include "control/core/force_observer.hh"
@@ -239,6 +240,23 @@ void testSwing() {
   core::swingPoint(start, end, 0.1f, 0, 0.25f, p0, v, a);
   core::swingPoint(start, end, 0.1f, 1, 0.25f, p1, v, a);
   ends((p0 - start).norm() + (p1 - end).norm());
+  // Lifting first: straight up for 0.4 of the swing. Sinking last: over its end 0.4 early.
+  core::swingPoint(start, end, 0.1f, 0.4f, 0.25f, p0, v, a, 0.4f);
+  core::swingPoint(start, end, 0.1f, 0.6f, 0.25f, p1, v, a, -0.4f);
+  ends((p0 - start).head<2>().norm() + (p1 - end).head<2>().norm());
+  core::swingPoint(start, end, 0.1f, 1, 0.25f, p1, v, a, 0.4f);
+  ends((p1 - end).norm() + v.norm());
+
+  // The swing curves in the action: the third leg steps high, the second sinks last.
+  Check curves{"action: swing curve of each leg", 1e-6};
+  float action[core::kSwingCurveDim] = {};
+  action[27] = 1;
+  action[30] = -1;
+  const auto curve = core::decodeAction({}, action, core::kSwingCurveDim, Vec3<float>::Zero()).residuals;
+  for (int leg = 0; leg < 4; ++leg) {
+    curves(std::abs(curve.swing_height[leg] - (leg == 2 ? 0.25 : 0.15)) +
+           std::abs(curve.lift_first[leg] - (leg == 1 ? -0.5 : 0)));
+  }
 }
 
 // Trots for 4 s at 0.5 m/s, turned, pitched and swaying. In float, as in the

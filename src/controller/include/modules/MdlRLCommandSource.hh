@@ -27,7 +27,7 @@ class MdlRLCommandSource : public rtcore::Module {
  public:
   static constexpr std::size_t kPolicyActionDim = ula::core::kActionDim;
   // A policy may send one more action, the swing height (0.05 to 0.25 m).
-  static constexpr std::size_t kMaxPolicyActionDim = kPolicyActionDim + 1;
+  static constexpr std::size_t kMaxPolicyActionDim = ula::core::kSwingCurveDim;
 
   enum class Mode {
     kPolicy = 0,

@@ -130,6 +130,25 @@ def test_estimates_speed_and_height_from_the_legs():
     assert all(env.step(action)[0].isfinite().all() for _ in range(5)) and env.broken == 1
 
 
+def test_a_leg_that_lifts_first_goes_straight_up():
+    """Swing curves on the GPU's robots: the front left foot, told to step high and to lift first,
+    is higher than the others, and moves ahead later in its swing."""
+    env = GpuEnv(ROBOTS, "cpu", seed=3, swing_curve_action=True,
+                 override={"push_mode": 0, "command_min": [0.6, 0, 0], "command_max": [0.6, 0, 0]})
+    env.reset()
+    action, path = torch.zeros((ROBOTS, 33)), []
+    action[:, 26] = action[:, 30] = 0.8
+    for _ in range(150):
+        obs = env.step(action)[0]
+        path.append(obs[:, 38:50].view(-1, 4, 3) + obs[:, 52, None, None] * torch.tensor([0, 0, 1]))
+    path = torch.stack(path[70:])    # [step, robot, foot, xyz] over the ground, in the trunk's frame
+    top, step = path[..., 2].max(0)
+    front = path[..., 0].gather(0, step[None])[0] - path[..., 0].amin(0)    # how far ahead it is at its top
+    reach = path[..., 0].amax(0) - path[..., 0].amin(0)
+    assert (top[:, 1] > top[:, [0, 2, 3]].amax(1) + 0.03).float().mean() > 0.9
+    assert (front / reach)[:, 1].median() < (front / reach)[:, 0].median() - 0.1
+
+
 def test_contact_flags_require_v2_or_v3():
     config = cfg.load_toml(cfg.CONFIG / "envpool_train_ramp123.toml")
     with pytest.raises(ValueError, match="contact_flags"):

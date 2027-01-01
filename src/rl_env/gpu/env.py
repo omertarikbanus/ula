@@ -96,8 +96,8 @@ def _contact_forces(nacon: wp.array(dtype=int), world: wp.array(dtype=int),
 class GpuEnv:
     def __init__(self, num_envs, device="cuda", *, seed=0, env_name="QuadrupedWBC-v0",
                  obs_blocks="", contact_flags="schedule", terrain_max_height=0.0,
-                 course=None, swing_height_action=False, bump_reflex=False, privileged_critic=False,
-                 history_frames=0,
+                 course=None, swing_height_action=False, swing_curve_action=False, bump_reflex=False,
+                 privileged_critic=False, history_frames=0,
                  sim_config=cfg.CONFIG / "envpool_train_ramp123.toml", total_steps=85_000_000,
                  max_steps=1000, jitter_start=True, stagger=False, override=None, library=None,
                  graph=True,
@@ -113,7 +113,7 @@ class GpuEnv:
         self.kicks = course == "train"    # those of _kick() instead of the config's
         settings.update({"push_mode": 0} if self.kicks else {})
         settings.update(override or {})
-        self.num_actions = 26 if swing_height_action else 25
+        self.num_actions = 33 if swing_curve_action else 26 if swing_height_action else 25
         # An observation is the policy's inputs, its history, then what only the critic sees.
         self.actor_obs, self.truth = settings["observations"], CRITIC_TRUTH * privileged_critic
         forces = settings["observed_blocks"] & (cfg.BLOCKS["est_foot"] | cfg.BLOCKS["est_body"])

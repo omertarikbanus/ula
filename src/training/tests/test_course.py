@@ -56,6 +56,21 @@ def test_the_swing_height_action_lifts_the_feet():
     assert highest_foot(0.5) > highest_foot(-0.5) + 0.05
 
 
+def test_each_leg_has_its_own_swing_curve():
+    env = make(swing_curve_action=True, sim_config_overlay="[simulation]\nexternal_force_enable = false\n")
+    assert env.action_space.shape == (33,)
+    obs, _ = env.reset()
+    actions, top = np.zeros((4, 33)), np.zeros((4, 4))
+    actions[:, 25:29] = [-0.8, 0.8, -0.8, -0.8]
+    for t in range(300):
+        obs, *_ = env.step(actions)
+        if t > 100:
+            top = np.maximum(top, obs[:, 38:50].reshape(4, 4, 3)[..., 2] + obs[:, 52:53])
+    env.close()
+    high = np.median(top, axis=0)
+    assert high[1] > high[[0, 2, 3]].max() + 0.08
+
+
 def walk_with_reflex(model):
     """Bump input and highest foot over the ground, per tick and robot, over 4 s
     of walking at 0.5 m/s with 5 cm steps."""
