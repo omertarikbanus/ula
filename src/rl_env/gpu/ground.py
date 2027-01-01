@@ -1,16 +1,21 @@
 # Copyright (C) 2026 Ömer Tarık Banuş
-"""Bumpy ground for the GPU environment, with a level per robot.
+"""Uneven ground for the GPU environment, with a level per robot: bumps or obstacle courses.
 
 One height field per level holds the bumps of --terrain-max-height, drawn as in
 RoughTerrain.hh and kept for the whole run. Every robot is a world of its own, so all of
 them share the fields: a robot starts at the world's origin as on flat ground, and the
 field of its level is moved so that one of its level start squares, drawn anew for every
 episode, lies there. Controller, reward and observation see no difference.
+
+The obstacle courses (course.py) are boxes, because contacts with a height field are not
+exact. A robot's world holds only the boxes nearest to it.
 """
 import mujoco
 import numpy as np
 import torch
 import warp as wp
+
+from .course import TOP, draw
 
 LEVELS = 9                       # as kTerrainLevels of quadruped_wbc.h
 CELL = 0.1                       # m, as scene_rough.xml
@@ -92,5 +97,84 @@ class Ground:
         self.level = torch.where(level < LEVELS, level, random_level)
         self.move(fell | timeout)
 
+    def follow(self, qpos):
+        """Nothing to do: a field is large enough for an episode."""
+
     def mean_height(self):
         return self.step * float(self.level.float().mean())
+
+
+NEAR = 32                        # boxes in a robot's world; on tiles it touches the nearest 28 at most
+VARIANTS, PERIOD = 64, 3.2       # courses per level, and the period they repeat with sideways (m)
+EXAMS = 128                      # courses of the exam, all at the top level
+
+
+class Course(Ground):
+    """Obstacle courses along +x, in which the robots start at x = 0. In the exam robot i walks
+    course i % EXAMS, every time."""
+
+    def __init__(self, num_envs, seed, device, exam=False):
+        self.exam, self.step = exam, 1    # levels are their own unit here
+        drawn = ([draw(10_000 + k) for k in range(EXAMS)] if exam else
+                 [draw([seed, level, k], level, PERIOD / 2, repeat=True)
+                  for level in range(LEVELS) for k in range(VARIANTS)])
+        boxes = np.tile([-1000.0, 0, -10, 0.1, 0.1, 0.1, 0],    # where a course has fewer: far away
+                        (len(drawn), max(len(b) for b, _ in drawn), 1))
+        for to, (b, _) in zip(boxes, drawn):
+            to[:len(b)] = b
+        reach = boxes[..., 3] * np.cos(boxes[..., 6]) + boxes[..., 5] * np.abs(np.sin(boxes[..., 6]))
+        self.boxes = torch.tensor(np.dstack([boxes, reach]), dtype=torch.float32, device=device)
+        self.obstacles = torch.tensor(np.stack([o for _, o in drawn]), dtype=torch.float32, device=device)
+        self.rng = torch.Generator(device).manual_seed(seed)
+        self.level = torch.randint(LEVELS, (num_envs,), device=device, generator=self.rng)
+        self.course = torch.arange(num_envs, device=device) % len(drawn)
+        self.shift = torch.zeros(num_envs, device=device)    # of the pattern, sideways (m)
+
+    def add_to(self, spec):
+        for i in range(NEAR):
+            spec.worldbody.add_geom(name=f"box_{i}", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.1] * 3,
+                                    friction=spec.geom("floor").friction)
+
+    def fill(self, mj):
+        pass
+
+    def attach(self, mj, model, data):
+        """Lets every robot have its own boxes."""
+        n, first = data.nworld, mj.geom("box_0").id
+        model.geom_size = wp.array(np.tile(mj.geom_size, (n, 1, 1)), dtype=wp.vec3)
+        model.geom_rbound = wp.array(np.tile(mj.geom_rbound, (n, 1)), dtype=float)
+        model.geom_aabb = wp.array(np.tile(mj.geom_aabb.reshape(-1, 2, 3), (n, 1, 1, 1)), dtype=wp.vec3)
+        # Warp never writes the pose of a geom that belongs to the world.
+        self.size, self.bound, self.extent, self.place, self.turn = (
+            wp.to_torch(a)[:, first:first + NEAR] for a in (
+                model.geom_size, model.geom_rbound, model.geom_aabb, data.geom_xpos, data.geom_xmat))
+        self.move(torch.ones(n, dtype=torch.bool, device=self.level.device))
+
+    def move(self, robots):
+        """Draws one of the courses of their level, and a place on it sideways, for these robots."""
+        if self.exam:
+            return
+        drawn = self.level * VARIANTS + torch.randint(VARIANTS, robots.shape, device=robots.device,
+                                                      generator=self.rng)
+        shift = PERIOD * torch.rand(robots.shape, device=robots.device, generator=self.rng)
+        self.course = torch.where(robots, drawn, self.course)
+        self.shift = torch.where(robots, shift, self.shift)
+
+    def follow(self, qpos):
+        """Puts the boxes nearest to each trunk into its robot's world."""
+        boxes, x, y = self.boxes[self.course], qpos[:, :1], qpos[:, 1:2]
+        side = boxes[..., 1] + self.shift[:, None] - y
+        if not self.exam:    # the copy of the pattern next to the robot
+            side = (side + PERIOD / 2).remainder(PERIOD) - PERIOD / 2
+        ahead = ((boxes[..., 0] - x).abs() - boxes[..., 7]).clamp(min=0)
+        aside = (side.abs() - boxes[..., 4]).clamp(min=0)
+        # The legs reach 0.55 m ahead and 0.40 m aside.
+        near = torch.hypot(ahead / 0.55, aside / 0.40).topk(NEAR, largest=False, sorted=False).indices
+        boxes = boxes.gather(1, near[..., None].expand(-1, -1, boxes.shape[2]))
+        self.place[..., 0], self.place[..., 2] = boxes[..., 0], boxes[..., 2]
+        self.place[..., 1] = y + side.gather(1, near)
+        self.size[:] = self.extent[:, :, 1] = boxes[..., 3:6]
+        self.bound[:] = boxes[..., 3:6].norm(dim=-1)
+        sin, cos = boxes[..., 6].sin(), boxes[..., 6].cos()
+        self.turn[..., 0, 0] = self.turn[..., 2, 2] = cos
+        self.turn[..., 0, 2], self.turn[..., 2, 0] = sin, -sin

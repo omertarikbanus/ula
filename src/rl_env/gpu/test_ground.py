@@ -1,17 +1,19 @@
 # Copyright (C) 2026 Ömer Tarık Banuş
-"""Bumps of the GPU environment, on the CPU.
+"""Bumps and obstacle courses of the GPU environment, on the CPU.
 
   python3 -m pytest --confcutdir=src/rl_env/gpu src/rl_env/gpu/test_ground.py
 """
 import sys
 from pathlib import Path
 
+import mujoco
 import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gpu import ground as G
-from gpu.env import GpuEnv
+from gpu.course import draw
+from gpu.env import GpuEnv, cfg, mjw, robot_model
 
 ROBOTS = 32
 
@@ -58,3 +60,74 @@ def test_levels():
     fell[0] = timeout[1] = timeout[2] = kept_up[2] = kept_up[3] = True
     env.ground.next_episode(fell, timeout, kept_up)
     assert env.ground.level[:4].tolist() == [3, 4, 5, 4]
+
+
+class WholeCourse:
+    """All boxes of a course, for MuJoCo."""
+
+    def __init__(self, boxes):
+        self.boxes = boxes
+
+    def add_to(self, spec):
+        for box in self.boxes:
+            spec.worldbody.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, pos=box[:3], size=box[3:6],
+                                    quat=[np.cos(box[6] / 2), 0, np.sin(box[6] / 2), 0])
+
+    def fill(self, mj):
+        pass
+
+
+def test_robots_touch_the_course_as_in_mujoco():
+    """Robots dropped along an exam course and beyond its end, 0.2 s later: every part is as deep
+    in the nearest boxes and the floor as in MuJoCo with the whole course."""
+    env = GpuEnv(48, "cpu", seed=3, course="exam", override=dict(push_mode=0))
+    env.reset()
+    env.ground.course[:] = 1
+    boxes, _ = draw(10_001)
+    model = robot_model(cfg.REPO / "src/controller/models/go2/scene.xml", WholeCourse(boxes))
+    data, hit = mujoco.MjData(model), np.zeros(1, np.int32)
+    data.qpos[2] = 9
+    mujoco.mj_forward(model, data)
+    for robot, x in enumerate(np.linspace(0.5, 24, 48)):
+        height = 3 - mujoco.mj_ray(model, data, np.array([x, 0, 3.0]), np.array([0, 0, -1.0]), None, 1, -1, hit)
+        env.qpos[robot, 0], env.qpos[robot, 2] = x, height + 0.4
+    env.robots.call("sense", env.qpos, env.qvel)
+    for _ in range(20):
+        env.step(torch.zeros((48, env.num_actions)))
+    assert env.check() == 0
+
+    env.ground.follow(env.qpos)
+    for stage in (mjw.kinematics, mjw.com_pos, mjw.collision):
+        stage(env.model, env.data)
+    n = int(env.data.nacon.numpy()[0])
+    contact, touched = env.data.contact, 0
+    geoms, worlds, depth = (a.numpy()[:n] for a in (contact.geom, contact.worldid, contact.dist))
+
+    def deepest(geoms, depth, ground):    # of each part of the robot, whose geoms follow the ground's
+        parts = {}
+        for (a, b), d in zip(geoms, depth):
+            if min(a, b) < ground <= max(a, b) and d < -5e-4:
+                parts[max(a, b) - ground] = min(d, parts.get(max(a, b) - ground, 0))
+        return parts
+
+    for robot in range(48):
+        data.qpos[:] = env.qpos[robot].numpy()
+        mujoco.mj_forward(model, data)
+        theirs = deepest(data.contact.geom, data.contact.dist, 1 + len(boxes))
+        ours = deepest(geoms[worlds == robot], depth[worlds == robot], 1 + G.NEAR)
+        assert ours.keys() == theirs.keys(), f"robot {robot} at x = {data.qpos[0]:.2f}"
+        assert all(abs(ours[part] - theirs[part]) < 1e-4 for part in ours)
+        touched += len(ours)
+    assert touched > 100
+
+
+def test_courses_follow_the_level():
+    env = GpuEnv(ROBOTS, "cpu", seed=3, course="train")
+    env.reset()
+    assert (env.ground.course // G.VARIANTS == env.ground.level).all()
+    env.ground.follow(env.qpos)
+    on_course = env.ground.level > 0
+    top = (env.ground.place[..., 2] + env.ground.size[..., 2])[on_course]
+    start = (env.ground.place[..., 0] - env.ground.size[..., 0])[on_course]
+    assert (top > 0).all() and (start > 0.9).all() and (start.amin(1) < 1.3).all()
+    assert (env.ground.place[~on_course, :, 2] < -9).all()

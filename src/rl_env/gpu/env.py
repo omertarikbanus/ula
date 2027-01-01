@@ -1,7 +1,7 @@
 # Copyright (C) 2026 Ömer Tarık Banuş
 """Thousands of robots with the policy's controller, in MuJoCo Warp.
 
-The same task as QuadrupedWBC of ula_envs, on flat ground or on bumps (ground.py).
+The same task as QuadrupedWBC of ula_envs, on flat ground, bumps or obstacle courses (ground.py).
 Everything stays on one device; on the CPU it runs too, slowly, for tests.
 """
 import time
@@ -16,7 +16,7 @@ from mujoco_warp._src.types import OverflowType
 
 from . import config as cfg
 from .batch import RobotBatch
-from .ground import Ground
+from .ground import Course, Ground
 
 LIBRARY = cfg.REPO / "data/gpu"
 POLICY_TICKS = 5
@@ -25,24 +25,25 @@ POLICY_TICKS = 5
 def robot_model(scene, ground=None):
     """The scene, with every mesh and the robot's contacts with itself. Of the lower
     legs only the foot spheres touch the floor: the calf's mesh encloses the foot and
-    would add up to four contacts to the sphere's one. The convex hulls get 128
-    corners instead of about 1,000, which moves their surface by 1 mm at most."""
-    FLOOR, ROBOT = 1, 2
+    would add up to four contacts to the sphere's one. Boxes touch the whole leg. The
+    convex hulls get 128 corners instead of about 1,000, which moves their surface by
+    1 mm at most."""
+    FLOOR, ROBOT, BOX = 1, 2, 4
     spec = mujoco.MjSpec.from_file(str(scene))
     for mesh in spec.meshes:
         mesh.maxhullvert = 128
     for body in spec.bodies[1:]:
         for geom in body.geoms:
             if geom.type == mujoco.mjtGeom.mjGEOM_SPHERE:
-                geom.contype, geom.conaffinity = FLOOR, 0
+                geom.contype, geom.conaffinity = FLOOR | BOX, 0
             elif body.name.startswith("go2/knee_"):
-                geom.contype, geom.conaffinity = ROBOT, ROBOT
+                geom.contype, geom.conaffinity = ROBOT | BOX, ROBOT
             else:
-                geom.contype, geom.conaffinity = FLOOR | ROBOT, ROBOT
+                geom.contype, geom.conaffinity = FLOOR | ROBOT | BOX, ROBOT
     if ground:
         ground.add_to(spec)
     for geom in spec.worldbody.geoms:
-        geom.contype, geom.conaffinity = FLOOR, FLOOR
+        geom.contype = geom.conaffinity = BOX if geom.type == mujoco.mjtGeom.mjGEOM_BOX else FLOOR
     model = spec.compile()
     if ground:
         ground.fill(model)
@@ -92,10 +93,9 @@ def _contact_forces(nacon: wp.array(dtype=int), world: wp.array(dtype=int),
 
 
 class GpuEnv:
-    num_actions = 25
-
     def __init__(self, num_envs, device="cuda", *, seed=0, env_name="QuadrupedWBC-v0",
                  obs_blocks="", contact_flags="schedule", terrain_max_height=0.0,
+                 course=None, swing_height=False,
                  sim_config=cfg.CONFIG / "envpool_train_ramp123.toml", total_steps=85_000_000,
                  max_steps=1000, jitter_start=True, stagger=False, override=None, library=None,
                  graph=True,
@@ -110,6 +110,7 @@ class GpuEnv:
             max_steps=max_steps)
         settings.update(override or {})
         self.num_obs = settings["observations"]
+        self.num_actions = 26 if swing_height else 25
         library = library or LIBRARY / ("libula_batch.so" if self.device.type == "cuda"
                                         else "libula_batch_cpu.so")
         models = cfg.REPO / "src/controller/models/go2"
@@ -118,9 +119,10 @@ class GpuEnv:
 
         wp.init()
         self.wp_device = wp.get_device(str(self.device))
-        # Per-robot bumps up to this height (m, peak to peak); 0: the flat floor.
-        self.ground = (Ground(terrain_max_height, n, seed, self.device)
-                       if terrain_max_height else None)
+        # Per-robot bumps up to terrain_max_height (m, peak to peak), or the obstacle courses
+        # for training ("train") or the exam ("exam"); without either the flat floor.
+        self.ground = (Course(n, seed, self.device, exam=course == "exam") if course else
+                       Ground(terrain_max_height, n, seed, self.device) if terrain_max_height else None)
         mj = robot_model(models / "scene.xml", self.ground)
         if solver_iterations:
             mj.opt.iterations = solver_iterations
@@ -242,6 +244,8 @@ class GpuEnv:
 
         def run():
             count, scale = actions.shape[1], self.push_ceiling()
+            if self.ground:
+                self._timed("ground", lambda: self.ground.follow(self.qpos))
             for _ in range(POLICY_TICKS):
                 self._timed("controller", lambda: self.robots.call(
                     "control", actions, count, scale, self.qvel))
