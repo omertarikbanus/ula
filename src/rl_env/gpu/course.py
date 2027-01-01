@@ -23,7 +23,7 @@ def draw(seed, level=TOP, half_width=3.04, repeat=False):
     the heights and the hill's angle; 0 is level ground without boxes. With `repeat` the pattern
     goes on sideways with a period of 2 * half_width."""
     rng, scale, boxes, obstacles = np.random.default_rng(seed), level / TOP, [], []
-    wide = 50.0 if repeat else half_width
+    wide = half_width * (2 if repeat else 1)    # more, and Warp loses contacts with the shins
 
     def add(x0, x1, y0, y1, top):
         x0, x1, y0, y1, top = np.broadcast_arrays(x0, x1, y0, y1, top)
@@ -108,12 +108,12 @@ class Exam:
     @classmethod
     def join(cls, exams):
         """One exam with the robots of several."""
-        whole = cls(np.concatenate([exam.course for exam in exams]))
-        for name in ("reach", "steps", "effort", "active", "fell", "left"):
+        whole = cls([0])
+        for name in vars(whole):
             setattr(whole, name, np.concatenate([getattr(exam, name) for exam in exams]))
         return whole
 
-    def step(self, x, y, fell, effort=None):
+    def step(self, x, y, fell, effort=np.zeros(4)):
         """After every policy step: true trunk positions, who fell in it, and the legs' effort in it
         [n, 4] (work J, integral of torque squared, peak torque N m, joint seconds at the limit).
         Returns whether anyone is still on the way."""
@@ -124,10 +124,8 @@ class Exam:
         self.active &= ~beside & ~fell
         self.reach = np.where(self.active, np.maximum(self.reach, x), self.reach)
         self.steps += self.active
-        if effort is not None:
-            peak = np.maximum(self.effort[:, 2], effort[:, 2] * self.active)
-            self.effort += effort * self.active[:, None]
-            self.effort[:, 2] = peak
+        effort = effort * self.active[:, None]
+        self.effort = np.where([0, 0, 1, 0], np.maximum(self.effort, effort), self.effort + effort)
         self.active &= self.reach < end[:, -1]
         return self.active.any()
 

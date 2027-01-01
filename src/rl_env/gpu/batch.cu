@@ -83,11 +83,11 @@ bool set(Settings& s, const std::string& name, const double* v, int n) {
     to = static_cast<std::decay_t<decltype(to)>>(v[0]);
     return true;
   };
-  const auto three = [&](Vec3<float>& to) {
-    if (n != 3) return false;
-    for (int i = 0; i < 3; ++i) to[i] = static_cast<float>(v[i]);
-    return true;
+  const auto many = [&](float* to, int count) {
+    for (int i = 0; i < count && n == count; ++i) to[i] = static_cast<float>(v[i]);
+    return n == count;
   };
+  const auto three = [&](Vec3<float>& to) { return many(to.data(), 3); };
   auto& w = s.whole_body;
   auto& a = s.action;
   if (name == "kp_ori") return three(w.kp_ori);
@@ -126,12 +126,7 @@ bool set(Settings& s, const std::string& name, const double* v, int n) {
   if (name == "noise_omega") return one(s.noise_omega);
   if (name == "noise_acceleration") return one(s.noise_acceleration);
   if (name == "filter_base") return one(s.filter_base);
-  if (name == "filter") {
-    if (n != 7) return false;
-    const auto f = [&](int i) { return static_cast<float>(v[i]); };
-    s.filter = {f(0), f(1), f(2), f(3), f(4), f(5), f(6)};
-    return true;
-  }
+  if (name == "filter") return many(&s.filter.dt, 7);
   if (name == "start_position") return three(s.start_position);
   if (name == "start_leg") return three(s.start_leg);
   if (name == "start_height_noise") return one(s.start_height_noise);
@@ -142,11 +137,7 @@ bool set(Settings& s, const std::string& name, const double* v, int n) {
   if (name == "stagger") return one(s.stagger);
   if (name == "push_mode") return one(s.push_mode);
   if (name == "push_max") return three(s.push_max);
-  if (name == "push_ceiling") {
-    if (n != 6) return false;
-    for (int i = 0; i < 6; ++i) s.push_ceiling[i] = static_cast<float>(v[i]);
-    return true;
-  }
+  if (name == "push_ceiling") return many(s.push_ceiling, 6);
   if (name == "push_none") return one(s.push_none);
   if (name == "push_on") return one(s.push_on);
   if (name == "push_period") return one(s.push_period);

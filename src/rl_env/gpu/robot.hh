@@ -115,6 +115,7 @@ struct Robot {
   // From the last tick.
   StateEstimate<float> estimate;
   core::BaseFilterState<float> filter;
+  Vec2<float> place;  // true horizontal position of the trunk
   GaitSchedule schedule;
   Vec2<float> ground_slope;
   float ground_height, bump;
@@ -168,23 +169,14 @@ ULA_HD inline void damp(Robot& r) {
   r.kd.setZero();
 }
 
-// The state estimate of MdlStateEstimator: orientation from a noisy IMU at the trunk's
-// origin, position and velocity from the filter on the newest joint samples.
-ULA_HD inline void filterBase(const Settings& s, Robot& r, const float* qpos,
-                              const float* qvel, const float* qacc, bool first) {
-  const Quat<float> orientation(qpos[3], qpos[4], qpos[5], qpos[6]);
-  const Vec3<float> gravity(0.0f, 0.0f, 9.81f);
-  Vec3<float> rpy = core::detail::rpyFromQuat<float>(orientation);
-  Vec3<float> gyro(qvel[3], qvel[4], qvel[5]);
-  Vec3<float> acceleration =
-      core::rotationFromQuat<float>(core::detail::unitQuat<float>(orientation)) *
-      (Vec3<float>(qacc[0], qacc[1], qacc[2]) + gravity);
-  for (int i = 0; i < 3; ++i) {
-    rpy[i] += r.random.around(s.noise_orientation);
-    gyro[i] += r.random.around(s.noise_omega);
-    acceleration[i] += r.random.around(s.noise_acceleration);
-  }
-  core::setOrientation<float>(r.estimate, core::quatFromRpy<float>(rpy), gyro, acceleration);
+// Position and velocity of MdlStateEstimator: its filter on the newest joint samples and
+// an accelerometer at the trunk's origin.
+ULA_HD inline void filterBase(const Settings& s, Robot& r, const Quat<float>& orientation,
+                              const float* qacc, bool first) {
+  Vec3<float> acceleration = core::rotationFromQuat<float>(orientation) *
+                             Vec3<float>(qacc[0], qacc[1], qacc[2] + 9.81f);
+  for (int i = 0; i < 3; ++i) acceleration[i] += r.random.around(s.noise_acceleration);
+  r.estimate.aWorld = r.estimate.rBody.transpose() * acceleration;
   Vec3<float> foot[4], foot_velocity[4];
   Vec4<float> contact;
   for (int leg = 0; leg < 4; ++leg) {
@@ -196,8 +188,7 @@ ULA_HD inline void filterBase(const Settings& s, Robot& r, const float* qpos,
     contact[leg] = 0.5f * r.schedule.contact_state[leg];  // the filter trusts 0.5 most
   }
   if (first) {
-    core::resetBaseFilter<float>(r.filter, Vec3<float>(qpos[0], qpos[1], qpos[2]),
-                                 Vec3<float>(qvel[0], qvel[1], qvel[2]),
+    core::resetBaseFilter<float>(r.filter, r.estimate.position, r.estimate.vWorld,
                                  r.estimate.rBody, foot);
   }
   core::stepBaseFilter<float>(s.filter, r.filter, r.estimate, foot, foot_velocity,
@@ -246,15 +237,16 @@ ULA_HD inline void sense(const Settings& s, Robot& r, const float* qpos,
     r.sample_q[j] = qpos[7 + j] + r.random.around(s.noise_q);
     r.sample_qd[j] = qvel[6 + j] + r.random.around(s.noise_qd);
   }
-  if (s.filter_base) return detail::filterBase(s, r, qpos, qvel, qacc, first);
   const float half[4] = {s.noise_position, s.noise_orientation, s.noise_velocity,
                          s.noise_omega};
   float noise[12];
   for (int i = 0; i < 12; ++i) noise[i] = r.random.around(half[i / 3]);
-  core::setTruth<float>(r.estimate, Vec3<float>(qpos[0], qpos[1], qpos[2]),
-                        Quat<float>(qpos[3], qpos[4], qpos[5], qpos[6]),
+  const Quat<float> orientation(qpos[3], qpos[4], qpos[5], qpos[6]);
+  r.place = Vec2<float>(qpos[0], qpos[1]);
+  core::setTruth<float>(r.estimate, Vec3<float>(qpos[0], qpos[1], qpos[2]), orientation,
                         Vec3<float>(qvel[0], qvel[1], qvel[2]),
                         Vec3<float>(qvel[3], qvel[4], qvel[5]), noise);
+  if (s.filter_base) detail::filterBase(s, r, orientation, qacc, first);
 }
 
 // Puts the robot at the start of an episode and writes qpos (19), qvel (18).
@@ -474,8 +466,7 @@ ULA_HD inline void observe(const Settings& s, const Robot& r, float* out) {
 
 // Whether the robot has covered at least half the commanded distance since its start.
 ULA_HD inline bool keptUp(const Settings& s, const Robot& r) {
-  const Vec2<float> walked =
-      r.estimate.position.head<2>() - s.start_position.head<2>();
+  const Vec2<float> walked = r.place - s.start_position.head<2>();
   return walked.norm() >= 0.5f * r.command.head<2>().norm() * s.dt * r.ticks;
 }
 

@@ -66,14 +66,12 @@ class Ground:
         spec.worldbody.add_geom(name="terrain", type=mujoco.mjtGeom.mjGEOM_HFIELD,
                                 hfieldname="level_0", pos=[0, 0, -BASE], friction=floor.friction)
 
-    def fill(self, mj):
-        """After compiling, which would stretch the heights to the whole range."""
-        mj.hfield_data[:] = ((self.heights + BASE) / RANGE).ravel()
-
     def attach(self, mj, model, data):
         """Lets every robot have its own field and its own place on it."""
         n, self.terrain = data.nworld, mj.geom("terrain").id
         model.geom_dataid = wp.array(np.tile(mj.geom_dataid, (n, 1)), dtype=int)
+        # Not before compiling, which would stretch the heights to the whole range.
+        model.hfield_data = wp.array(((self.heights + BASE) / RANGE).ravel(), dtype=float)
         # Warp never writes the position of a geom that belongs to the world.
         self.field, self.place = wp.to_torch(model.geom_dataid), wp.to_torch(data.geom_xpos)
         model.opt.warn_overflow = False    # it would print for every such trunk; see env.check()
@@ -104,7 +102,7 @@ class Ground:
         return self.step * float(self.level.float().mean())
 
 
-NEAR = 32                        # boxes in a robot's world; on tiles it touches the nearest 28 at most
+NEAR = 40                        # boxes in a robot's world: on tiles all within 0.45 m of the trunk
 VARIANTS, PERIOD = 64, 3.2       # courses per level, and the period they repeat with sideways (m)
 
 
@@ -121,9 +119,7 @@ class Course(Ground):
                         (len(drawn), max(len(b) for b, _ in drawn), 1))
         for to, (b, _) in zip(boxes, drawn):
             to[:len(b)] = b
-        reach = boxes[..., 3] * np.cos(boxes[..., 6]) + boxes[..., 5] * np.abs(np.sin(boxes[..., 6]))
-        self.boxes = torch.tensor(np.dstack([boxes, reach]), dtype=torch.float32, device=device)
-        self.obstacles = torch.tensor(np.stack([o for _, o in drawn]), dtype=torch.float32, device=device)
+        self.boxes = torch.tensor(boxes, dtype=torch.float32, device=device)
         self.heights = None if exam else torch.tensor(
             np.stack([height_map(b, PERIOD / 2) for b, _ in drawn]), dtype=torch.float32, device=device)
         self.rng = torch.Generator(device).manual_seed(seed)
@@ -136,9 +132,6 @@ class Course(Ground):
         for i in range(NEAR):
             spec.worldbody.add_geom(name=f"box_{i}", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.1] * 3,
                                     friction=spec.geom("floor").friction)
-
-    def fill(self, mj):
-        pass
 
     def attach(self, mj, model, data):
         """Lets every robot have its own boxes."""
@@ -170,10 +163,9 @@ class Course(Ground):
         side = boxes[..., 1] + self.shift[:, None] - y
         if not self.exam:    # the copy of the pattern next to the robot
             side = (side + PERIOD / 2).remainder(PERIOD) - PERIOD / 2
-        ahead = ((boxes[..., 0] - x).abs() - boxes[..., 7]).clamp(min=0)
+        ahead = ((boxes[..., 0] - x).abs() - boxes[..., 3]).clamp(min=0)
         aside = (side.abs() - boxes[..., 4]).clamp(min=0)
-        # The legs reach 0.55 m ahead and 0.40 m aside.
-        near = torch.hypot(ahead / 0.55, aside / 0.40).topk(NEAR, largest=False, sorted=False).indices
+        near = torch.hypot(ahead, aside).topk(NEAR, largest=False, sorted=False).indices
         boxes = boxes.gather(1, near[..., None].expand(-1, -1, boxes.shape[2]))
         self.place[..., 0], self.place[..., 2] = boxes[..., 0], boxes[..., 2]
         self.place[..., 1] = y + side.gather(1, near)

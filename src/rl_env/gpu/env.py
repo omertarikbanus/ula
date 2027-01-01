@@ -48,10 +48,7 @@ def robot_model(scene, ground=None):
         ground.add_to(spec)
     for geom in spec.worldbody.geoms:
         geom.contype = geom.conaffinity = BOX if geom.type == mujoco.mjtGeom.mjGEOM_BOX else FLOOR
-    model = spec.compile()
-    if ground:
-        ground.fill(model)
-    return model
+    return spec.compile()
 
 
 @wp.kernel(enable_backward=False)

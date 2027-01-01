@@ -73,9 +73,6 @@ class WholeCourse:
             spec.worldbody.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, pos=box[:3], size=box[3:6],
                                     quat=[np.cos(box[6] / 2), 0, np.sin(box[6] / 2), 0])
 
-    def fill(self, mj):
-        pass
-
 
 def test_robots_touch_the_course_as_in_mujoco():
     """Robots dropped along an exam course and beyond its end, 0.2 s later: every part is as deep
@@ -97,8 +94,9 @@ def test_robots_touch_the_course_as_in_mujoco():
     assert env.check() == 0
 
     env.ground.follow(env.qpos)
-    for stage in (mjw.kinematics, mjw.com_pos, mjw.collision):
-        stage(env.model, env.data)
+    with env._scope():
+        for stage in (mjw.kinematics, mjw.com_pos, mjw.collision):
+            stage(env.model, env.data)
     n = int(env.data.nacon.numpy()[0])
     contact, touched = env.data.contact, 0
     geoms, worlds, depth = (a.numpy()[:n] for a in (contact.geom, contact.worldid, contact.dist))

@@ -19,7 +19,8 @@ ROBOTS = 32
 
 
 def make(device):
-    env = GpuEnv(ROBOTS, device, seed=3, env_name="QuadrupedWBC-v3", obs_blocks="est_leg")
+    env = GpuEnv(ROBOTS, device, seed=3, env_name="QuadrupedWBC-v3", obs_blocks="est_leg",
+                 sim_config=cfg.CONFIG / "envpool_train_course.toml", override={"push_mode": 0})
     env.reset()
     return env, torch.zeros((ROBOTS, env.num_actions), device=env.device)
 
@@ -175,8 +176,8 @@ def test_gpu_gives_the_cpus_motor_commands():
                 env._run_physics()
             env._on_stream(control)
             commands.append(out.cpu())
-        gpu.qpos.copy_(cpu.qpos)
-        gpu.qvel.copy_(cpu.qvel)
+        for name in ("qpos", "qvel", "qacc"):
+            getattr(gpu, name).copy_(getattr(cpu, name))
         for env in (cpu, gpu):
             env._on_stream(lambda: env.robots.call("sense", env.qpos, env.qvel, env.qacc))
         # q_des, qd_des, tau_ff, kp and kd: 12 numbers each.
