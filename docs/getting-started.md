@@ -69,7 +69,9 @@ See [Evaluation](evaluation.md) to score the response.
 
 ## Run the tests
 
-Run `make test` from the host repo root for the Bazel tests. For Python tests:
+Run `make test` from the host repo root for the Bazel tests (and `make cuda-check` to check that
+the shared control headers compile with `nvcc`; see [GPU checks](training.md#checks) for the GPU
+Python tests). For Python tests:
 
 ```bash
 make docker-exec

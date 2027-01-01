@@ -13,8 +13,9 @@ ssh truba "cd -P scratch/ula && sbatch -c 56 -J 261208_v1ours_s0 ~/ula-train.slu
 Expect a Slurm job ID, then a log under `~/scratch/ula/logs/` when it starts.
 Set the core count for your queue and choose a fresh name for each new run.
 
-ULA trains under Apptainer on CPU queues; you do not need a GPU. Flat-ground training also runs
-on one H100, in about 12 minutes: see [On an H100](#on-an-h100).
+ULA trains under Apptainer on CPU queues; you do not need a GPU. Flat-ground and
+uneven-ground (bumps) training also run on one H100 (about 11 minutes on flat ground,
+17 minutes on bumps, plus 1–2 minutes for scoring): see [On an H100](#on-an-h100).
 The pinned `rtrobot` checkout must already be available locally. Keep the staged code, wheel
 and image synchronized. Jobs resolve `~/ula` and the image symlink at startup; do not update
 either while queued jobs still depend on them. Be aware that `rsync --delete` mirrors the
@@ -153,10 +154,12 @@ rsync truba:scratch/ula/<run>.tar.gz truba:scratch/ula/logs/<run>-<job>.out data
 ssh truba 'rm scratch/ula/<run>.tar.gz scratch/ula/logs/<run>-<job>.out'
 ```
 
-The log ends with the policy's score. A run on flat ground takes about 11 minutes and its score one or two
-more. The script's settings are 4,096 robots, minibatches of 4,096 and a learning rate of 4e-5: about 145,000
-steps/s. In 12 M-step tests they learned as well as minibatches of 1,024 at 1e-5. 16,384 robots ran twice as
-fast but had learned nothing by then, after only 7 s of walking per robot. How well the policies do is in
+The log ends with the policy's score. A run on flat ground takes about 11 minutes (~145,000 steps/s)
+and its score one or two more; on bumps (`--terrain-max-height 0.16 --n-steps 64 --std-max 0.50
+--ent-coef 0.01`), 85 M steps take about 17 minutes (~89,000 steps/s) plus two minutes for scoring.
+The script's settings are 4,096 robots, minibatches of 4,096 and a learning rate of 4e-5. In 12 M-step
+tests they learned as well as minibatches of 1,024 at 1e-5. 16,384 robots ran twice as fast but had
+learned nothing by then, after only 7 s of walking per robot. How well the policies do is in
 [Policies](policies.md).
 
 ### Kick test

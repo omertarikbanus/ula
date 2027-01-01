@@ -37,8 +37,12 @@ not part of the repository.
   one that comes back does not start it again. The driver clear method is not wired to the operator
   arbiter, so only a restart clears the latch. Not tested: repeated and out-of-order frames; the driver
   takes a repeated old frame for a fresh one. SDK remote freshness cannot detect a transmitter
-  repeating its last nonzero frame. The operator acceptance test exercises the simulated input
-  transport only.
+  repeating its last nonzero frame. `MdlUnitreeDriver::decodeSnapshotLocked_()` does not check
+  finiteness on decoded `wireless_remote` stick floats (`±inf` stalls `MdlRLPolicy::wrapToPi()`
+  until the 20 ms overrun monitor damps; `NaN` latches heading/velocity filters). With
+  `release_motion_service = false`, a narrow startup race in `MdlUnitreeDriver::update()` between
+  `stateAgeUs()` and `_state_ever_received` can fail safe by latching `kEstopStateStale` on the
+  first frame. The operator acceptance test exercises the simulated input transport only.
 - **Real-time, monitoring and limits:** Verify actual rig CPU affinity, RT permission,
   memory locking, state age and ~500 Hz command rate before active behavior. Loopback on a
   non-RT dev host measured about 430 Hz without tripping the >3 ms streak watchdog. The
@@ -61,7 +65,9 @@ not part of the repository.
   `data/bughunt/sonnet/06_runtime_lifecycle.md`). Training disables it. The cause is in `rtrobot`.
 - **Bumps of 16 cm are harder on the GPU:** with kicks, 43-56 % of the robots fall within 10 s there with
   the four policies of family 02, against 29-40 % in the CPU environment; on flat ground and 12 cm bumps they
-  agree. MuJoCo Warp 3.11 gives some contacts with a height field a false depth.
+  agree. MuJoCo Warp 3.11 gives some contacts with a height field a false depth, which also spikes
+  `true_foot` forces so `pi_04_44xx` (`true_foot` + `truth`) falls more on GPU bumps than estimated-force
+  policies (`pi_04_42xx`, `pi_04_43xx`).
 - **Hard downward kicks on flat-ground 32-step GPU runs:** flat-ground GPU runs with 32-step rounds
   (`261231_gpuflight_leg_s0/s1`, `body_s0`) survive 2–6 % of 4 m/s straight-down kicks in CPU MuJoCo
   against 30 % for the matched CPU run (`261231_cpuflight_leg_s0`) and 20–55 % for older CPU policies

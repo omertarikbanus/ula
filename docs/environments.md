@@ -55,8 +55,9 @@ by default). Tune `contact_est_on_n` / `contact_est_off_n` only with a calibrati
 `src/training/calibrate_contact.py` compares against simulator truth. PD observations
 include training noise by default and are clipped to ±100.
 
-The estimator pilot compares B (no extra inputs), E1 (estimated feet), E2 (estimated feet/body),
-P1 (true feet), T (torque), and C0/C2/C3 (none/estimate/truth contact flags). The policy catalog
+The estimator pilot (family `01`) compares B (no extra inputs), E1 (estimated feet), E2 (estimated
+feet/body), P1 (true feet), T (torque), and C0/C2/C3 (none/estimate/truth contact flags); family `04`
+repeats the main force-sensing conditions across three GPU seeds on bumps. The policy catalog
 records results. One seed screens conditions; it does not establish an estimator benefit. Compare
 on the same build and recipe, with nominal tracking/effort as well as the push grid. Check
 [policy compatibility](policies.md) before evaluating older checkpoints: some
@@ -148,8 +149,10 @@ The intended boundaries are 8.1 M and 24.3 M aggregate policy steps on an 85 M r
 driver counts accumulated simulated time per environment across episodes; the TOML uses
 3,320.31 s for 256 envs at 0.01 s/step. Changing steps, env count or policy interval requires
 updating `external_force_ramp_total_time` and the two `external_force_ramp_fractions` in
-the TOML or an overlay. The launcher does not calculate them, and a process restart starts
-a new curriculum clock. `envpool_train_ramp111.toml` is the fixed 1 m/s ceiling control.
+the TOML or an overlay. The CPU launcher does not calculate them, and a process restart starts
+a new curriculum clock; the GPU environment (`src/rl_env/gpu`) instead scales the ramp fractions
+directly against `--ramp-steps` (default `--total-timesteps`). `envpool_train_ramp111.toml` is the
+fixed 1 m/s ceiling control.
 
 ## Common errors
 

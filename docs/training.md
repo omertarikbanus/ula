@@ -111,13 +111,15 @@ make gpu-library    # robot library, built in the CUDA image; needs ula-dev runn
 make gpu-image      # Python, PyTorch, Warp and MuJoCo Warp
 docker run --rm --gpus all --user $(id -u):$(id -g) -e HOME=/tmp -e ULA_COMMIT=$(git rev-parse HEAD) \
   -v $PWD:/app -w /app ula:gpu python3 src/training/gpu/train.py --purpose '<why>' --out data/<run> \
-  --env-name QuadrupedWBC-v3 --obs-blocks est_leg --std-max 0.30 --ent-coef 0.05 \
-  --total-timesteps 85000000
+  --env-name QuadrupedWBC-v3 --obs-blocks est_leg --batch-size 4096 --learning-rate 4e-5 \
+  --std-max 0.30 --ent-coef 0.05 --total-timesteps 85000000
 ```
 
 It writes `RUN.md`, `progress.jsonl` with one line per round, and the policy in the format of the CPU
 trainer, which `evaluation/run.py` can score. The kicks grow over the whole run; for a shorter test add
-`--ramp-steps 85000000`, or they come too early. Training stops if the simulator loses contacts.
+`--ramp-steps 85000000`, or they come too early. `--learning-rate-final` and `--std-final` anneal the
+learning rate and action-noise cap linearly over the run; `--checkpoint-freq 0` disables intermediate
+checkpoints. Training stops if the simulator loses contacts.
 
 ### Policies that sense contact and disturbance forces
 
@@ -125,6 +127,7 @@ The options are those of the CPU trainer; [Observations](environments.md#observa
 
 | Option | What the policy observes |
 |---|---|
+| `--obs-blocks=` | No force inputs (schedule contact flags; default) |
 | `--obs-blocks est_leg` | The ground's force on each foot, estimated from that leg alone |
 | `--obs-blocks est_foot,est_body` | The ground's force on each foot and the disturbance force on the body, estimated together |
 | `--contact-flags estimate` | Contacts from the estimated forces instead of the gait schedule |
@@ -132,8 +135,9 @@ The options are those of the CPU trainer; [Observations](environments.md#observa
 
 Train from scratch when you switch a block on: in the normalisation of an old policy an input that was
 always zero has almost no spread, so any force lands on its limit. For bumps add
-`--terrain-max-height 0.16`; every robot has a level from flat ground to 16 cm, as in the CPU
-[environment](environments.md#rewards-termination-and-terrain).
+`--terrain-max-height 0.16 --n-steps 64 --std-max 0.50 --ent-coef 0.01`; every robot has a level from
+flat ground to 16 cm, as in the CPU [environment](environments.md#rewards-termination-and-terrain), and
+64-step rounds close the hard downward-kick gap (family `04` in [Policies](policies.md)).
 
 ### Score a policy
 
@@ -150,6 +154,7 @@ per direction. Results for a paper come from `evaluation/`.
 ### Checks
 
 ```bash
+make cuda-check     # compiles include/control/core headers with nvcc; needs no GPU
 docker run --rm --gpus all --user $(id -u):$(id -g) -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
   -v $PWD:/app -w /app ula:gpu python3 -m pytest -o cache_dir=/tmp/.pytest_cache \
   --confcutdir=src/rl_env/gpu src/rl_env/gpu
