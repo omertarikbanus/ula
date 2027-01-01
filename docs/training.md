@@ -162,8 +162,9 @@ per direction. Results for a paper come from `evaluation/`.
 
 The obstacles are those of the [exam](evaluation.md#obstacle-course-exam), in random order with 1 m between
 them, all built from boxes: the contacts are then exact, but not those of the CPU's height field. Each level
-from 0 to 8 has 64 courses that repeat sideways. A robot has one level for the whole course, with the rule of
-the bumps, and starts on a random one; its episodes last 20 s. Its simulated world holds only the 40 boxes
+from 0 to 10 has 64 courses that repeat sideways; the exam is at level 8. A robot has one level for the whole
+course, with the rule of the bumps, except that a random level from 5 up follows the top one. It starts on a
+random level, and its episodes last 20 s. Its simulated world holds only the 40 boxes
 nearest to it. Instead of the kicks of the TOML file there are none in the first half of the run, then one
 every 10 s up to 1 m/s on average. A tenth of the robots stays on level ground and is kicked every 3 s, up to
 1 m/s at first and 3 m/s at the end. `--swing-height-start 0.21` starts with high steps: from 15 cm the

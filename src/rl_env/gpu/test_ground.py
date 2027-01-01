@@ -196,3 +196,17 @@ def test_history_holds_past_inputs_and_actions():
     assert fell.tolist() == [True] + [False] * (ROBOTS - 1)
     assert (past(obs)[0, :, :53] == obs[0, None, inputs]).all() and not past(obs)[0, :, 53:].any()
     assert torch.equal(past(obs)[1:], past(final_obs)[1:])
+
+
+def test_who_has_passed_the_top_goes_on_in_the_harder_half():
+    env = GpuEnv(ROBOTS, "cpu", seed=3, course="train")
+    going, passed = torch.zeros(ROBOTS, dtype=torch.bool), torch.ones(ROBOTS, dtype=torch.bool)
+    env.ground.level[:] = 10
+    seen = []
+    for _ in range(40):
+        env.ground.level[:] = 10
+        env.ground.next_episode(going, passed, passed)
+        seen.append(env.ground.level[~env.ground.flat].clone())
+    seen = torch.cat(seen)
+    assert seen.min() == 5 and seen.max() == 10 and (env.ground.level[env.ground.flat] == 0).all()
+    assert env.ground.course.max() < len(env.ground.boxes) == 11 * 64
