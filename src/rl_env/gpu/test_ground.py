@@ -173,3 +173,28 @@ def test_kicks_start_halfway_and_stay_small_on_obstacles():
     assert 0.8 < kicks[:, ~flat].max() <= 1 and 2 < kicks[:, flat].max() <= 3
     assert abs((kicks[:, ~flat] > 0).float().mean() - 1 / 1000) < 4e-4
     assert abs((kicks[:, flat] > 0).float().mean() - 1 / 300) < 2e-3
+
+
+def test_history_holds_past_inputs_and_actions():
+    """As test_course.py of the CPU environment: frames 40 ms apart, oldest first, the last one
+    this step's; a robot that starts has always stood as it does."""
+    frames = 5
+    env = GpuEnv(ROBOTS, "cpu", seed=3, course="train", privileged_critic=True, history_frames=frames,
+                 env_name="QuadrupedWBC-v2", obs_blocks="est_foot,est_body", swing_height_action=True)
+    size = 38 + 15 + 26
+    assert env.history == (frames, size) and env.num_obs == 93 + frames * size + 60
+    inputs, seen = [*range(1, 9), *range(10, 38), 50, 51, *range(54, 69)], []
+    past = lambda obs: obs[:, 93:93 + frames * size].reshape(ROBOTS, frames, size)
+    obs = env.reset()
+    assert (past(obs)[..., :53] == obs[:, None, inputs]).all() and not past(obs)[..., 53:].any()
+    for _ in range(20):
+        action = 0.2 * (2 * torch.rand((ROBOTS, 26)) - 1)
+        obs, *_ = env.step(action)
+        seen.append(torch.cat([obs[:, inputs], action], 1))
+    assert torch.equal(past(obs), torch.stack(seen[-1 - 4 * (frames - 1)::4], 1))
+
+    env.qvel[0, 0] = torch.nan
+    obs, _, fell, _, final_obs, _ = env.step(action)
+    assert fell.tolist() == [True] + [False] * (ROBOTS - 1)
+    assert (past(obs)[0, :, :53] == obs[0, None, inputs]).all() and not past(obs)[0, :, 53:].any()
+    assert torch.equal(past(obs)[1:], past(final_obs)[1:])

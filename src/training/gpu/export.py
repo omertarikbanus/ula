@@ -35,6 +35,8 @@ def save_sb3(path, learner, env_spec):
         theirs.count = ours.count
     env.save(f"{path}_vecnormalize.pkl")
 
+    extractor = learner.policy.mlp_extractor
+    encoder = extractor.history_encoder
     model = PPO(AsymmetricActorCriticPolicy, env, device="cpu", n_steps=512, batch_size=1024,
                 learning_rate=learner.learning_rate, n_epochs=learner.n_epochs,
                 gamma=learner.gamma, gae_lambda=learner.gae_lambda,
@@ -42,7 +44,9 @@ def save_sb3(path, learner, env_spec):
                 ent_coef=learner.ent_coef, vf_coef=learner.vf_coef,
                 max_grad_norm=learner.max_grad_norm, target_kl=learner.target_kl,
                 policy_kwargs=dict(activation_fn=torch.nn.Tanh, net_arch=dict(pi=[256, 128], vf=[256, 128]),
-                                   actor_obs_dim=learner.policy.mlp_extractor.actor_feature_dim))
+                                   actor_obs_dim=extractor.actor_feature_dim,
+                                   history_frames=encoder.frames if encoder else 0,
+                                   history_frame_dim=encoder.frame_dim if encoder else 0))
     model.policy.load_state_dict(learner.policy.state_dict())
     model.num_timesteps = learner.num_timesteps
     model.save(f"{path}.zip")
@@ -52,19 +56,22 @@ def load_sb3(path, device="cpu"):
     """Read a policy of either trainer: (ActorCritic, Normalizer).
 
     The deterministic actions are policy.mean(normalizer.normalize_obs(obs)).clamp(-1, 1),
-    where obs may end after the actor's inputs. Policies with a history network have
-    other layers and are refused.
+    where obs may end before the inputs that only the critic sees.
     """
     path = str(path).removesuffix(".zip")
     _, parameters, _ = load_from_zip_file(f"{path}.zip", device="cpu", load_data=False)
     weights = parameters["policy"]
-    actor_obs, num_obs = (weights[f"mlp_extractor.{net}_net.0.weight"].shape[1]
-                          for net in ("policy", "value"))
-    policy = ActorCritic(num_obs, len(weights["log_std"]), actor_obs)
-    policy.load_state_dict(weights)
-
     with open(f"{path}_vecnormalize.pkl", "rb") as file:
         saved = pickle.load(file)
+    num_obs = len(saved.obs_rms.mean)
+    actor_obs, critic_obs = (weights[f"mlp_extractor.{net}_net.0.weight"].shape[1]
+                             for net in ("policy", "value"))
+    history = (0, 0)
+    if num_obs > critic_obs:    # the critic does not see the history, the actor its 32 numbers
+        frame = weights["mlp_extractor.history_encoder.per_frame.0.weight"].shape[1]
+        actor_obs, history = actor_obs - 32, ((num_obs - critic_obs) // frame, frame)
+    policy = ActorCritic(num_obs, len(weights["log_std"]), actor_obs, history)
+    policy.load_state_dict(weights)
     normalizer = Normalizer(num_obs, device)
     for name in ("obs_rms", "ret_rms"):
         ours, theirs = getattr(normalizer, name), getattr(saved, name)

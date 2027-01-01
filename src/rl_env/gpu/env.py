@@ -21,6 +21,9 @@ from .ground import Course, Ground
 LIBRARY = cfg.REPO / "data/gpu"
 POLICY_TICKS = 5
 CRITIC_TRUTH = 60
+# One past frame as in quadruped_wbc.h: velocities, roll, pitch, joints, contact flags, gait phase, the
+# forces est_foot and est_body if one is observed, then the action that led to it.
+FRAME_INPUTS, FRAME_FORCES, FRAME_STRIDE = [*range(1, 9), *range(10, 38), 50, 51], [*range(54, 69)], 4
 
 
 def robot_model(scene, ground=None):
@@ -97,6 +100,7 @@ class GpuEnv:
     def __init__(self, num_envs, device="cuda", *, seed=0, env_name="QuadrupedWBC-v0",
                  obs_blocks="", contact_flags="schedule", terrain_max_height=0.0,
                  course=None, swing_height_action=False, bump_reflex=False, privileged_critic=False,
+                 history_frames=0,
                  sim_config=cfg.CONFIG / "envpool_train_ramp123.toml", total_steps=85_000_000,
                  max_steps=1000, jitter_start=True, stagger=False, override=None, library=None,
                  graph=True,
@@ -112,10 +116,13 @@ class GpuEnv:
         self.kicks = course == "train"    # those of _kick() instead of the config's
         settings.update({"push_mode": 0} if self.kicks else {})
         settings.update(override or {})
-        # An observation is the policy's inputs, then what only the critic sees.
-        self.actor_obs = settings["observations"]
-        self.num_obs = self.actor_obs + (CRITIC_TRUTH if privileged_critic else 0)
         self.num_actions = 26 if swing_height_action else 25
+        # An observation is the policy's inputs, its history, then what only the critic sees.
+        self.actor_obs, self.truth = settings["observations"], CRITIC_TRUTH * privileged_critic
+        forces = settings["observed_blocks"] & (cfg.BLOCKS["est_foot"] | cfg.BLOCKS["est_body"])
+        inputs = FRAME_INPUTS + FRAME_FORCES * bool(forces)
+        self.history = history_frames, len(inputs) + self.num_actions
+        self.num_obs = self.actor_obs + history_frames * self.history[1] + self.truth
         library = library or LIBRARY / ("libula_batch.so" if self.device.type == "cuda"
                                         else "libula_batch_cpu.so")
         models = cfg.REPO / "src/controller/models/go2"
@@ -155,8 +162,13 @@ class GpuEnv:
         self.final_obs = torch.zeros_like(self.obs)
         # The policy's inputs, which the robots write: the whole observation without the truth.
         self.seen, self.final_seen = (
-            torch.zeros((n, self.actor_obs), device=self.device) if privileged_critic else obs
+            torch.zeros((n, self.actor_obs), device=self.device) if self.num_obs > self.actor_obs else obs
             for obs in (self.obs, self.final_obs))
+        # The frames of the last steps, in a ring whose newest is at self.now.
+        self.frame_inputs = torch.tensor(inputs, device=self.device)
+        self.steps_back = FRAME_STRIDE * torch.arange(history_frames - 1, -1, -1, device=self.device)
+        self.frames, self.now = torch.zeros(
+            (n, FRAME_STRIDE * max(history_frames - 1, 0) + 1, self.history[1]), device=self.device), 0
         # The points around the trunk at which the critic sees the ground (m).
         self.ahead = (0.1 * torch.arange(15, device=self.device) - 0.4).repeat_interleave(3)
         self.side = (0.17 * (torch.arange(3, device=self.device) - 1)).repeat(15)
@@ -263,12 +275,27 @@ class GpuEnv:
         self.qvel[:, :2] += torch.stack((size * angle.cos(), size * angle.sin()), 1)
 
     def _complete(self, obs, seen, started):
-        """Fills an observation: the policy's inputs, then what only the critic sees, as
-        WritePrivileged of quadruped_wbc.h does: the trunk's height over the ground at 15 x 3
-        points around it, its velocity, and the ground's force on each foot, both in its own
-        frame. The robots in `started` have no contact forces yet."""
-        if obs is seen:
+        """Fills an observation from the policy's inputs in it."""
+        if obs is not seen:
+            torch.cat([seen] + [self.frames[:, self.now - self.steps_back].flatten(1)] * (self.history[0] > 0)
+                      + [self._truth(started)] * (self.truth > 0), 1, out=obs)
+
+    def _remember(self, seen, actions=None, started=None):
+        """Adds the frame of a step to the history. For robots that start, all of it: as if they
+        had always stood like this."""
+        if not self.history[0]:
             return
+        if started is None:
+            self.now = (self.now + 1) % self.frames.shape[1]
+            self.frames[:, self.now] = torch.cat((seen[:, self.frame_inputs], actions), 1)
+        else:
+            frame = torch.nn.functional.pad(seen[:, self.frame_inputs], (0, self.num_actions))
+            self.frames = torch.where(started[:, None, None], frame[:, None], self.frames)
+
+    def _truth(self, started):
+        """What only the critic sees, as WritePrivileged of quadruped_wbc.h: the trunk's height
+        over the ground at 15 x 3 points around it, its velocity, and the ground's force on each
+        foot, both in its own frame. The robots in `started` have no contact forces yet."""
         w, x, y, z = self.qpos[:, 3:7].T
         to_world = torch.stack([1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y),
                                 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
@@ -279,14 +306,15 @@ class GpuEnv:
             self.qpos[:, 1:2] + sin * self.ahead + cos * self.side)
         velocity = self.qvel[:, None, :3] @ to_world
         forces = self.contact_force[:, :12].reshape(-1, 4, 3) @ to_world * ~started[:, None, None]
-        torch.cat((seen, over.clamp(-1, 2).nan_to_num(), velocity.flatten(1).nan_to_num(),
-                   forces.flatten(1).clamp(-500, 500).nan_to_num()), 1, out=obs)
+        return torch.cat((over.clamp(-1, 2), velocity.flatten(1), forces.flatten(1).clamp(-500, 500)), 1).nan_to_num()
 
     @torch.no_grad()
     def reset(self):
         def start():
+            everyone = torch.ones_like(self.fell)
             self.robots.call("start", None, self.qpos, self.qvel, self.warmstart, self.seen)
-            self._complete(self.obs, self.seen, torch.ones_like(self.fell))
+            self._remember(self.seen, started=everyone)
+            self._complete(self.obs, self.seen, everyone)
         self._on_stream(start)
         return self.obs
 
@@ -316,6 +344,7 @@ class GpuEnv:
             self.robots.call("finish", actions, count, self.contact_force, self.final_seen,
                              self.reward, self.fell, self.timeout, self.kept_up, self.effort)
             self.seen.copy_(self.final_seen)
+            self._remember(self.final_seen, actions)
             self._complete(self.final_obs, self.final_seen, torch.zeros_like(self.fell))
             finite = self.qpos.isfinite().all(1) & self.qvel.isfinite().all(1)
             self.broken += (~finite).sum()
@@ -323,6 +352,7 @@ class GpuEnv:
                 self.ground.next_episode(self.fell, self.timeout, self.kept_up)
             done = self.fell | self.timeout
             self.robots.call("start", done, self.qpos, self.qvel, self.warmstart, self.seen)
+            self._remember(self.seen, started=done)
             self._complete(self.obs, self.seen, done)
 
         self._on_stream(run)

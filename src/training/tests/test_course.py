@@ -12,8 +12,8 @@ COURSE = REPO / "src/controller/config/robots/sim/envpool_train_course.toml"
 KINDS = ("rough", "hill", "blocks", "stairs")
 
 
-def make(config=COURSE, num_envs=4, **kwargs):
-    return envpool.make("QuadrupedWBC-v0", env_type="gymnasium", num_envs=num_envs,
+def make(config=COURSE, num_envs=4, name="QuadrupedWBC-v0", **kwargs):
+    return envpool.make(name, env_type="gymnasium", num_envs=num_envs,
                         seed=0, sim_config_path=str(config), **kwargs)
 
 
@@ -100,23 +100,24 @@ def test_a_bump_makes_the_robot_step_high(tmp_path):
 
 
 def test_history_holds_past_inputs_and_actions():
-    frames, dim = 5, 38 + 1 + 26
-    env = make(terrain_course=True, swing_height_action=True, bump_reflex=True,
-               history_frames=frames)
-    assert env.observation_space.shape == (55 + frames * dim,)
-    inputs = [*range(1, 9), *range(10, 38), 50, 51, 54]
+    frames, now, dim = 5, 93 + 1, 38 + 15 + 1 + 26
+    env = make(name="QuadrupedWBC-v2", obs_blocks="est_foot,est_body", terrain_course=True,
+               swing_height_action=True, bump_reflex=True, history_frames=frames)
+    assert env.observation_space.shape == (now + frames * dim,)
+    inputs = [*range(1, 9), *range(10, 38), 50, 51, *range(54, 69), 93]
     obs, _ = env.reset()
-    past = obs[:, 55:].reshape(4, frames, dim)
-    assert (past[..., :39] == obs[:, None, inputs]).all() and not past[..., 39:].any()
-    rng, seen, done = np.random.default_rng(0), [], []
-    for _ in range(12):
+    past = obs[:, now:].reshape(4, frames, dim)
+    assert (past[..., :54] == obs[:, None, inputs]).all() and not past[..., 54:].any()
+    rng, seen = np.random.default_rng(0), []
+    for _ in range(20):
         action = rng.uniform(-0.2, 0.2, (4, 26))
         obs, _, terminated, truncated, _ = env.step(action)
         assert not (terminated | truncated).any()
         seen.append(np.hstack([obs[:, inputs], action]))
-    # 20 ms apart, oldest first, ending with the current tick.
-    np.testing.assert_array_equal(obs[:, 55:].reshape(4, frames, dim),
-                                  np.stack(seen[-1 - 2 * (frames - 1)::2], axis=1))
+    # 40 ms apart, oldest first, ending with the current tick.
+    np.testing.assert_array_equal(obs[:, now:].reshape(4, frames, dim),
+                                  np.stack(seen[-1 - 4 * (frames - 1)::4], axis=1))
+    assert np.abs(obs[:, 54:69]).max() > 1    # the forces are there
     env.close()
 
 

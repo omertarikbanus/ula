@@ -32,9 +32,9 @@ th.set_num_threads(1)
 
 # Lengths of the parts of the WBC environments' observation (RLConstants in
 # quadruped_wbc.h): the critic's truth at the end, and one frame of history
-# without the bump input and the action.
+# without the bump input and the action; the forces if est_foot or est_body is observed.
 PRIVILEGED_DIM = 60
-HISTORY_INPUTS = 38
+HISTORY_INPUTS, HISTORY_FORCES = 38, 15
 
 MONITOR_INFO_KEYWORDS = ("is_timeout", "is_fall", "force_direction", "force_onset", "force_requested_impulse")
 
@@ -480,7 +480,8 @@ def main():
         env = VecNormalize(env, norm_obs=True, norm_reward=True, clip_reward=10.0)
 
         # Create policy kwargs using our utility function
-        frame_dim = (HISTORY_INPUTS + args.bump_reflex + env.action_space.shape[0]
+        forces = HISTORY_FORCES * ("est_foot" in args.obs_blocks or "est_body" in args.obs_blocks)
+        frame_dim = (HISTORY_INPUTS + forces + args.bump_reflex + env.action_space.shape[0]
                      if args.history_frames else 0)
         actor_obs_dim = (int(env.observation_space.shape[0])
                          - args.history_frames * frame_dim

@@ -53,7 +53,7 @@ These options are new and still being tested on the obstacle course; all are off
 | `--learning-rate-final` | Lowers the learning rate linearly from `--learning-rate` over the run |
 | `--std-final` | Lowers the ceiling of the action noise linearly from `--std-max` over the run |
 | `--privileged-critic` | The critic also sees the true ground, velocity and foot forces; the policy does not |
-| `--history-frames N` | The policy also sees N past frames (20 ms apart) through a small convolutional network. After each PPO update that network is trained to predict the critic's inputs; `train/history_explains_*` is the share of their variance it predicts. Needs `--privileged-critic` |
+| `--history-frames N` | The policy also sees N past frames (40 ms apart) through a small convolutional network. After each PPO update that network is trained to predict the critic's inputs; `train/history_explains_*` is the share of their variance it predicts. Needs `--privileged-critic` |
 
 Use independent seeds 0–2 for Epsilon, not three checkpoints of one run. SB3 collects
 512 steps per environment per round, so 256 envs yield 131,072 interactions per round.
@@ -167,7 +167,7 @@ the bumps, and starts on a random one; its episodes last 20 s. Its simulated wor
 nearest to it. Instead of the kicks of the TOML file there are none in the first half of the run, then one
 every 10 s up to 1 m/s on average. A tenth of the robots stays on level ground and is kicked every 3 s, up to
 1 m/s at first and 3 m/s at the end. `--swing-height-start 0.21` starts with high steps: from 15 cm the
-policies never learned to lift the feet over a 15 cm step.
+policies never learned to lift the feet over a 15 cm step. `--history-frames 50` adds the last 2 s.
 
 ### Checks
 
@@ -194,7 +194,7 @@ and PPO against stable-baselines3. Without `--gpus all` the parts that need a GP
   levels instead of on flat ground. In MuJoCo Warp 3.11 some contacts with bumps are too deep: the peaks of
   the true foot force are higher, and on 16 cm bumps the robots fall more often than in MuJoCo
   ([Open issues](open-issues.md#training-and-environments)), on flat ground and 12 cm bumps as often.
-- History and continuing a run need the CPU trainer.
+- Continuing a run needs the CPU trainer.
 - The same seed does not repeat a run exactly.
 
 ## Common errors

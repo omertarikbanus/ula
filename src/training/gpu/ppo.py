@@ -73,13 +73,14 @@ class Normalizer:
 
 class ActorCritic(nn.Module):
     """Separate tanh networks for the action mean and the value, and one std per
-    action. Only the value sees the inputs after the first `actor_obs`. The parameters
-    have the names of AsymmetricActorCriticPolicy."""
+    action. The inputs are the actor's `actor_obs`, its `history` (frames, numbers per
+    frame) and what only the value sees. The parameters have the names of
+    AsymmetricActorCriticPolicy."""
 
-    def __init__(self, num_obs, num_actions, actor_obs=None, std_init=0.30):
+    def __init__(self, num_obs, num_actions, actor_obs=None, history=(0, 0), std_init=0.30):
         super().__init__()
         self.mlp_extractor = AsymmetricMlpExtractor(
-            num_obs, actor_obs or num_obs, dict(pi=[256, 128], vf=[256, 128]), nn.Tanh, "cpu")
+            num_obs, actor_obs or num_obs, dict(pi=[256, 128], vf=[256, 128]), nn.Tanh, "cpu", *history)
         self.action_net = nn.Linear(128, num_actions)
         self.value_net = nn.Linear(128, 1)
         self.log_std = nn.Parameter(torch.full((num_actions,), math.log(std_init)))
@@ -128,7 +129,7 @@ class Rollout:
 
 
 class Learner:
-    def __init__(self, num_envs, num_obs, num_actions, device, actor_obs=None, n_steps=32,
+    def __init__(self, num_envs, num_obs, num_actions, device, actor_obs=None, history=(0, 0), n_steps=32,
                  learning_rate=1e-5, batch_size=1024, n_epochs=10, gamma=0.995, gae_lambda=0.97,
                  clip_range=0.1, clip_range_vf=0.2, vf_coef=1.0, ent_coef=0.01,
                  max_grad_norm=0.1, target_kl=0.01, std_init=0.30, std_min=0.05, std_max=0.50):
@@ -148,7 +149,7 @@ class Learner:
         self._log_std_min = torch.tensor(math.log(std_min), device=device)
         self._log_std_max = torch.tensor(math.log(std_max), device=device)
 
-        self.policy = ActorCritic(num_obs, num_actions, actor_obs, std_init).to(device)
+        self.policy = ActorCritic(num_obs, num_actions, actor_obs, history, std_init).to(device)
         self.normalizer = Normalizer(num_obs, device)
         self.rollout = Rollout(n_steps, num_envs, num_obs, num_actions, device)
         self.num_timesteps = 0      # robot steps recorded so far
@@ -158,8 +159,13 @@ class Learner:
         # eps as in SB3. The fused Adam leaves the weights and its state alone
         # while found_inf is 1; PyTorch's GradScaler uses this to skip steps and
         # here it is the early stop.
-        self.optimizer = torch.optim.Adam(self.policy.parameters(), lr=self._rate, eps=1e-5,
+        self._ppo_parameters = [p for name, p in self.policy.named_parameters() if ".predict." not in name]
+        self.optimizer = torch.optim.Adam(self._ppo_parameters, lr=self._rate, eps=1e-5,
                                           fused=True, capturable=on_gpu)
+        encoder = self.policy.mlp_extractor.history_encoder
+        self._history_optimizer = encoder and torch.optim.Adam([
+            {"params": [*encoder.per_frame.parameters(), *encoder.over_time.parameters()]},
+            {"params": encoder.predict.parameters(), "lr": 1e-3}])
         self._stop = self.optimizer.found_inf = torch.zeros((), device=device)
         self._batch = torch.zeros(batch_size, dtype=torch.long, device=device)
         self._stats = torch.zeros(6, device=device)
@@ -234,9 +240,28 @@ class Learner:
                      kl=epochs[-1][4] / epochs[-1][5],      # of the last epoch, as SB3 logs it
                      explained_variance=explained.item(),   # of the returns by the value function
                      std=self.policy.log_std.exp().mean().item())
+        if self._history_optimizer:
+            stats["history_explains"] = self._train_history()
         if not all(map(math.isfinite, stats.values())):
             raise FloatingPointError(f"non-finite PPO update: {stats}")
         return stats
+
+    def _train_history(self):
+        """One pass over the rollout in which the history network learns to predict what only
+        the critic sees, as HistoryPredictionCallback of train.py. Returns the share of its
+        variance that the network predicted."""
+        extractor, obs = self.policy.mlp_extractor, self.rollout.obs.flatten(0, 1)
+        self._history_optimizer.param_groups[0]["lr"] = self._rate.item()
+        errors = []
+        for batch in torch.randperm(len(obs), device=obs.device).split(self.batch_size):
+            truth = obs[batch, extractor.history_end:]
+            guess = extractor.history_encoder.predict(extractor.encode_history(obs[batch]))
+            error = (guess - truth).square().mean()
+            self._history_optimizer.zero_grad(set_to_none=False)
+            error.backward()
+            self._history_optimizer.step()
+            errors.append(error.detach() / truth.var(0).mean())
+        return 1 - torch.stack(errors).mean().item()
 
     def _train_minibatch(self):
         """One optimizer step on the transitions in self._batch.
@@ -271,7 +296,7 @@ class Learner:
 
         self.optimizer.zero_grad(set_to_none=False)
         loss.backward()
-        nn.utils.clip_grad_norm_(policy.parameters(), self.max_grad_norm)
+        nn.utils.clip_grad_norm_(self._ppo_parameters, self.max_grad_norm)
         self.optimizer.step()
         with torch.no_grad():
             policy.log_std.clamp_(self._log_std_min, self._log_std_max)

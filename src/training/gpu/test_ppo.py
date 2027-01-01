@@ -174,6 +174,7 @@ class PointEnv:
     """Points that drift away from the origin and fall beyond 2; the policy pushes them back."""
 
     num_obs = actor_obs = num_actions = 2
+    history = (0, 0)
     ground = None
 
     def __init__(self, num_envs, device, seed, **options):
@@ -267,6 +268,39 @@ def test_save_sb3(tmp_path):
     policy, normalizer = load_sb3(path)
     with torch.no_grad():
         again = policy.mean(normalizer.normalize_obs(obs[:, :44])).clamp(-1, 1).numpy()
+    np.testing.assert_allclose(ours, again, atol=1e-5)
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_history(device, tmp_path):
+    """What only the critic sees is a value that the history shows too: the history network learns
+    to predict it, and the saved policy acts like the learner."""
+    now, frames, size, truth = 6, 50, 5, 60
+    learner = Learner(64, now + frames * size + truth, 2, device, actor_obs=now, history=(frames, size),
+                      n_steps=16, batch_size=256, learning_rate=1e-3)
+
+    def observe():
+        value = torch.randn(64, 1, device=device)
+        return torch.cat([torch.randn(64, now, device=device), value.expand(-1, frames * size),
+                          value.expand(-1, truth)], 1)
+    learner.start(observe())
+    going, explained = torch.zeros(64, dtype=torch.bool, device=device), []
+    for _ in range(15):
+        for _ in range(16):
+            learner.record(observe(), -learner.act().square().sum(1), going, going, observe())
+        explained.append(learner.update()["history_explains"])
+    assert explained[0] < 0.6 and explained[-1] > 0.8
+
+    torch.nn.init.normal_(learner.policy.action_net.weight, std=0.1)
+    path, obs = tmp_path / "quadruped_ppo_model", observe()
+    save_sb3(path, learner, types.SimpleNamespace(num_obs=obs.shape[1], num_actions=2))
+    with torch.no_grad():
+        ours = learner.policy.mean(learner.normalizer.normalize_obs(obs)).clamp(-1, 1).cpu().numpy()
+    obs = obs.cpu()
+    np.testing.assert_allclose(ours, load_policy(str(tmp_path))(obs.numpy()), atol=1e-5)
+    policy, normalizer = load_sb3(path)
+    with torch.no_grad():
+        again = policy.mean(normalizer.normalize_obs(obs[:, :-truth])).clamp(-1, 1).numpy()
     np.testing.assert_allclose(ours, again, atol=1e-5)
 
 

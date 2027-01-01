@@ -58,6 +58,9 @@ def parse_args(argv):
                         help="the controller steps high for 2 s after a front foot bumps into something")
     parser.add_argument("--privileged-critic", action="store_true",
                         help="the critic also sees the ground, the true velocity and the foot forces")
+    parser.add_argument("--history-frames", type=int, default=0, metavar="N",
+                        help="the policy also sees N past frames, 40 ms apart, through a small network "
+                             "that learns to predict what only the critic sees (needs --privileged-critic)")
     parser.add_argument("--sim-config", type=Path, metavar="TOML",
                         help="simulation settings instead of envpool_train_ramp123.toml, or "
                              "envpool_train_course.toml with --terrain-course")
@@ -166,10 +169,10 @@ def main(argv=None):
                  course="train" if args.terrain_course else None,
                  max_steps=2000 if args.terrain_course else 1000,
                  swing_height_action=args.swing_height_action, bump_reflex=args.bump_reflex,
-                 privileged_critic=args.privileged_critic,
+                 privileged_critic=args.privileged_critic, history_frames=args.history_frames,
                  total_steps=args.ramp_steps or args.total_timesteps, **options)
     learner = Learner(env.num_envs, env.num_obs, env.num_actions, device,
-                      actor_obs=env.actor_obs, n_steps=args.n_steps,
+                      actor_obs=env.actor_obs, history=env.history, n_steps=args.n_steps,
                       learning_rate=args.learning_rate, batch_size=args.batch_size,
                       n_epochs=args.epochs, ent_coef=args.ent_coef, std_init=args.std_init,
                       std_min=args.std_min, std_max=args.std_max)

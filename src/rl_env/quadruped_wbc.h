@@ -57,10 +57,12 @@ struct RLConstants {
   // v3: v2, then est_leg (12).
   static constexpr int kLegObservationDim = 105;
   // One past frame of history_frames: inputs 1-8 (velocities, roll, pitch),
-  // 10-37 (joints, contact flags) and 50-51 (gait phase), the bump input if
-  // there is one, then the action that led to the frame. Frames are 20 ms apart.
+  // 10-37 (joints, contact flags) and 50-51 (gait phase), est_foot and est_body
+  // (54-68) if one is observed, the bump input if there is one, then the action
+  // that led to the frame. Frames are 40 ms apart.
   static constexpr int kHistoryInputs = 38;
-  static constexpr int kHistoryStride = 2;
+  static constexpr int kHistoryForces = 15;
+  static constexpr int kHistoryStride = 4;
   static constexpr int kMaxHistoryFrames = 100;
   // privileged_observations: the trunk's true height over the ground at 15 x 3
   // points (0.4 m behind to 1.0 m ahead of it, along its heading, and 0.17 m to
@@ -100,6 +102,11 @@ inline int ParseObsBlocks(const std::string& list) {
     pos = end + 1;
   }
   return mask;
+}
+
+// Whether est_foot or est_body is among the ObsBlock bits.
+inline bool SeesExternalForces(int blocks) {
+  return (blocks & (kEstFoot | kEstBody)) != 0;
 }
 
 inline ContactFlags ParseContactFlags(const std::string& name) {
@@ -174,7 +181,7 @@ class QuadrupedWBCEnvFns {
         // share of those 2 s left. Turns the disturbance estimator on.
         "bump_reflex"_.Bind(false),
         // Above 0, that many past frames follow the policy's inputs, oldest
-        // first and 20 ms apart; the last one is the current tick's.
+        // first and 40 ms apart; the last one is the current tick's.
         "history_frames"_.Bind(0),
         // true -> the observation ends with simulator truth, for the critic.
         "privileged_observations"_.Bind(false),
@@ -193,7 +200,11 @@ class QuadrupedWBCEnvFns {
   }
   template <typename Config>
   static int HistoryFrameDim(const Config& conf) {
-    return RLConstants::kHistoryInputs + (conf["bump_reflex"_] ? 1 : 0) +
+    return RLConstants::kHistoryInputs +
+           (SeesExternalForces(ParseObsBlocks(conf["obs_blocks"_]))
+                ? RLConstants::kHistoryForces
+                : 0) +
+           (conf["bump_reflex"_] ? 1 : 0) +
            RLConstants::kActionDim + (conf["swing_height_action"_] ? 1 : 0);
   }
   template <typename Config>
@@ -407,7 +418,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       sim_config_overlay_ +=
           "\n[state_estimator]\ncontact_consistent_estimator_enable = true\n";
       // The stacked solve only feeds est_foot and est_body.
-      if ((obs_blocks_ & (kEstFoot | kEstBody)) == 0) {
+      if (!SeesExternalForces(obs_blocks_)) {
         sim_config_overlay_ +=
             "contact_consistent_stacked_solve_enable = false\n";
       }
@@ -871,6 +882,11 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     frame.insert(frame.end(), policy_obs + 1, policy_obs + 9);
     frame.insert(frame.end(), policy_obs + 10, policy_obs + 38);
     frame.insert(frame.end(), policy_obs + 50, policy_obs + 52);
+    if (SeesExternalForces(obs_blocks_)) {
+      frame.insert(frame.end(), policy_obs + RLConstants::kActorObservationDim,
+                   policy_obs + RLConstants::kActorObservationDim +
+                       RLConstants::kHistoryForces);
+    }
     if (bump_reflex_) frame.push_back(policy_obs[policy_n - 1]);
     frame.insert(frame.end(), last_action_vector_.begin(), last_action_vector_.end());
     frame.resize(history_frame_dim_, static_cast<mjtNum>(0.0));  // no action yet
