@@ -94,14 +94,15 @@ not part of the repository.
 
 ## Obstacle course
 
-- **Obstacle course, `course-check` still best:** with the learning rate and the action noise annealed and a
-  privileged critic (`261229_course-fix_s0`, `261230_course-fix_s1`), policies no longer lose the 15 cm stairs
-  late in training: 71% and 90% across at 30 M steps, against 33% and 46% for `261226_course-edges_s0` and
-  `261229_course-edges_s1`. They fall on the way down instead (34% of descents, 8% for `course-check`). With
-  0.8 s of history (`261230_course-hist_s0`, `_s1`) that is 12%, but 28% with pushes. On the exam courses
-  without pushes `261226_course-check_s0` with the reflex crosses 48%, the new runs 30 to 39%. It is one seed,
-  trained on slanted edges and without the reflex; which of these matters is not known. Every policy falls on
-  30 to 50% of the block fields. Evidence: the runs' `RUN.md`.
+- **Blocks of 17 to 20 cm:** the best blind policy, `270102_parkour_long_s0` (GPU, 850 M steps), crosses 87% of
+  the exam courses in MuJoCo and 85% on the GPU, against 39% for the best CPU policy, `261226_course-check_s0`
+  with the reflex. It fails on nothing but the blocks. A front foot that swings towards a step of 18 cm or more
+  and is stopped by its face is the usual start of a fall: 40% of such swings end in one with the 85 M steps of
+  `270102_parkour_levels_s0` (76% in MuJoCo), 13% after 850 M. No constant change of lift, trunk height, speed or
+  gait helps, nor does letting go of the wall or stepping higher after it. At 85 M steps nothing else helped
+  either: the blocks twice in every other course (`270102_parkour_twice_s0`), a 2.5 times higher learning rate
+  (`270102_parkour_rate_s0`), even seeing the true ground (`270102_parkour_oracle_s0`). Nor did 100 M steps more
+  with lasting noise after the long run (`270102_parkour_lasting_s0`). Evidence: the runs' `RUN.md`.
 
 ## Missing evidence
 
