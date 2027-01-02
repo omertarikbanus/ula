@@ -247,7 +247,8 @@ def test_train_script_learns_a_toy_task(tmp_path, monkeypatch):
 
 def saved_actions(learner, obs, truth, directory):
     """The learner's actions, which its files must give too: through rollout.py and, without the
-    last `truth` inputs, through load_sb3."""
+    last `truth` inputs, through load_sb3. An H100 rounds convolutions to three digits."""
+    near = 1e-5 if obs.device.type == "cpu" else 1e-3
     torch.nn.init.normal_(learner.policy.action_net.weight, std=0.1)
     path = directory / "quadruped_ppo_model"
     save_sb3(path, learner, types.SimpleNamespace(num_obs=obs.shape[1], num_actions=len(learner.policy.log_std)))
@@ -255,8 +256,8 @@ def saved_actions(learner, obs, truth, directory):
     with torch.no_grad():
         ours = learner.policy.mean(learner.normalizer.normalize_obs(obs)).clamp(-1, 1).cpu().numpy()
         again = policy.mean(normalizer.normalize_obs(obs.cpu()[:, :-truth])).clamp(-1, 1).numpy()
-    np.testing.assert_allclose(ours, again, atol=1e-5)
-    np.testing.assert_allclose(ours, load_policy(str(directory))(obs.cpu().numpy()), atol=1e-5)
+    np.testing.assert_allclose(ours, again, atol=near)
+    np.testing.assert_allclose(ours, load_policy(str(directory))(obs.cpu().numpy()), atol=near)
     return ours
 
 

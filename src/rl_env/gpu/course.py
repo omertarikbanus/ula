@@ -85,30 +85,31 @@ def add_to_scene(boxes, scene):
     return scene.replace("</worldbody>", geoms + "</worldbody>", 1)
 
 
-EXAMS = 128           # courses of the exam, all at level TOP
-ROBOT_KG = 15.017     # as in docs/evaluation.md
+EXAM = range(10_000, 10_128)    # the seeds of the exam's courses, all at level TOP
+ROBOT_KG = 15.017               # as in docs/evaluation.md
 
 
-def draw_exam(k):
-    """Course k of the exam, 0 to EXAMS - 1."""
-    return draw(10_000 + k)
+def exam_suffix(seeds, speed):
+    """What the results of other exams than the usual one add to their file's name."""
+    return (f"_courses{seeds[0]}" if seeds != EXAM else "") + (f"_speed{speed:g}" if speed != 0.8 else "")
 
 
 class Exam:
-    """Follows robots that start at x = 0 on exam courses, and says how far they got. Robot i walks
-    the obstacles of course[i]."""
+    """Follows robots that start at x = 0 on courses of level TOP, and says how far they got.
+    Robot i walks draw(seeds[i])."""
 
-    def __init__(self, course):
-        self.course = np.asarray(course)
-        self.obstacles = np.stack([draw_exam(k)[1] for k in range(EXAMS)])[self.course]
-        n = len(self.course)
+    def __init__(self, seeds):
+        self.seeds = np.asarray(seeds)
+        drawn, of = np.unique(self.seeds, return_inverse=True)
+        self.obstacles = np.stack([draw(int(seed))[1] for seed in drawn])[of]
+        n = len(self.seeds)
         self.reach, self.steps, self.effort = np.zeros(n), np.zeros(n), np.zeros((n, 4))
         self.active, self.fell, self.left = np.ones(n, bool), np.zeros(n, bool), np.zeros(n, bool)
 
     @classmethod
     def join(cls, exams):
         """One exam with the robots of several."""
-        whole = cls([0])
+        whole = cls([EXAM[0]])
         for name in vars(whole):
             setattr(whole, name, np.concatenate([getattr(exam, name) for exam in exams]))
         return whole
@@ -130,8 +131,9 @@ class Exam:
         return self.active.any()
 
     def results(self):
-        """Percent of the robots by how they ended, [passed, tried] per obstacle, the crossings per
-        course and, over the robots that crossed, the effort as in docs/evaluation.md."""
+        """Percent of the robots by how they ended, [passed, tried] per obstacle and, over the robots
+        that crossed, the effort as in docs/evaluation.md. Then per course, by seed: who crossed, and
+        the mean time (s) and cost of transport of those."""
         crossed = self.reach >= self.obstacles[:, -1, 2]
         stuck = ~(crossed | self.fell | self.left)
         percent = {name: round(100 * float(who.mean()), 1) for name, who in (
@@ -146,16 +148,22 @@ class Exam:
                 passed = self.reach >= x1
                 tried = (self.reach >= x0) & (passed | ~self.left)
                 obstacles[part] = [int(passed.sum()), int(tried.sum())]
-        out = dict(robots=len(crossed), **percent, obstacles=obstacles,
-                   crossings=np.bincount(self.course[crossed], minlength=EXAMS).tolist())
+        drawn, of = np.unique(self.seeds, return_inverse=True)
+        mean = lambda numbers: [round(float(numbers[crossed & (of == k)].mean()), 3) if c else None
+                                for k, c in enumerate(crossings)]
+        crossings = np.bincount(of[crossed], minlength=len(drawn)).tolist()
+        out = dict(robots=len(crossed), **percent, obstacles=obstacles, seeds=[int(drawn[0]), int(drawn[-1])],
+                   crossings=crossings, times=mean(0.01 * self.steps))
         if crossed.any() and self.effort.any():
             work, squares, peak, limited = self.effort[crossed].T
             joint_seconds = 12 * 0.01 * self.steps[crossed]
+            transport = self.effort[:, 0] / (ROBOT_KG * 9.81 * np.maximum(self.reach, 1e-9))
             out.update(torque_rms=round(float(np.sqrt(squares.sum() / joint_seconds.sum())), 2),
                        torque_peak=round(float(peak.max()), 1),
                        at_torque_limit=round(100 * float(limited.sum() / joint_seconds.sum()), 2),
                        energy=round(float(work.mean()), 1),
-                       cost_of_transport=round(float((work / (ROBOT_KG * 9.81 * self.reach[crossed])).mean()), 3))
+                       cost_of_transport=round(float(transport[crossed].mean()), 3),
+                       costs_of_transport=mean(transport))
         return out
 
 

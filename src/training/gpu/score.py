@@ -81,9 +81,10 @@ def falls_on_bumps(act, options, *, robots=2048, seconds=10.0, device="cuda", se
 
 
 def load(run, device):
-    """The final policy in a run directory, as a function, and its GpuEnv options."""
-    model = run / "quadruped_ppo_model"
-    args = json.loads(Path(f"{model}_manifest.json").read_text())["args"]
+    """The final policy in a run directory, or the one saved as <run>/quadruped_ppo_model_ckpt_<steps>,
+    as a function, and its GpuEnv options."""
+    model = run / "quadruped_ppo_model" if run.is_dir() else run
+    args = json.loads((model.parent / "quadruped_ppo_model_manifest.json").read_text())["args"]
     options = {name: args[name] for name in ("env_name", *POLICY_OPTIONS) if args.get(name)}
     options["privileged_critic"] = bool(args.get("privileged_actor"))    # the policy sees it then
     sim_config = args.get("sim_config") or args.get("sim_config_path")

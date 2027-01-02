@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The obstacle-course exam in MuJoCo, in ula-dev.
 
-  python3 evaluation/course_exam.py data/<run> [--reflex 0|1] [--jobs 12]
+  python3 evaluation/course_exam.py data/<run> [--courses SEED COUNT] [--speed 0.8] [--reflex 0|1] [--jobs 12]
 
 The courses, the robots on them and the scoring are those of src/training/gpu/exam.py. Writes
-exam_mujoco.json into the run directory; about 15 minutes on 12 cores.
+exam_mujoco.json into the run directory, or a name that says what is different; about 15 minutes on 12 cores.
 """
 import argparse
 import json
@@ -21,14 +21,14 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path += [str(REPO / "src/rl_env"), str(REPO / "src/training")]
 
 from gpu.config import POLICY_OPTIONS
-from gpu.course import EXAMS, Exam, add_to_scene, draw_exam, summary
+from gpu.course import EXAM, Exam, add_to_scene, draw, exam_suffix, summary
 
 GO2 = REPO / "src/controller/models/go2"
 
 
 def walk(job):
     """The exam of a few robots on one course."""
-    run, k, robots, reflex, seconds = job
+    run, k, course, robots, reflex, speed = job
     import envpool
     import torch
     import ula_envs  # noqa: F401  (registers the Quadruped* task ids)
@@ -40,8 +40,8 @@ def walk(job):
         scene = Path(scene)
         for part in ("robot.xml", "meshes"):
             (scene / part).symlink_to(GO2 / part)
-        (scene / "scene.xml").write_text(add_to_scene(draw_exam(k)[0], (GO2 / "scene.xml").read_text()))
-        steps = round(100 * seconds)
+        (scene / "scene.xml").write_text(add_to_scene(draw(course)[0], (GO2 / "scene.xml").read_text()))
+        steps = round(3600 / speed)    # 45 s at 0.8 m/s
         env = envpool.make(
             spec["env_name"], env_type="gymnasium", num_envs=robots, batch_size=robots, num_threads=1,
             seed=700 + k, max_episode_steps=steps, wbc_randomize_init=True,
@@ -56,14 +56,14 @@ model_path = "{scene}/scene.xml"
 external_force_enable = false
 [rl_command_source]
 policy_random_velocity_enabled = false
-desired_velocity = [0.8, 0.0, 0.0]
-policy_base_velocity = [0.8, 0.0, 0.0]
+desired_velocity = [{speed}, 0.0, 0.0]
+policy_base_velocity = [{speed}, 0.0, 0.0]
 [footstep_planner]
 bump_reflex = {str(reflex).lower()}
 [state_estimator]
 contact_consistent_estimator_enable = {str(reflex).lower()}
 """)
-        exam, obs = Exam([k] * robots), env.reset()[0]
+        exam, obs = Exam([course] * robots), env.reset()[0]
         for _ in range(steps):
             obs, _, ended, cut, info = env.step(act(obs))
             fell = (ended | cut) & ~info["time_out"].astype(bool)
@@ -78,19 +78,21 @@ def main():
     parser.add_argument("run", type=Path, help="run directory")
     parser.add_argument("--reflex", type=int, choices=(0, 1), help="bump reflex off or on (default: as trained)")
     parser.add_argument("--robots", type=int, default=8, help="per course")
-    parser.add_argument("--courses", type=int, default=EXAMS, help="only the first N courses")
-    parser.add_argument("--seconds", type=float, default=45.0)
+    parser.add_argument("--courses", nargs=2, type=int, metavar=("SEED", "COUNT"), default=(EXAM[0], len(EXAM)),
+                        help="other courses than the exam's")
+    parser.add_argument("--speed", type=float, default=0.8, help="commanded, m/s")
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
     args = parser.parse_args()
     spec = json.loads((args.run / "quadruped_ppo_model_manifest.json").read_text())["args"]
     reflex = bool(spec.get("bump_reflex") if args.reflex is None else args.reflex)
-    jobs = [(args.run.resolve(), k, args.robots, reflex, args.seconds) for k in range(args.courses)]
+    seeds = range(args.courses[0], sum(args.courses))
+    jobs = [(args.run.resolve(), k, seed, args.robots, reflex, args.speed) for k, seed in enumerate(seeds)]
     with multiprocessing.get_context("spawn").Pool(args.jobs, maxtasksperchild=1) as pool:
         exam = Exam.join(pool.map(walk, jobs, chunksize=1))
     results = exam.results()
-    print(f"{args.run.name}, reflex {'on' if reflex else 'off'}, MuJoCo: {summary(results)}")
-    (args.run / f"exam_mujoco{'' if args.reflex is None else f'_reflex{args.reflex}'}.json").write_text(
-        json.dumps(results, indent=2) + "\n")
+    name = "exam_mujoco" + exam_suffix(seeds, args.speed) + ("" if args.reflex is None else f"_reflex{args.reflex}")
+    print(f"{args.run.name} {name}: {summary(results)}")
+    (args.run / f"{name}.json").write_text(json.dumps(results, indent=2) + "\n")
 
 
 if __name__ == "__main__":

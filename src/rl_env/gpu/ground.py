@@ -15,7 +15,7 @@ import numpy as np
 import torch
 import warp as wp
 
-from .course import EXAMS, MAP_CELL, draw, draw_exam, height_map
+from .course import MAP_CELL, draw, height_map
 
 LEVELS = 9                       # as kTerrainLevels of quadruped_wbc.h
 CELL = 0.1                       # m, as scene_rough.xml
@@ -110,7 +110,7 @@ VARIANTS, PERIOD = 64, 3.2       # courses per level, and the period they repeat
 
 class Course(Ground):
     """Obstacle courses along +x, in which the robots start at x = 0. Every tenth robot stays on
-    level ground. In the exam robot i walks course i % EXAMS, every time.
+    level ground. In an exam robot i walks the same course every time, the next of the exam's seeds.
 
     Level 8 is the exam's. Two harder ones follow, and who has passed them goes on in the
     harder half: otherwise the exam's level is the edge of what the robots know, and a good
@@ -120,11 +120,12 @@ class Course(Ground):
     levels, again = 11, 5
     blocks_twice = (2, 0, 2, 1), (2, 1, 2, 3), (2, 3, 2, 0)    # see KINDS
 
-    def __init__(self, num_envs, seed, device, exam=False, seen=False):
-        """`seen`: the robots are going to ask for height_at()."""
+    def __init__(self, num_envs, seed, device, exam=(), seen=False):
+        """`exam`: seeds of the courses instead of those for training. `seen`: the robots are going
+        to ask for height_at()."""
         self.exam, self.step = exam, 1    # levels are their own unit here
         self.half = 3.2 if exam else PERIOD / 2    # m, sideways, of the height maps
-        drawn = ([draw_exam(k) for k in range(EXAMS)] if exam else
+        drawn = ([draw(k) for k in exam] if exam else
                  [draw([seed, level, k], level, PERIOD / 2, True, self.blocks_twice[k % 3] if k % 2 else None)
                   for level in range(self.levels) for k in range(VARIANTS)])
         boxes = np.tile([-1000.0, 0, -10, 0.1, 0.1, 0.1, 0],    # where a course has fewer: far away

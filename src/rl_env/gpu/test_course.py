@@ -50,7 +50,7 @@ def test_levels():
 def test_exam_scores():
     """Five robots on one course: one crosses, one falls on the last obstacle, one stops on the
     first, one leaves it sideways there, and one falls after it has crossed."""
-    exam = C.Exam([2] * 5)
+    exam = C.Exam([10_002] * 5)
     obstacles = exam.obstacles[0]
     first, last, end = C.KINDS[int(obstacles[0, 0])], C.KINDS[int(obstacles[3, 0])], obstacles[3, 2]
     speed, x, y, effort = np.full(5, 0.01), np.zeros(5), np.zeros(5), np.tile([0.1, 12.0, 20.0, 0.0], (5, 1))
@@ -63,7 +63,8 @@ def test_exam_scores():
     results = exam.results()
     assert not going or exam.active.tolist() == [False, False, True, False, False]
     assert (results["crossed"], results["fell"], results["stuck"], results["left"]) == (40, 20, 20, 20)
-    assert results["crossings"][2] == 2 and sum(results["crossings"]) == 2
+    assert results["seeds"] == [10_002, 10_002] and results["crossings"] == [2]
+    assert results["costs_of_transport"] == [results["cost_of_transport"]] and abs(results["times"][0] - end) < 0.02    # 1 m/s
     passed = {name.split()[0]: counts for name, counts in results["obstacles"].items() if "up" not in name}
     assert passed[first] == [3, 3 if first == "stairs" else 4] and passed[last] == [2, 3]
     # 0.1 J and 12 N^2 m^2 s per step of 0.01 s: 10 W at 1 m/s, and a root mean square of 10 N m.

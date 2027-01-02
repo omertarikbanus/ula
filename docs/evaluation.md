@@ -149,8 +149,11 @@ python3 src/training/gpu/exam.py data/<run>     # MuJoCo Warp, in the GPU image
 python3 evaluation/course_exam.py data/<run>    # MuJoCo, in ula-dev; 20 minutes on 8 cores
 ```
 
-`--reflex 0|1` turns the bump reflex off or on. Use many courses: on one course the robots walk nearly the
-same line and mostly share its fate.
+`--courses SEED COUNT` takes other courses, `--speed` another command. Use many courses: on one course the
+robots walk nearly the same line and mostly share its fate. The 128 of the exam (seeds from 10,000) serve to choose
+between policies, so a claim about the chosen one needs courses that no choice has seen: seeds from 30,000, 512 of them
+for +-0.6 points. Compare cost of transport course by course (`costs_of_transport`), as it grows with the course's
+difficulty. `--reflex 0|1` turns the bump reflex off or on.
 
 ## Common errors
 

@@ -13,7 +13,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gpu import ground as G
-from gpu.course import draw
+from gpu.course import EXAM, draw
 from gpu.env import GpuEnv, cfg, mjw, robot_model
 
 ROBOTS = 32
@@ -78,7 +78,7 @@ class WholeCourse:
 def test_robots_touch_the_course_as_in_mujoco():
     """Robots dropped along an exam course and beyond its end, 0.2 s later: every part is as deep
     in the nearest boxes and the floor as in MuJoCo with the whole course."""
-    env = GpuEnv(48, "cpu", seed=3, course="exam", override=dict(push_mode=0))
+    env = GpuEnv(48, "cpu", seed=3, course=EXAM, override=dict(push_mode=0))
     env.reset()
     env.ground.course[:] = 1
     boxes, _ = draw(10_001)
@@ -132,7 +132,7 @@ def test_courses_follow_the_level():
     assert (env.ground.place[~on_course, :, 2] < -9).all()
 
 
-@pytest.mark.parametrize("course", ["train", "exam"])
+@pytest.mark.parametrize("course", ["train", EXAM])
 def test_critic_sees_the_ground_and_the_robot(course):
     """Robots put down all over their courses: under every stance foot the ground is where the
     critic sees it, and its other inputs are the robot's velocity and weight."""

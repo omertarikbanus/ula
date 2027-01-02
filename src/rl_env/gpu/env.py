@@ -136,8 +136,8 @@ class GpuEnv:
         wp.init()
         self.wp_device = wp.get_device(str(self.device))
         # Per-robot bumps up to terrain_max_height (m, peak to peak), or the obstacle courses
-        # for training ("train") or the exam ("exam"); without either the flat floor.
-        self.ground = (Course(n, seed, self.device, course == "exam", privileged_critic) if course else
+        # for training ("train") or those of an exam (their seeds); without either the flat floor.
+        self.ground = (Course(n, seed, self.device, () if course == "train" else course, privileged_critic) if course else
                        Ground(terrain_max_height, n, seed, self.device) if terrain_max_height else None)
         mj = robot_model(models / "scene.xml", self.ground)
         if solver_iterations:
