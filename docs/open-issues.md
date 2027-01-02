@@ -94,16 +94,17 @@ not part of the repository.
 
 ## Obstacle course
 
-- **Blocks of 17 to 20 cm:** the best blind policy, `270102_parkour_long_s0` (GPU, 850 M steps), crosses 87% of
-  the exam courses in MuJoCo and 85% on the GPU, against 39% for the best CPU policy, `261226_course-check_s0`
-  with the reflex. It fails on nothing but the blocks. A front foot that swings towards a step of 18 cm or more
-  and is stopped by its face is the usual start of a fall: 40% of such swings end in one with the 85 M steps of
-  `270102_parkour_levels_s0` (76% across in MuJoCo), 13% after 850 M. No constant change of lift, trunk height, speed or
-  gait helps, nor does letting go of the wall or stepping higher after it. At 85 M steps the blocks twice in
-  every other course (`270102_parkour_twice_s0`), a 2.5 times higher learning rate (`270102_parkour_rate_s0`) and
-  even seeing the true ground (`270102_parkour_oracle_s0`) gain nothing; learning from the mirror image of every
-  sample gains 7 points (`270102_parkour_mirror_s0`, 80% on the GPU) and has not had a long run yet. Evidence: the
-  runs' `RUN.md`.
+- **Blocks of 17 to 20 cm:** the best blind policy, `270102_parkour_symlong_s0`, crosses 90.1 +- 0.8% of 256 courses
+  in MuJoCo: 90.7% of the exam's and 89.5% of 128 others. It is `270102_parkour_long_s0` (GPU, 850 M steps, 87.8%)
+  made its own left-right mirror image; the best CPU policy, `261226_course-check_s0` with the reflex, crosses 39%.
+  They fail on nothing but the blocks. A front foot that swings towards a step of 18 cm or more and is stopped by
+  its face is the usual start of a fall: 40% of such swings end in one after 85 M steps
+  (`270102_parkour_levels_s0`), 13% after 850 M. No constant change of lift, trunk height, speed or gait helps, nor
+  does letting go of the wall or stepping higher after it. At 85 M steps the blocks twice in every other course
+  (`270102_parkour_twice_s0`), a 2.5 times higher learning rate (`270102_parkour_rate_s0`) and even seeing the true
+  ground (`270102_parkour_oracle_s0`) gain nothing, but a symmetric policy gains 11 points
+  (`270102_parkour_symmetric_s0`, 84% on the GPU). It has not had a long run yet: learning from mirror images
+  instead ended in a collapse at 200 M steps (`270102_parkour_longmirror_s0`). Evidence: the runs' `RUN.md`.
 
 ## Missing evidence
 

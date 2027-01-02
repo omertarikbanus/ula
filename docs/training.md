@@ -171,7 +171,8 @@ every 10 s up to 1 m/s on average. A tenth of the robots stays on level ground a
 1 m/s at first and 3 m/s at the end. `--swing-height-start 0.21` starts with high steps: from 15 cm the
 policies never learned to lift the feet over a 15 cm step. `--swing-curve-action` gives every leg its own swing;
 `--swing-height-action` is one height for all. `--mirror` makes the policy its own left-right mirror image, so that
-every sample teaches both sides; the saved policy is an ordinary one with layers twice as wide.
+every sample teaches both sides; the saved policy is an ordinary one with layers twice as wide. It took a run of 85 M
+steps from 73% to 84% of the exam, as far as ten times the steps without it.
 
 `--history-frames 50` adds the last 2 s, without `--mirror`. With `--privileged-actor` the policy sees the true ground
 and forces, to compare with a blind one. Neither helped at 85 M steps. `--start-from data/<run>` goes on with the policy
