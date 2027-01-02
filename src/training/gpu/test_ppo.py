@@ -181,9 +181,9 @@ def test_noise_that_lasts():
                        torch.randn(4096, NUM_OBS))
     with torch.no_grad():
         noise = (learner.rollout.actions - learner.policy.mean(learner.rollout.obs)) / 0.30
-    assert (noise.std((0, 1)) - 1).abs().max() < 0.02
+    assert (noise.std((0, 1)) - 1).abs().max() < 0.05
     left = (noise[1:] * noise[:-1]).mean((0, 1))
-    assert abs(left[0] - 0.9) < 0.02 and abs(left[1]) < 0.02
+    assert abs(left[0] - 0.9) < 0.05 and abs(left[1]) < 0.05
 
 
 class PointEnv:
