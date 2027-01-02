@@ -162,7 +162,8 @@ per direction. Results for a paper come from `evaluation/`.
 
 The obstacles are those of the [exam](evaluation.md#obstacle-course-exam), in random order with 1 m between
 them, all built from boxes: the contacts are then exact, but not those of the CPU's height field. Each level
-from 0 to 10 has 64 courses that repeat sideways; the exam is at level 8. A robot has one level for the whole
+from 0 to 10 has 64 courses that repeat sideways; the exam is at level 8. In every other course the blocks come
+twice, first and third, as they are the hardest to cross. A robot has one level for the whole
 course, with the rule of the bumps, except that a random level from 5 up follows the top one. It starts on a
 random level, and its episodes last 20 s. Its simulated world holds only the 40 boxes
 nearest to it. Instead of the kicks of the TOML file there are none in the first half of the run, then one
@@ -171,7 +172,8 @@ every 10 s up to 1 m/s on average. A tenth of the robots stays on level ground a
 policies never learned to lift the feet over a 15 cm step. `--history-frames 50` adds the last 2 s,
 and `--swing-curve-action` in place of `--swing-height-action` gives every leg its own swing. Two options are
 being tried: `--swing-noise-time 0.1` lets the action noise of the swings and the trunk's height last 0.1 s, and
-`--free-rise 0.05` lets the trunk rise 5 cm above its nominal height without losing reward.
+`--free-rise 0.05` lets the trunk rise 5 cm above its nominal height without losing reward. With
+`--privileged-actor` the policy sees the true ground and forces, which shows how much a blind one misses.
 
 ### Checks
 

@@ -114,22 +114,26 @@ class Course(Ground):
 
     Level 8 is the exam's. Two harder ones follow, and who has passed them goes on in the
     harder half: otherwise the exam's level is the edge of what the robots know, and a good
-    policy spends most of its time on easy ground."""
+    policy spends most of its time on easy ground. Every other course has the blocks twice, as
+    its first and third obstacle: they are what the robots fail on."""
 
     levels, again = 11, 5
+    blocks_twice = (2, 0, 2, 1), (2, 1, 2, 3), (2, 3, 2, 0)    # see KINDS
 
-    def __init__(self, num_envs, seed, device, exam=False):
+    def __init__(self, num_envs, seed, device, exam=False, seen=False):
+        """`seen`: the robots are going to ask for height_at()."""
         self.exam, self.step = exam, 1    # levels are their own unit here
+        self.half = 3.2 if exam else PERIOD / 2    # m, sideways, of the height maps
         drawn = ([draw_exam(k) for k in range(EXAMS)] if exam else
-                 [draw([seed, level, k], level, PERIOD / 2, repeat=True)
+                 [draw([seed, level, k], level, PERIOD / 2, True, self.blocks_twice[k % 3] if k % 2 else None)
                   for level in range(self.levels) for k in range(VARIANTS)])
         boxes = np.tile([-1000.0, 0, -10, 0.1, 0.1, 0.1, 0],    # where a course has fewer: far away
                         (len(drawn), max(len(b) for b, _ in drawn), 1))
         for to, (b, _) in zip(boxes, drawn):
             to[:len(b)] = b
         self.boxes = torch.tensor(boxes, dtype=torch.float32, device=device)
-        self.heights = None if exam else torch.tensor(
-            np.stack([height_map(b, PERIOD / 2) for b, _ in drawn]), dtype=torch.float32, device=device)
+        self.heights = torch.tensor(np.stack([height_map(b, self.half) for b, _ in drawn]),
+                                    dtype=torch.float32, device=device) if seen else None
         self.rng = torch.Generator(device).manual_seed(seed)
         self.level = torch.randint(self.levels, (num_envs,), device=device, generator=self.rng)
         self.flat = torch.arange(num_envs, device=device) % 10 == 0
@@ -187,7 +191,7 @@ class Course(Ground):
         """Height of the ground under points [n, k] of the robots' worlds."""
         _, rows, columns = self.heights.shape
         i = (x / MAP_CELL).long().clamp(0, rows - 1)
-        j = ((y - self.shift[:, None] + PERIOD / 2).remainder(PERIOD) / MAP_CELL).long().clamp(0, columns - 1)
+        j = ((y - self.shift[:, None] + self.half).remainder(2 * self.half) / MAP_CELL).long().clamp(0, columns - 1)
         return self.heights[self.course[:, None], i, j]
 
     def mean_height(self):

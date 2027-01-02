@@ -13,15 +13,15 @@ import numpy as np
 KINDS = ("rough", "hill", "blocks", "stairs")
 LENGTH = (3.2, 5.0, 3.6, 4.6)    # m
 GAP = 1.0                        # m of level ground before each obstacle
-TOP = 8                          # the hardest level
+TOP = 8                          # the exam's level; training has two harder ones
 TILE, MAP_CELL = 0.16, 0.05      # m, of the rough tiles and of height_map()
 
 
-def draw(seed, level=TOP, half_width=3.04, repeat=False):
-    """A course with its obstacles in random order: its boxes [n, 7], as centre x y z, half sizes
-    x y z and pitch, and its obstacles [4, 3], as kind, start and end along x. The level scales
-    the heights and the hill's angle; 0 is level ground without boxes. With `repeat` the pattern
-    goes on sideways with a period of 2 * half_width."""
+def draw(seed, level=TOP, half_width=3.04, repeat=False, kinds=None):
+    """A course with the four obstacles in random order, or with `kinds`: its boxes [n, 7], as
+    centre x y z, half sizes x y z and pitch, and its obstacles [4, 3], as kind, start and end
+    along x. The level scales the heights and the hill's angle; 0 is level ground without boxes.
+    With `repeat` the pattern goes on sideways with a period of 2 * half_width."""
     rng, scale, boxes, obstacles = np.random.default_rng(seed), level / TOP, [], []
     wide = half_width * (2 if repeat else 1)    # more, and Warp loses contacts with the shins
 
@@ -31,7 +31,7 @@ def draw(seed, level=TOP, half_width=3.04, repeat=False):
                                top / 2, np.zeros(top.shape)], -1).reshape(-1, 7))
 
     x = 0.0
-    for kind in rng.permutation(4):
+    for kind in rng.permutation(4) if kinds is None else kinds:
         x += GAP
         end = x + LENGTH[kind]
         if KINDS[kind] == "rough":
@@ -85,7 +85,7 @@ def add_to_scene(boxes, scene):
     return scene.replace("</worldbody>", geoms + "</worldbody>", 1)
 
 
-EXAMS = 128           # courses of the exam, all at the top level
+EXAMS = 128           # courses of the exam, all at level TOP
 ROBOT_KG = 15.017     # as in docs/evaluation.md
 
 

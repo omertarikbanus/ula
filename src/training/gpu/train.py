@@ -65,6 +65,9 @@ def parse_args(argv):
                         help="the controller steps high for 2 s after a front foot bumps into something")
     parser.add_argument("--privileged-critic", action="store_true",
                         help="the critic also sees the ground, the true velocity and the foot forces")
+    parser.add_argument("--privileged-actor", action="store_true",
+                        help="the policy sees all that too: an upper limit to compare others with, not for "
+                             "a robot (needs --privileged-critic, without history)")
     parser.add_argument("--history-frames", type=int, default=0, metavar="N",
                         help="the policy also sees N past frames, 40 ms apart, through a small network "
                              "that learns to predict what only the critic sees (needs --privileged-critic)")
@@ -180,7 +183,8 @@ def main(argv=None):
     if args.swing_noise_time:
         memory[23] = memory[25:] = math.exp(-0.01 / args.swing_noise_time)
     learner = Learner(env.num_envs, env.num_obs, env.num_actions, device, noise_memory=memory,
-                      actor_obs=env.actor_obs, history=env.history, n_steps=args.n_steps,
+                      actor_obs=env.num_obs if args.privileged_actor else env.actor_obs,
+                      history=env.history, n_steps=args.n_steps,
                       learning_rate=args.learning_rate, batch_size=args.batch_size,
                       n_epochs=args.epochs, ent_coef=args.ent_coef, std_init=args.std_init,
                       std_min=args.std_min, std_max=args.std_max)

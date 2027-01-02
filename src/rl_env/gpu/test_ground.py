@@ -8,6 +8,7 @@ from pathlib import Path
 
 import mujoco
 import numpy as np
+import pytest
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -131,10 +132,11 @@ def test_courses_follow_the_level():
     assert (env.ground.place[~on_course, :, 2] < -9).all()
 
 
-def test_critic_sees_the_ground_and_the_robot():
+@pytest.mark.parametrize("course", ["train", "exam"])
+def test_critic_sees_the_ground_and_the_robot(course):
     """Robots put down all over their courses: under every stance foot the ground is where the
     critic sees it, and its other inputs are the robot's velocity and weight."""
-    env = GpuEnv(ROBOTS, "cpu", seed=3, course="train", privileged_critic=True)
+    env = GpuEnv(ROBOTS, "cpu", seed=3, course=course, privileged_critic=True)
     env.reset()
     x = torch.linspace(1, 20, ROBOTS)
     env.qpos[:, 0] = x
@@ -199,14 +201,8 @@ def test_history_holds_past_inputs_and_actions():
 
 
 def test_who_has_passed_the_top_goes_on_in_the_harder_half():
-    env = GpuEnv(ROBOTS, "cpu", seed=3, course="train")
-    going, passed = torch.zeros(ROBOTS, dtype=torch.bool), torch.ones(ROBOTS, dtype=torch.bool)
-    env.ground.level[:] = 10
-    seen = []
-    for _ in range(40):
-        env.ground.level[:] = 10
-        env.ground.next_episode(going, passed, passed)
-        seen.append(env.ground.level[~env.ground.flat].clone())
-    seen = torch.cat(seen)
-    assert seen.min() == 5 and seen.max() == 10 and (env.ground.level[env.ground.flat] == 0).all()
-    assert env.ground.course.max() < len(env.ground.boxes) == 11 * 64
+    ground, every = G.Course(1000, 3, "cpu"), torch.ones(1000, dtype=torch.bool)
+    ground.level[:] = 10
+    ground.next_episode(~every, every, every)
+    assert ground.level[~ground.flat].unique().tolist() == [5, 6, 7, 8, 9, 10]
+    assert not ground.level[ground.flat].any() and ground.course.max() < len(ground.boxes) == 11 * 64

@@ -85,6 +85,7 @@ def load(run, device):
     model = run / "quadruped_ppo_model"
     args = json.loads(Path(f"{model}_manifest.json").read_text())["args"]
     options = {name: args[name] for name in ("env_name", *POLICY_OPTIONS) if args.get(name)}
+    options["privileged_critic"] = bool(args.get("privileged_actor"))    # the policy sees it then
     sim_config = args.get("sim_config") or args.get("sim_config_path")
     if sim_config:
         options["sim_config"] = sim_config
