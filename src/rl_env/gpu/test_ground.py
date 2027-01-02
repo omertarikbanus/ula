@@ -212,7 +212,7 @@ def test_mirror_image_of_a_trot():
     """Half a gait cycle later, a robot with mirrored actions is the mirror image of one with the
     actions themselves."""
     quiet = dict.fromkeys(("noise_q", "noise_qd", "noise_orientation", "noise_omega"), 0.0)
-    env = GpuEnv(4, "cpu", seed=3, env_name="QuadrupedWBC-v2", obs_blocks="est_foot,est_body", course="train",
+    env = GpuEnv(4, "cpu", seed=3, env_name="QuadrupedWBC-v3", obs_blocks=",".join(cfg.BLOCKS), course="train",
                  swing_curve_action=True, privileged_critic=True, history_frames=3, jitter_start=False,
                  override=quiet | dict(command_min=[.5, 0, 0], command_max=[.5, 0, 0]),
                  sim_config=cfg.CONFIG / "envpool_train_course.toml")

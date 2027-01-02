@@ -151,7 +151,8 @@ class Learner:
         self.normalizer = Normalizer(num_obs, device)
         self.rollout = Rollout(n_steps, num_envs, num_obs, num_actions, device)
         # (index, sign) of the mirror image of observations and of actions. With it every sample
-        # counts twice, the second time as its image, as in Mittal et al. (ICRA 2024).
+        # counts twice, the second time as its image. Unlike in Mittal et al. (ICRA 2024) its ratio is to
+        # its own old likelihood: the sample's is another one, and would clip most images from the start.
         self.mirror = mirror
         self.num_timesteps = 0      # robot steps recorded so far
         self._step = 0              # position in the rollout
@@ -306,7 +307,8 @@ class Learner:
         loss = policy_loss + self.vf_coef * value_loss - self.ent_coef * entropy
 
         with torch.no_grad():
-            kl = (ratio - 1 - log_ratio).mean()
+            # Of the samples: the images are not the policy's own draws, and would stop it too early.
+            kl = (ratio - 1 - log_ratio)[:len(self._batch)].mean()
             clip_fraction = ((ratio - 1).abs() > self.clip_range).float().mean()
             self._stats += (1 - self._stop) * torch.stack(
                 (policy_loss, value_loss, entropy, clip_fraction, kl, torch.ones_like(kl)))

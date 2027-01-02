@@ -634,6 +634,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     history_.clear();
     last_penalties_.fill(static_cast<mjtNum>(0.0));
     last_term_rewards_.fill(static_cast<mjtNum>(0.0));
+    effort_.fill(static_cast<mjtNum>(0.0));
     contact_est_.fill(false);
     if(verbose_)
       std::cout << "Resetting the environment..." << std::endl;

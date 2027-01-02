@@ -175,7 +175,8 @@ which took a run of 85 M steps from 73% to 80% of the exam; ten times the steps 
 
 `--history-frames 50` adds the last 2 s. With `--privileged-actor` the policy sees the true ground and forces, to
 compare with a blind one. Neither helped at 85 M steps, without the mirror images. `--start-from data/<run>` goes on with
-the policy of an earlier run; on TRUBA add its files to `ula-gpu.tgz`.
+the policy of an earlier run, but not with Adam's state, and with `--mirror` only if that run had it too; on TRUBA add
+its files to `ula-gpu.tgz`.
 
 ### Checks
 
@@ -202,7 +203,6 @@ and PPO against stable-baselines3. Without `--gpus all` the parts that need a GP
   levels instead of on flat ground. In MuJoCo Warp 3.11 some contacts with bumps are too deep: the peaks of
   the true foot force are higher, and on 16 cm bumps the robots fall more often than in MuJoCo
   ([Open issues](open-issues.md#training-and-environments)), on flat ground and 12 cm bumps as often.
-- Continuing a run needs the CPU trainer.
 - The same seed does not repeat a run exactly.
 
 ## Common errors

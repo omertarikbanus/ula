@@ -62,7 +62,7 @@ def parse_args(argv):
                         help="the critic also sees the ground, the true velocity and the foot forces")
     parser.add_argument("--privileged-actor", action="store_true",
                         help="the policy sees all that too: an upper limit to compare others with, not for "
-                             "a robot (needs --privileged-critic, without history)")
+                             "a robot (not with --history-frames)")
     parser.add_argument("--history-frames", type=int, default=0, metavar="N",
                         help="the policy also sees N past frames, 40 ms apart, through a small network "
                              "that learns to predict what only the critic sees (needs --privileged-critic)")
@@ -157,11 +157,15 @@ def main(argv=None):
         raise SystemExit("require --std-min <= --std-final <= --std-max")
     if args.learning_rate < 0 or (args.learning_rate_final is not None and args.learning_rate_final < 0):
         raise SystemExit("learning rates must be non-negative")
+    if args.mirror and args.start_from and not json.loads(
+            (args.start_from / "quadruped_ppo_model_manifest.json").read_text())["args"].get("mirror"):
+        raise SystemExit("--mirror can only go on from a run that had it: other policies are not symmetric")
     device = torch.device(args.device)
     if device.type == "cuda" and not torch.cuda.is_available():
         raise SystemExit("CUDA device requested, but no GPU is available (pass --device cpu to run on CPU)")
     if args.terrain_course and not args.sim_config:
         args.sim_config = Path("src/controller/config/robots/sim/envpool_train_course.toml")
+    args.privileged_critic |= args.privileged_actor
     write_run_record(args, argv)
     started = time.perf_counter()
     torch.manual_seed(args.seed)

@@ -171,28 +171,33 @@ def test_act():
 
 
 def test_mirror_images_count_like_samples():
-    """A step with the mirror images is a step on twice the samples, the images written out."""
-    mirror = ((torch.arange(NUM_OBS).flip(0), torch.linspace(-1, 1, NUM_OBS).sign()), (torch.tensor([1, 0]), torch.tensor([1.0, -1.0])))
+    """An update with the mirror images is one on twice the samples, the images written out by hand. Only
+    the KL that stops it is that of the samples alone; the images' is over the limit here."""
+    torch.manual_seed(0)
+    sign = (-1.0) ** torch.arange(NUM_OBS)
+    mirror = (torch.arange(NUM_OBS).flip(0), sign), (torch.tensor([1, 0]), torch.ones(2))
     one, two = (Learner(64 * k, NUM_OBS, 2, "cpu", mirror=mirror if k == 1 else None, n_steps=8, batch_size=512 * k,
-                        n_epochs=1, learning_rate=1e-3) for k in (1, 2))
-    torch.nn.init.zeros_(one.policy.value_net.weight)    # the value of an image is then that of the sample
+                        n_epochs=3, learning_rate=3e-4, target_kl=0.2 if k == 1 else 1e9) for k in (1, 2))
+    torch.nn.init.normal_(one.policy.action_net.weight, std=0.2)    # far from symmetric
     two.policy.load_state_dict(one.policy.state_dict())
-    one.start(torch.randn(64, NUM_OBS))
+    going = torch.zeros(64, dtype=torch.bool)
+    one.start(1 + torch.randn(64, NUM_OBS))
     for _ in range(8):
         one.act()
-        one.record(torch.randn(64, NUM_OBS), torch.randn(64), *torch.zeros((2, 64), dtype=torch.bool), torch.randn(64, NUM_OBS))
-    data, twice = one.rollout, two.rollout
-    obs, actions = one._images(data.obs, data.actions)
-    twice.obs, twice.actions = torch.cat((data.obs, obs), 1), torch.cat((data.actions, actions), 1)
-    twice.rewards = data.rewards.repeat(1, 2)
+        one.record(1 + torch.randn(64, NUM_OBS), torch.randn(64), going, going, torch.randn(64, NUM_OBS))
+    mean, data, twice = one.normalizer.obs_rms.mean, one.rollout, two.rollout
+    torch.testing.assert_close(mean, mean.flip(0) * sign)    # the statistics are their own image
+    one.update()
     with torch.no_grad():
+        twice.obs = torch.cat((data.obs, data.obs.flip(2) * sign), 1)
+        twice.actions = torch.cat((data.actions, data.actions.flip(2)), 1)
+        twice.values = two.policy.value(twice.obs)
         twice.log_probs = two.policy.log_prob(twice.actions, two.policy.mean(twice.obs))
-    two._obs = one._obs.repeat(2, 1)
-    before = [p.clone() for p in one.policy.parameters()]
-    one.update(), two.update()
-    for p, q, old in zip(one.policy.parameters(), two.policy.parameters(), before):
+    twice.advantages, twice.returns = data.advantages.repeat(1, 2), data.returns.repeat(1, 2)
+    two._obs, twice.compute_returns = one._obs, lambda *_: None
+    two.update()
+    for p, q in zip(one.policy.parameters(), two.policy.parameters()):
         torch.testing.assert_close(p, q, atol=2e-5, rtol=0)
-    assert (p - old).abs().max() > 5e-4
 
 
 class PointEnv:
@@ -242,7 +247,7 @@ def test_train_script_learns_a_toy_task(tmp_path, monkeypatch):
     out = tmp_path / "run"
     args = ["--purpose", "toy", "--out", str(out), "--device", "cpu", "--num-envs", "64",
             "--total-timesteps", "50000", "--checkpoint-freq", "30000", "--batch-size", "256",
-            "--learning-rate", "1e-3", "--learning-rate-final", "2e-4", "--std-final", "0.2"]
+            "--learning-rate", "1e-3", "--learning-rate-final", "2e-4", "--std-final", "0.2", "--mirror"]
     train.main(args)
 
     rows = [json.loads(line) for line in (out / "progress.jsonl").read_text().splitlines()]
@@ -258,11 +263,12 @@ def test_train_script_learns_a_toy_task(tmp_path, monkeypatch):
     assert load_policy(str(out))(np.ones((1, 2), np.float32)).max() < -0.1
     with pytest.raises(FileExistsError):
         train.main(args)
-    # A run that starts from this one is good at once.
+    # A run that starts from this one is good at once. As it had no --mirror, none with it starts from it.
     more = tmp_path / "more"
-    train.main([*args[:3], str(more), *args[4:], "--start-from", str(out), "--total-timesteps", "4096", "--mirror"])
+    train.main([*args[:3], str(more), *args[4:-1], "--start-from", str(out), "--total-timesteps", "4096"])
     assert json.loads((more / "progress.jsonl").read_text().splitlines()[-1])["fall_share"] < 0.1
-    for bad in (["--std-final", "0"], ["--std-final", "0.01"], ["--learning-rate", "-1e-5"]):
+    for bad in (["--std-final", "0"], ["--std-final", "0.01"], ["--learning-rate", "-1e-5"],
+                ["--mirror", "--start-from", str(more)]):
         bad_out = tmp_path / f"bad_{bad[1]}"
         with pytest.raises(SystemExit):
             train.main(["--purpose", "bad", "--out", str(bad_out), *bad])

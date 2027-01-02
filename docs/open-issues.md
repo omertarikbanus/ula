@@ -98,7 +98,7 @@ not part of the repository.
   the exam courses in MuJoCo and 85% on the GPU, against 39% for the best CPU policy, `261226_course-check_s0`
   with the reflex. It fails on nothing but the blocks. A front foot that swings towards a step of 18 cm or more
   and is stopped by its face is the usual start of a fall: 40% of such swings end in one with the 85 M steps of
-  `270102_parkour_levels_s0` (76% in MuJoCo), 13% after 850 M. No constant change of lift, trunk height, speed or
+  `270102_parkour_levels_s0` (76% across in MuJoCo), 13% after 850 M. No constant change of lift, trunk height, speed or
   gait helps, nor does letting go of the wall or stepping higher after it. At 85 M steps the blocks twice in
   every other course (`270102_parkour_twice_s0`), a 2.5 times higher learning rate (`270102_parkour_rate_s0`) and
   even seeing the true ground (`270102_parkour_oracle_s0`) gain nothing; learning from the mirror image of every
