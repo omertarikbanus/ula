@@ -246,6 +246,10 @@ void testSwing() {
   ends((p0 - start).head<2>().norm() + (p1 - end).head<2>().norm());
   core::swingPoint(start, end, 0.1f, 1, 0.25f, p1, v, a, 0.4f);
   ends((p1 - end).norm() + v.norm());
+  // With pauses: straight up for 0.2 of the swing, straight down for the last 0.2.
+  core::swingPoint(start, end, 0.1f, 0.2f, 0.25f, p0, v, a, 0, 0.2f);
+  core::swingPoint(start, end, 0.1f, 0.8f, 0.25f, p1, v, a, 0, 0.2f);
+  ends((p0 - start).head<2>().norm() + (p1 - end).head<2>().norm());
 
   // The swing curves in the action: the third leg steps high, the second sinks last.
   Check curves{"action: swing curve of each leg", 1e-6};

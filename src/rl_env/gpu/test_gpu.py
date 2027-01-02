@@ -160,7 +160,7 @@ def test_senses_forces_on_the_gpu():
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="no GPU")
 @pytest.mark.parametrize("options", [dict(swing_height_action=True, bump_reflex=True),
-                                     dict(swing_curve_action=True)])
+                                     dict(swing_curve_action=True, swing_pause=0.1)])
 def test_gpu_gives_the_cpus_motor_commands(options):
     """Tick by tick from the same state, with random actions; only rounding may differ."""
     (cpu, cpu_action), (gpu, gpu_action) = make("cpu", **options), make("cuda", **options)

@@ -91,6 +91,7 @@ void MdlFootstepPlanner::loadConfig_() {
   if (!_mgr || !_mgr->getConfigTable("footstep_planner", cfg)) return;
   _config.follow_ground = cfg.getBool("follow_ground", false);
   _config.bump_reflex = cfg.getBool("bump_reflex", false);
+  _config.swing_pause = static_cast<float>(cfg.getDouble("swing_pause", 0.0));
 }
 
 void MdlFootstepPlanner::setDesiredVelocity(const RlDesiredVelocity& desired) {

@@ -170,9 +170,11 @@ nearest to it. Instead of the kicks of the TOML file there are none in the first
 every 10 s up to 1 m/s on average. A tenth of the robots stays on level ground and is kicked every 3 s, up to
 1 m/s at first and 3 m/s at the end. `--swing-height-start 0.21` starts with high steps: from 15 cm the
 policies never learned to lift the feet over a 15 cm step. `--history-frames 50` adds the last 2 s,
-and `--swing-curve-action` in place of `--swing-height-action` gives every leg its own swing. Two options are
+and `--swing-curve-action` in place of `--swing-height-action` gives every leg its own swing. Some options are
 being tried: `--swing-noise-time 0.1` lets the action noise of the swings and the trunk's height last 0.1 s, and
 `--free-rise 0.05` lets the trunk rise 5 cm above its nominal height without losing reward. With
+`--swing-pause 0.1` the feet only rise in the first tenth of a swing and only sink in the last, to pass over
+edges at full height. With
 `--privileged-actor` the policy sees the true ground and forces, which shows how much a blind one misses.
 
 ### Checks

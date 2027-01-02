@@ -27,6 +27,7 @@ using quadruped::StateEstimate;
 struct FootstepConfig {
   LegGeometry<float> legs;
   bool follow_ground, bump_reflex;
+  float swing_pause;    // see swingPoint()
 };
 
 struct FootstepState {
@@ -262,7 +263,8 @@ ULA_HD inline FootstepTargets planFootsteps(
     if (targets.bump > 0.0f && swing_height < kReflexHeight) swing_height = kReflexHeight;
     swingPoint(state.swing_start[leg], foot_target, swing_height, phase,
                swing_duration, targets.pFoot_des[leg], targets.vFoot_des[leg],
-               targets.aFoot_des[leg], residuals.lift_first[leg]);
+               targets.aFoot_des[leg], residuals.lift_first[leg],
+               config.swing_pause);
   }
   return targets;
 }

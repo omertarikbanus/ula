@@ -56,6 +56,8 @@ def parse_args(argv):
                              "its swing the foot only rises before it moves ahead")
     parser.add_argument("--swing-height-start", type=float, default=0.15, metavar="M",
                         help="swing height that the policy starts from, 0.05 to 0.25 (default 0.15)")
+    parser.add_argument("--swing-pause", type=float, default=0.0, metavar="PART",
+                        help="the first and the last part of a swing, in which the foot only rises or only sinks")
     parser.add_argument("--swing-noise-time", type=float, default=0.0, metavar="SECONDS",
                         help="let the action noise of the swings and the trunk's height last this long, so "
                              "that whole steps differ (default 0: new noise every 10 ms)")
