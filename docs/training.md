@@ -172,10 +172,11 @@ every 10 s up to 1 m/s on average. A tenth of the robots stays on level ground a
 policies never learned to lift the feet over a 15 cm step. `--swing-curve-action` gives every leg its own swing;
 `--swing-height-action` is one height for all. `--mirror` makes the policy its own left-right mirror image, so that
 every sample teaches both sides; the saved policy is an ordinary one with layers twice as wide. It took a run of 85 M
-steps from 73% to 84% of the exam, as far as ten times the steps without it.
+steps from 73% to 84% of the exam, as far as ten times the steps without it, and 200 M steps (35 minutes) lead to 92%,
+more steps no further.
 
 `--history-frames 50` adds the last 2 s, without `--mirror`. With `--privileged-actor` the policy sees the true ground
-and forces, to compare with a blind one. Neither helped at 85 M steps. `--start-from data/<run>` goes on with the policy
+and forces, to compare with a blind one. Neither helped at 85 M steps without `--mirror`. `--start-from data/<run>` goes on with the policy
 of an earlier run, with new action noise and without Adam's state; for TRUBA pack it with `make gpu-bundle START=<run>`.
 
 ### Checks
