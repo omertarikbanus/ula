@@ -731,7 +731,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     runtime_->setPolicyAction(act, action_count);
 
     mjtNum ctrl_cost = 0.0;
-    effort_ = {};
+    effort_ = {-runtime_->robotState().work};
 
     for (int i = 0; i < frame_skip_; ++i) {
       runtime_->stepFrame();
@@ -740,6 +740,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       last_state_est_ = runtime_->stateEstimate();
       last_gait_schedule_ = runtime_->gaitSchedule();
     }
+    effort_[0] += runtime_->robotState().work;
 
     // The reference height is the controller's, never randomised: the policy
     // observes it, and a fixed one keeps the tracking result unambiguous.
@@ -919,13 +920,13 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     }
   }
 
+  // Of one control tick.
   void AddEffort() {
     static constexpr mjtNum kLimits[3] = {23.7, 23.7, 45.43};
     const SimRobotState truth = runtime_->robotState();
     const mjtNum dt = runtime_->stepPeriodSeconds();
     for (int axis = 0; axis < 12; ++axis) {
       const mjtNum torque = std::abs(truth.tau[axis]);
-      effort_[0] += torque * std::abs(truth.qd[axis]) * dt;
       effort_[1] += torque * torque * dt;
       effort_[2] = std::max(effort_[2], torque);
       if (torque >= 0.99 * kLimits[axis % 3]) effort_[3] += dt;

@@ -207,6 +207,7 @@ private:
 
   // Torque commands to be sent to simulated joints
   double  _tau[12];
+  double  _work = 0.0;  // see SimRobotState
   float _log_joint_pos_mapped[12] = {};
   float _log_joint_vel_mapped[12] = {};
   float _log_joint_tau_mapped[12] = {};

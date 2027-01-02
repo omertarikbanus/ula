@@ -1440,6 +1440,9 @@ void MdlSimDriver::_controllerCallback(const mjModel* m, mjData* d) {
     // MuJoCo already clamps finite values to the actuator forcerange, so only
     // NaN/Inf needs guarding — substitute zero torque for that step.
     d->ctrl[actuator] = std::isfinite(_tau[axis]) ? _tau[axis] : 0.0;
+    const double torque = std::min(std::abs(d->ctrl[actuator]),
+                                   m->actuator_forcerange[2 * actuator + 1]);
+    _work += torque * std::abs(current_vel) * m->opt.timestep;
   }
 }
 
@@ -2104,6 +2107,7 @@ SimRobotState MdlSimDriver::robotState() const {
     out.qd[axis] = _data->qvel[_axis_dof_adr[axis]];
     out.tau[axis] = _data->actuator_force[_axis_to_actuator[axis]];
   }
+  out.work = _work;
   return out;
 }
 

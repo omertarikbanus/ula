@@ -46,9 +46,10 @@ struct SimRobotState {
   double q[12] = {};
   double qd[12] = {};
   double tau[12] = {};
+  double work = 0.0;  // J since the start: |torque by speed| over motors and physics steps
 };
 SimRobotState simHWGetRobotState(MdlSimDriver* driver);
-// Overwrite pose and velocities (tau is ignored), then re-run forward
+// Overwrite pose and velocities (tau and work are ignored), then re-run forward
 // kinematics and refresh the driver's sensor caches.
 void simHWSetRobotState(MdlSimDriver* driver, const SimRobotState& state);
 // Adds to the base's world-frame x/y velocity.

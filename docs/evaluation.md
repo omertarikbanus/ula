@@ -141,7 +141,8 @@ paired PDF/PNG output; keep the archive rather than citing an overwritten summar
 of 16 cm tiles up to 16 cm high, a 20° hill, 3.6 m of blocks up to 20 cm high, and six 15 cm steps up and
 down. A robot has crossed once its trunk is past the last one; one more than 2.9 m off the middle has left
 the course. Both simulators walk the same courses and share the scoring (`src/rl_env/gpu/course.py`), which
-also gives torque, energy and absolute CoT of the robots that crossed:
+also gives torque, energy and absolute CoT of the robots that crossed. The work is summed over every physics
+step; one sample per control tick, as in the metrics above, gives a CoT about 15% lower:
 
 ```bash
 python3 src/training/gpu/exam.py data/<run>     # MuJoCo Warp, in the GPU image
