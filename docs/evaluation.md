@@ -136,14 +136,15 @@ paired PDF/PNG output; keep the archive rather than citing an overwritten summar
 
 ## Obstacle-course exam
 
-128 fixed courses at the hardest level, 8 robots on each, told to walk straight ahead at 0.8 m/s for up to
+128 fixed courses at level 8 of 10, 8 robots on each, told to walk straight ahead at 0.8 m/s for up to
 45 s, without kicks. Every course has the four obstacles in random order, 1 m apart, built from boxes: 3.2 m
 of 16 cm tiles up to 16 cm high, a 20° hill, 3.6 m of blocks up to 20 cm high, and six 15 cm steps up and
 down. A robot has crossed once its trunk is past the last one; one more than 2.9 m off the middle has left
-the course. Both simulators walk the same courses and share the scoring (`src/rl_env/gpu/course.py`):
+the course. Both simulators walk the same courses and share the scoring (`src/rl_env/gpu/course.py`), which
+also gives torque, energy and absolute CoT of the robots that crossed:
 
 ```bash
-python3 src/training/gpu/exam.py data/<run>     # MuJoCo Warp, in the GPU image; also torque, energy and CoT
+python3 src/training/gpu/exam.py data/<run>     # MuJoCo Warp, in the GPU image
 python3 evaluation/course_exam.py data/<run>    # MuJoCo, in ula-dev; 20 minutes on 8 cores
 ```
 

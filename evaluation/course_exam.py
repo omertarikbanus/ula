@@ -67,7 +67,7 @@ contact_consistent_estimator_enable = {str(reflex).lower()}
         for _ in range(steps):
             obs, _, ended, cut, info = env.step(act(obs))
             fell = (ended | cut) & ~info["time_out"].astype(bool)
-            if not exam.step(info["x_position"], info["y_position"], fell):
+            if not exam.step(info["x_position"], info["y_position"], fell, info["effort"]):
                 break
         env.close()
     return exam

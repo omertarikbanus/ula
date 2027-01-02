@@ -261,6 +261,10 @@ class QuadrupedWBCEnvFns {
                     "info:fall"_.Bind(Spec<int>({-1})),
                     "info:reward_terms"_.Bind(
                         Spec<mjtNum>({ula::env::kRewardTerms})),
+                    // The legs' effort in this step: work in J, integral of the
+                    // torque squared, peak torque in N m, joint seconds at 99 %
+                    // of the limit or more.
+                    "info:effort"_.Bind(Spec<mjtNum>({4})),
                     "info:x_position"_.Bind(Spec<mjtNum>({-1})),
                     "info:y_position"_.Bind(Spec<mjtNum>({-1})),
                     "info:x_velocity"_.Bind(Spec<mjtNum>({-1})),
@@ -345,6 +349,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
   // The course has a level per obstacle kind instead.
   bool terrain_course_{false};
   std::array<int, kNumCourseKinds> course_levels_{};
+  std::array<mjtNum, 4> effort_{};
   // The ground and the last bump as the controller estimates them; zeros unless
   // it follows the ground, or has the bump reflex on.
   quadruped::FootstepTargets ground_{};
@@ -720,9 +725,11 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     runtime_->setPolicyAction(act, action_count);
 
     mjtNum ctrl_cost = 0.0;
+    effort_ = {};
 
     for (int i = 0; i < frame_skip_; ++i) {
       runtime_->stepFrame();
+      AddEffort();
       ctrl_cost += runtime_->computeControlCost(ctrl_cost_weight_);
       last_state_est_ = runtime_->stateEstimate();
       last_gait_schedule_ = runtime_->gaitSchedule();
@@ -903,6 +910,19 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
       std::copy_n(history_.begin() +
                       i * RLConstants::kHistoryStride * history_frame_dim_,
                   history_frame_dim_, out + i * history_frame_dim_);
+    }
+  }
+
+  void AddEffort() {
+    static constexpr mjtNum kLimits[3] = {23.7, 23.7, 45.43};
+    const SimRobotState truth = runtime_->robotState();
+    const mjtNum dt = runtime_->stepPeriodSeconds();
+    for (int axis = 0; axis < 12; ++axis) {
+      const mjtNum torque = std::abs(truth.tau[axis]);
+      effort_[0] += torque * std::abs(truth.qd[axis]) * dt;
+      effort_[1] += torque * torque * dt;
+      effort_[2] = std::max(effort_[2], torque);
+      if (torque >= 0.99 * kLimits[axis % 3]) effort_[3] += dt;
     }
   }
 
@@ -1105,6 +1125,7 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     if (history_n > 0) WriteHistory(obs, policy_n, obs + policy_n);
     obs_array.Assign(obs, obs_array.size);
 
+    state["info:effort"_].Assign(effort_.data(), effort_.size());
     state["info:x_position"_] = truth.base_pos[0];
     state["info:y_position"_] = truth.base_pos[1];
     state["info:x_velocity"_] = truth.lin_vel_world[0];
