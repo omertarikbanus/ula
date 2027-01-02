@@ -172,18 +172,15 @@ def test_act():
 
 def test_noise_that_lasts():
     """The first action's noise fades with a memory of 0.9 per step, the second's is new each time;
-    both are as strong as their std."""
-    learner = Learner(4096, NUM_OBS, 2, "cpu", noise_memory=[0.9, 0.0], n_steps=8, batch_size=4096)
-    learner.start(torch.randn(4096, NUM_OBS))
-    for _ in range(8):
-        learner.act()
-        learner.record(torch.randn(4096, NUM_OBS), torch.zeros(4096), *torch.zeros((2, 4096), dtype=torch.bool),
-                       torch.randn(4096, NUM_OBS))
-    with torch.no_grad():
-        noise = (learner.rollout.actions - learner.policy.mean(learner.rollout.obs)) / 0.30
+    both are as strong as their std, and have the likelihood of new noise."""
+    learner = Learner(4096, NUM_OBS, 2, "cpu", noise_memory=[0.9, 0.0], n_steps=1, batch_size=4096)
+    learner.start(torch.zeros(4096, NUM_OBS))    # the network's mean is 0
+    noise, data = torch.stack([learner.act() for _ in range(8)]) / 0.30, learner.rollout
     assert (noise.std((0, 1)) - 1).abs().max() < 0.05
-    left = (noise[1:] * noise[:-1]).mean((0, 1))
-    assert abs(left[0] - 0.9) < 0.05 and abs(left[1]) < 0.05
+    left = (noise[1:] * noise[:-1]).mean((0, 1)) / noise.square().mean((0, 1))
+    assert abs(left[0] - 0.9) < 0.02 and abs(left[1]) < 0.03
+    exact = torch.distributions.Normal(0, 0.30).log_prob(data.actions[0]).sum(1)
+    torch.testing.assert_close(data.log_probs[0], exact, atol=1e-4, rtol=1e-4)
 
 
 class PointEnv:

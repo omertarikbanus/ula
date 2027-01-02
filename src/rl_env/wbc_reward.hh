@@ -95,7 +95,7 @@ ULA_HD Reward<T> locomotionReward(const RewardInput<T>& in) {
   r.penalty[0] = T(3) * std::fabs(in.forward_velocity - in.command_vx);
   r.penalty[1] = T(3) * std::fabs(in.velocity[2]);
   const T above = in.position[2] - in.body_height;
-  r.penalty[2] = T(20) * (above < 0 ? -above : above < in.free_rise ? T(0) : above - in.free_rise);
+  r.penalty[2] = T(20) * std::fabs(above - core::clampTo(above, T(0), in.free_rise));
   r.penalty[3] = T(50) * (T(1) - upright);
   r.penalty[4] = T(5) * std::fabs(in.position[1]) + T(3) * std::fabs(in.velocity[1]);
   r.penalty[5] = in.omega_body.squaredNorm();

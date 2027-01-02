@@ -3,7 +3,7 @@
 
   python3 src/training/gpu/exam.py data/<run> [data/<run> ...] [--reflex 0|1]
 
-128 fixed courses at the hardest level, 8 robots on each, told to walk at 0.8 m/s for up to
+128 fixed courses at level 8 of 10, 8 robots on each, told to walk at 0.8 m/s for up to
 45 s, no kicks. Who gets past all four obstacles, what stops the others, and at what effort?
 evaluation/course_exam.py is the same exam in MuJoCo. Writes exam.json into each run directory.
 """

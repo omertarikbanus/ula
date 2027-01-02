@@ -126,8 +126,8 @@ class Rollout:
 
 
 class Learner:
-    def __init__(self, num_envs, num_obs, num_actions, device, actor_obs=None, history=(0, 0), noise_memory=0.0, n_steps=32,
-                 learning_rate=1e-5, batch_size=1024, n_epochs=10, gamma=0.995, gae_lambda=0.97,
+    def __init__(self, num_envs, num_obs, num_actions, device, actor_obs=None, history=(0, 0), noise_memory=0.0,
+                 n_steps=32, learning_rate=1e-5, batch_size=1024, n_epochs=10, gamma=0.995, gae_lambda=0.97,
                  clip_range=0.1, clip_range_vf=0.2, vf_coef=1.0, ent_coef=0.01,
                  max_grad_norm=0.1, target_kl=0.01, std_init=0.30, std_min=0.05, std_max=0.50):
         if n_steps * num_envs % batch_size:
