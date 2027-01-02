@@ -74,6 +74,8 @@ def parse_args(argv):
     parser.add_argument("--sim-config", type=Path, metavar="TOML",
                         help="simulation settings instead of envpool_train_ramp123.toml, or "
                              "envpool_train_course.toml with --terrain-course")
+    parser.add_argument("--mirror", action="store_true",
+                        help="learn from the left-right mirror image of every sample too")
     parser.add_argument("--start-from", type=Path, metavar="RUN",
                         help="go on with the policy of this run directory instead of a new one")
     parser.add_argument("--n-steps", type=int, default=32, help="steps per robot and round")
@@ -186,7 +188,7 @@ def main(argv=None):
         memory[23] = memory[25:] = math.exp(-0.01 / args.swing_noise_time)
     learner = Learner(env.num_envs, env.num_obs, env.num_actions, device, noise_memory=memory,
                       actor_obs=env.num_obs if args.privileged_actor else env.actor_obs,
-                      history=env.history, n_steps=args.n_steps,
+                      history=env.history, mirror=env.mirror() if args.mirror else None, n_steps=args.n_steps,
                       learning_rate=args.learning_rate, batch_size=args.batch_size,
                       n_epochs=args.epochs, ent_coef=args.ent_coef, std_init=args.std_init,
                       std_min=args.std_min, std_max=args.std_max)

@@ -294,6 +294,34 @@ class GpuEnv:
         vectors = (vectors.view(-1, 5, 3) @ axes.mT).flatten(1).clamp(-500, 500)
         return torch.cat((over.clamp(-1, 2), vectors), 1).nan_to_num()
 
+    def mirror(self):
+        """The left-right mirror image of observations and of actions, as (index, sign) each:
+        image = x[:, index] * sign."""
+        def part(first, signs, legs=(0,)):
+            return [(first + len(signs) * leg + i, sign) for leg in legs for i, sign in enumerate(signs)]
+        # x y z, or torque-like roll pitch yaw; abduction hip knee. The legs are FR FL RR RL.
+        place, turn, joints, swap = (1, -1, 1), (-1, 1, -1), (-1, 1, 1), (1, 0, 3, 2)
+        seen = (part(0, (1, *place, *turn, *turn)) + part(10, joints, swap) + part(22, joints, swap)
+                + part(34, (1,), swap) + part(38, place, swap) + part(50, (1, 1, 1, 1))
+                + part(54, place, swap) + part(66, place) + part(69, joints, swap)
+                + part(81, place, swap) + part(93, place, swap))
+        base = max(n for n in (54, 93, 105) if n <= self.actor_obs)    # of v0, v2 and v3, then the bump
+        seen = seen[:base] + part(base, (1,) * (self.actor_obs - base))
+        acts = part(0, (1, -1, -1)) + part(3, place, swap) + part(15, (1, -1), swap) + part(23, (1, 1))
+        acts += part(25, (1,), swap) + part(29, (1,), swap) if self.num_actions == 33 else part(25, (1,))
+        acts = acts[:self.num_actions]
+        inputs, (frames, width) = self.frame_inputs.tolist(), self.history
+        frame = [(inputs.index(seen[i][0]), seen[i][1]) for i in inputs]
+        frame += [(len(inputs) + i, sign) for i, sign in acts]
+        truth = [(3 * i + 2 - j, 1) for i in range(15) for j in range(3)] + part(45, place) + part(48, place, swap)
+        parts = [seen] + [frame] * frames + [truth] * bool(self.truth)
+        whole, first = [], 0
+        for one in parts:
+            whole += [(first + i, sign) for i, sign in one]
+            first += len(one)
+        return tuple((torch.tensor([i for i, _ in image], device=self.device),
+                      torch.tensor([float(s) for _, s in image], device=self.device)) for image in (whole, acts))
+
     def _start(self, robots=None):
         """Starts an episode for these robots, or for all, and returns everyone's observation."""
         self.robots.call("start", robots, self.qpos, self.qvel, self.warmstart, self.seen)

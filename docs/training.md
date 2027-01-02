@@ -174,7 +174,8 @@ and `--swing-curve-action` in place of `--swing-height-action` gives every leg i
 being tried: `--swing-noise-time 0.1` lets the action noise of the swings and the trunk's height last 0.1 s, and
 `--free-rise 0.05` lets the trunk rise 5 cm above its nominal height without losing reward. With
 `--privileged-actor` the policy sees the true ground and forces, which shows how much a blind one misses.
-`--start-from data/<run>` goes on with the policy of an earlier run; on TRUBA add its files to `ula-gpu.tgz`.
+`--mirror` also learns from the left-right mirror image of every sample. `--start-from data/<run>` goes on with the
+policy of an earlier run; on TRUBA add its files to `ula-gpu.tgz`.
 
 ### Checks
 
