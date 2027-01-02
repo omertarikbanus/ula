@@ -12,8 +12,8 @@ OBSERVATIONS = {"QuadrupedWBC-v0": 54, "QuadrupedWBC-v2": 93, "QuadrupedWBC-v3":
 BLOCKS = {"est_foot": 1, "est_body": 2, "torque": 4, "true_foot": 8, "est_leg": 16}
 CONTACT_FLAGS = ("schedule", "none", "truth", "estimate")
 # What a policy's inputs and actions depend on besides env_name: in both trainers, and both environments.
-POLICY_OPTIONS = ("obs_blocks", "contact_flags", "swing_height_action", "swing_curve_action", "swing_pause",
-                  "bump_reflex", "history_frames")
+POLICY_OPTIONS = ("obs_blocks", "contact_flags", "swing_height_action", "swing_curve_action", "bump_reflex",
+                  "history_frames")
 
 
 def load_toml(path):
@@ -61,7 +61,7 @@ def observed_blocks(env_name, obs_blocks):
 
 
 def settings(config, *, env_name="QuadrupedWBC-v0", obs_blocks="", contact_flags="schedule",
-             swing_pause=0.0, bump_reflex=False, jitter_start=True, stagger=False, max_steps=1000):
+             bump_reflex=False, jitter_start=True, stagger=False, max_steps=1000):
     """Names and numbers for ula_batch_create, and the push ramp."""
     if contact_flags != "schedule" and env_name == "QuadrupedWBC-v0":
         raise ValueError("contact_flags needs QuadrupedWBC-v2 or v3")
@@ -98,7 +98,7 @@ def settings(config, *, env_name="QuadrupedWBC-v0", obs_blocks="", contact_flags
         "range_cap": [max(abs(a), abs(b)) for a, b in zip(low, high)],
         "command_min": low, "command_max": high,
         "follow_ground": plan.get("follow_ground", False),
-        "bump_reflex": bump_reflex, "swing_pause": swing_pause or plan.get("swing_pause", 0.0),
+        "bump_reflex": bump_reflex,
         "estimate_forces": bool(acts_on_forces or foot_or_body or blocks & BLOCKS["est_leg"]),
         "solve_foot_body": bool(foot_or_body or acts_on_forces and foot_body_force),
         "foot_body_force": foot_body_force,

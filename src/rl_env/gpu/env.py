@@ -103,7 +103,7 @@ def _contact_forces(nacon: wp.array(dtype=int), world: wp.array(dtype=int),
 class GpuEnv:
     def __init__(self, num_envs, device="cuda", *, seed=0, env_name="QuadrupedWBC-v0",
                  obs_blocks="", contact_flags="schedule", terrain_max_height=0.0,
-                 course=None, swing_height_action=False, swing_curve_action=False, swing_pause=0.0, bump_reflex=False,
+                 course=None, swing_height_action=False, swing_curve_action=False, bump_reflex=False,
                  privileged_critic=False, history_frames=0,
                  sim_config=cfg.CONFIG / "envpool_train_ramp123.toml", total_steps=85_000_000,
                  max_steps=1000, jitter_start=True, stagger=False, override=None, library=None,
@@ -115,7 +115,7 @@ class GpuEnv:
             self.device = torch.device("cuda", 0)
         settings, self.ramp = cfg.settings(
             cfg.load_toml(sim_config), env_name=env_name, obs_blocks=obs_blocks,
-            contact_flags=contact_flags, swing_pause=swing_pause, bump_reflex=bump_reflex, jitter_start=jitter_start,
+            contact_flags=contact_flags, bump_reflex=bump_reflex, jitter_start=jitter_start,
             stagger=stagger, max_steps=max_steps)
         self.kicks = course == "train"    # those of _kick() instead of the config's
         settings.update({"push_mode": 0} if self.kicks else {})

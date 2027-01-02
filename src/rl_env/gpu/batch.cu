@@ -115,7 +115,6 @@ bool set(Settings& s, const std::string& name, const double* v, int n) {
   if (name == "range_cap") return three(a.range_cap);
   if (name == "follow_ground") return one(s.footsteps.follow_ground);
   if (name == "bump_reflex") return one(s.footsteps.bump_reflex);
-  if (name == "swing_pause") return one(s.footsteps.swing_pause);
   if (name == "estimate_forces") return one(s.estimate_forces);
   if (name == "solve_foot_body") return one(s.solve_foot_body);
   if (name == "foot_body_force") return one(s.foot_body_force);

@@ -183,8 +183,6 @@ class QuadrupedWBCEnvFns {
         // into something, and the observation ends with one more value: the
         // share of those 2 s left. Turns the disturbance estimator on.
         "bump_reflex"_.Bind(false),
-        // The part of a swing at each end in which the foot only rises or sinks.
-        "swing_pause"_.Bind(0.0),
         // Above 0, that many past frames follow the policy's inputs, oldest
         // first and 40 ms apart; the last one is the current tick's.
         "history_frames"_.Bind(0),
@@ -416,10 +414,6 @@ class QuadrupedWBCEnv : public Env<QuadrupedWBCEnvSpec> {
     history_frame_dim_ = QuadrupedWBCEnvFns::HistoryFrameDim(spec.config);
     if (bump_reflex_) {
       sim_config_overlay_ += "\n[footstep_planner]\nbump_reflex = true\n";
-    }
-    if (const double pause = spec.config["swing_pause"_]; pause > 0) {
-      sim_config_overlay_ +=
-          "\n[footstep_planner]\nswing_pause = " + std::to_string(pause) + "\n";
     }
     if (extended_observations_ || contact_flags_ == ContactFlags::kEstimate ||
         bump_reflex_) {
