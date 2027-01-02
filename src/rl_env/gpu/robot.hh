@@ -37,7 +37,7 @@ struct Settings {
   core::FootstepConfig footsteps;
   core::WholeBodyConfig<float> whole_body;
   Vec3<float> kp_joint, kd_joint, max_torque;
-  float body_height, dt, knee_upper_limit;
+  float body_height, free_rise, dt, knee_upper_limit;
   // Estimates of the external forces: per leg, and also the foot forces and the
   // force on the body that fit together. foot_body_force: which of the two foot
   // forces the bump reflex and the estimated contact flags use.
@@ -477,6 +477,7 @@ ULA_HD inline bool judge(const Settings& s, Robot& r, const float* action,
   env::RewardInput<float> in;
   in.command_vx = r.command[0];
   in.body_height = s.body_height;
+  in.free_rise = s.free_rise;
   in.forward_velocity = e.vBody[0];
   in.velocity = e.vWorld;
   in.velocity[2] -= r.ground_slope.dot(e.vWorld.head<2>());

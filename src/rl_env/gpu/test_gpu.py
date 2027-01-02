@@ -18,9 +18,9 @@ from gpu.env import GpuEnv, cfg, robot_model, to_world, wp
 ROBOTS = 32
 
 
-def make(device):
+def make(device, **options):
     env = GpuEnv(ROBOTS, device, seed=3, env_name="QuadrupedWBC-v3", obs_blocks="est_leg",
-                 sim_config=cfg.CONFIG / "envpool_train_course.toml", override={"push_mode": 0})
+                 sim_config=cfg.CONFIG / "envpool_train_course.toml", override={"push_mode": 0}, **options)
     env.reset()
     return env, torch.zeros((ROBOTS, env.num_actions), device=env.device)
 
@@ -159,13 +159,19 @@ def test_senses_forces_on_the_gpu():
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="no GPU")
-def test_gpu_gives_the_cpus_motor_commands():
-    """Tick by tick from the same state; only rounding may differ."""
-    (cpu, cpu_action), (gpu, gpu_action) = make("cpu"), make("cuda")
+@pytest.mark.parametrize("options", [{}, dict(swing_height_action=True, bump_reflex=True),
+                                     dict(swing_curve_action=True)])
+def test_gpu_gives_the_cpus_motor_commands(options):
+    """Tick by tick from the same state, with actions of zero or random ones; only rounding may
+    differ."""
+    (cpu, cpu_action), (gpu, gpu_action) = make("cpu", **options), make("cuda", **options)
     torch.testing.assert_close(gpu.obs.cpu(), cpu.obs, atol=1e-4, rtol=1e-4)
     commands = []
     for tick in range(40):    # a full gait cycle
         commands.clear()
+        if options and tick % 5 == 0:
+            cpu_action.uniform_(-0.5, 0.5)
+            gpu_action.copy_(cpu_action)
         for env, action in ((cpu, cpu_action), (gpu, gpu_action)):
             out = torch.zeros((ROBOTS, 60), device=env.device)
 

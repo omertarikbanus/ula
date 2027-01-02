@@ -56,6 +56,11 @@ def parse_args(argv):
                              "its swing the foot only rises before it moves ahead")
     parser.add_argument("--swing-height-start", type=float, default=0.15, metavar="M",
                         help="swing height that the policy starts from, 0.05 to 0.25 (default 0.15)")
+    parser.add_argument("--swing-noise-time", type=float, default=0.0, metavar="SECONDS",
+                        help="let the action noise of the swings and the trunk's height last this long, so "
+                             "that whole steps differ (default 0: new noise every 10 ms)")
+    parser.add_argument("--free-rise", type=float, default=0.0, metavar="M",
+                        help="how far the trunk may rise above its nominal height without losing reward")
     parser.add_argument("--bump-reflex", action="store_true",
                         help="the controller steps high for 2 s after a front foot bumps into something")
     parser.add_argument("--privileged-critic", action="store_true",
@@ -169,9 +174,12 @@ def main(argv=None):
     env = GpuEnv(args.num_envs, device, seed=args.seed, stagger=True,
                  terrain_max_height=args.terrain_max_height, privileged_critic=args.privileged_critic,
                  course="train" if args.terrain_course else None,
-                 max_steps=2000 if args.terrain_course else 1000,
+                 max_steps=2000 if args.terrain_course else 1000, override={"free_rise": args.free_rise},
                  total_steps=args.ramp_steps or args.total_timesteps, **options)
-    learner = Learner(env.num_envs, env.num_obs, env.num_actions, device,
+    memory = torch.zeros(env.num_actions)
+    if args.swing_noise_time:
+        memory[23] = memory[25:] = math.exp(-0.01 / args.swing_noise_time)
+    learner = Learner(env.num_envs, env.num_obs, env.num_actions, device, noise_memory=memory,
                       actor_obs=env.actor_obs, history=env.history, n_steps=args.n_steps,
                       learning_rate=args.learning_rate, batch_size=args.batch_size,
                       n_epochs=args.epochs, ent_coef=args.ent_coef, std_init=args.std_init,

@@ -126,7 +126,7 @@ class Rollout:
 
 
 class Learner:
-    def __init__(self, num_envs, num_obs, num_actions, device, actor_obs=None, history=(0, 0), n_steps=32,
+    def __init__(self, num_envs, num_obs, num_actions, device, actor_obs=None, history=(0, 0), noise_memory=0.0, n_steps=32,
                  learning_rate=1e-5, batch_size=1024, n_epochs=10, gamma=0.995, gae_lambda=0.97,
                  clip_range=0.1, clip_range_vf=0.2, vf_coef=1.0, ent_coef=0.01,
                  max_grad_norm=0.1, target_kl=0.01, std_init=0.30, std_min=0.05, std_max=0.50):
@@ -149,6 +149,10 @@ class Learner:
         self.policy = ActorCritic(num_obs, num_actions, actor_obs, history, std_init).to(device)
         self.normalizer = Normalizer(num_obs, device)
         self.rollout = Rollout(n_steps, num_envs, num_obs, num_actions, device)
+        # What share of an action's noise is left a step later, a number or one per action.
+        # PPO still counts every step's noise as new, as in Hollenstein et al. (AAAI 2024).
+        self._memory = torch.as_tensor(noise_memory, dtype=torch.float32, device=device)
+        self._noise = torch.randn((num_envs, num_actions), device=device)
         self.num_timesteps = 0      # robot steps recorded so far
         self._step = 0              # position in the rollout
 
@@ -179,7 +183,8 @@ class Learner:
     def act(self):
         """Actions for the current observations, clipped to [-1, 1]."""
         mean = self.policy.mean(self._obs)
-        actions = mean + self.policy.log_std.exp() * torch.randn_like(mean)
+        self._noise = self._memory * self._noise + (1 - self._memory**2).sqrt() * torch.randn_like(mean)
+        actions = mean + self.policy.log_std.exp() * self._noise
         rollout, t = self.rollout, self._step
         rollout.obs[t] = self._obs
         rollout.actions[t] = actions

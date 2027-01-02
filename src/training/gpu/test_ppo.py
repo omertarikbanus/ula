@@ -170,6 +170,22 @@ def test_act():
     assert data.actions.abs().max() > 1 and torch.equal(sent, data.actions[0].clamp(-1, 1))
 
 
+def test_noise_that_lasts():
+    """The first action's noise fades with a memory of 0.9 per step, the second's is new each time;
+    both are as strong as their std."""
+    learner = Learner(4096, NUM_OBS, 2, "cpu", noise_memory=[0.9, 0.0], n_steps=8, batch_size=4096)
+    learner.start(torch.randn(4096, NUM_OBS))
+    for _ in range(8):
+        learner.act()
+        learner.record(torch.randn(4096, NUM_OBS), torch.zeros(4096), *torch.zeros((2, 4096), dtype=torch.bool),
+                       torch.randn(4096, NUM_OBS))
+    with torch.no_grad():
+        noise = (learner.rollout.actions - learner.policy.mean(learner.rollout.obs)) / 0.30
+    assert (noise.std((0, 1)) - 1).abs().max() < 0.02
+    left = (noise[1:] * noise[:-1]).mean((0, 1))
+    assert abs(left[0] - 0.9) < 0.02 and abs(left[1]) < 0.02
+
+
 class PointEnv:
     """Points that drift away from the origin and fall beyond 2; the policy pushes them back."""
 

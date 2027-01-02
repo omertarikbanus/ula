@@ -39,6 +39,7 @@ ULA_HD T upright(const Vec4<T>& orientation, const Vec2<T>& slope) {
 template <class T>
 struct RewardInput {
   T command_vx, body_height;  // references
+  T free_rise = 0;            // how far above body_height costs nothing (m)
   T forward_velocity;         // body frame
   // Height, vertical velocity and tilt count from the estimated ground.
   Vec3<T> velocity, position;  // world frame
@@ -93,7 +94,8 @@ ULA_HD Reward<T> locomotionReward(const RewardInput<T>& in) {
 
   r.penalty[0] = T(3) * std::fabs(in.forward_velocity - in.command_vx);
   r.penalty[1] = T(3) * std::fabs(in.velocity[2]);
-  r.penalty[2] = T(20) * std::fabs(in.position[2] - in.body_height);
+  const T above = in.position[2] - in.body_height;
+  r.penalty[2] = T(20) * (above < 0 ? -above : above < in.free_rise ? T(0) : above - in.free_rise);
   r.penalty[3] = T(50) * (T(1) - upright);
   r.penalty[4] = T(5) * std::fabs(in.position[1]) + T(3) * std::fabs(in.velocity[1]);
   r.penalty[5] = in.omega_body.squaredNorm();
