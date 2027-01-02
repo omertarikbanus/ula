@@ -14,6 +14,30 @@ from ppo import ActorCritic, Normalizer
 from common.asymmetric_policy import AsymmetricActorCriticPolicy
 
 
+def widths(weights):
+    return [len(weights[f"mlp_extractor.policy_net.{layer}.weight"]) for layer in (0, 2)]
+
+
+def unfold(policy):
+    """The weights of a policy. One with a mirror becomes an ordinary one with layers twice as
+    wide: one half sees the observation, the other its image."""
+    weights = policy.state_dict()
+    if not policy.mirror:
+        return weights
+    see, act = (torch.diag(sign)[:, index] for index, sign in policy.mirror)    # as matrices
+    for net, out, turn in (("policy_net", "action_net", act), ("value_net", "value_net", torch.ones_like(act[:1, :1]))):
+        (own, shift), (deep, deep_shift), (last, last_shift) = (
+            (weights[f"{layer}.weight"], weights[f"{layer}.bias"])
+            for layer in (f"mlp_extractor.{net}.0", f"mlp_extractor.{net}.2", out))
+        n = own.shape[1]
+        for layer, weight, bias in (
+                (f"mlp_extractor.{net}.0", torch.cat((own, own @ see[:n, :n])), shift.repeat(2)),
+                (f"mlp_extractor.{net}.2", torch.block_diag(deep, deep), deep_shift.repeat(2)),
+                (out, torch.cat((last, turn @ last), 1) / 2, (last_shift + turn @ last_shift) / 2)):
+            weights |= {f"{layer}.weight": weight, f"{layer}.bias": bias}
+    return weights
+
+
 def save_sb3(path, learner, env_spec):
     """Write the learner's policy and normalizer as SB3 files.
 
@@ -35,6 +59,7 @@ def save_sb3(path, learner, env_spec):
         theirs.count = ours.count
     env.save(f"{path}_vecnormalize.pkl")
 
+    weights = unfold(learner.policy)
     extractor = learner.policy.mlp_extractor
     encoder = extractor.history_encoder
     model = PPO(AsymmetricActorCriticPolicy, env, device="cpu", n_steps=512, batch_size=1024,
@@ -43,11 +68,11 @@ def save_sb3(path, learner, env_spec):
                 clip_range=learner.clip_range, clip_range_vf=learner.clip_range_vf,
                 ent_coef=learner.ent_coef, vf_coef=learner.vf_coef,
                 max_grad_norm=learner.max_grad_norm, target_kl=learner.target_kl,
-                policy_kwargs=dict(activation_fn=torch.nn.Tanh, net_arch=dict(pi=[256, 128], vf=[256, 128]),
+                policy_kwargs=dict(activation_fn=torch.nn.Tanh, net_arch=dict(pi=widths(weights), vf=widths(weights)),
                                    actor_obs_dim=extractor.actor_feature_dim,
                                    history_frames=encoder.frames if encoder else 0,
                                    history_frame_dim=encoder.frame_dim if encoder else 0))
-    model.policy.load_state_dict(learner.policy.state_dict())
+    model.policy.load_state_dict(weights)
     model.num_timesteps = learner.num_timesteps
     model.save(f"{path}.zip")
 
@@ -70,7 +95,7 @@ def load_sb3(path, device="cpu"):
     if num_obs > critic_obs:    # the critic does not see the history, the actor its 32 numbers
         frame = weights["mlp_extractor.history_encoder.per_frame.0.weight"].shape[1]
         actor_obs, history = actor_obs - 32, ((num_obs - critic_obs) // frame, frame)
-    policy = ActorCritic(num_obs, len(weights["log_std"]), actor_obs, history)
+    policy = ActorCritic(num_obs, len(weights["log_std"]), actor_obs, history, widths=widths(weights))
     policy.load_state_dict(weights)
     normalizer = Normalizer(num_obs, device)
     for name in ("obs_rms", "ret_rms"):

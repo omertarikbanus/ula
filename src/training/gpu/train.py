@@ -70,7 +70,8 @@ def parse_args(argv):
                         help="simulation settings instead of envpool_train_ramp123.toml, or "
                              "envpool_train_course.toml with --terrain-course")
     parser.add_argument("--mirror", action="store_true",
-                        help="learn from the left-right mirror image of every sample too")
+                        help="a policy that is its own left-right mirror image, so that every sample teaches "
+                             "both sides (not with --history-frames)")
     parser.add_argument("--start-from", type=Path, metavar="RUN",
                         help="go on with the policy of this run directory instead of a new one")
     parser.add_argument("--n-steps", type=int, default=32, help="steps per robot and round")
@@ -157,9 +158,8 @@ def main(argv=None):
         raise SystemExit("require --std-min <= --std-final <= --std-max")
     if args.learning_rate < 0 or (args.learning_rate_final is not None and args.learning_rate_final < 0):
         raise SystemExit("learning rates must be non-negative")
-    if args.mirror and args.start_from and not json.loads(
-            (args.start_from / "quadruped_ppo_model_manifest.json").read_text())["args"].get("mirror"):
-        raise SystemExit("--mirror can only go on from a run that had it: other policies are not symmetric")
+    if args.mirror and args.history_frames:
+        raise SystemExit("--mirror does not go with --history-frames")
     device = torch.device(args.device)
     if device.type == "cuda" and not torch.cuda.is_available():
         raise SystemExit("CUDA device requested, but no GPU is available (pass --device cpu to run on CPU)")
@@ -182,15 +182,15 @@ def main(argv=None):
                  course="train" if args.terrain_course else None,
                  max_steps=2000 if args.terrain_course else 1000,
                  total_steps=args.ramp_steps or args.total_timesteps, **options)
-    learner = Learner(env.num_envs, env.num_obs, env.num_actions, device,
+    policy, normalizer = load_sb3(args.start_from / "quadruped_ppo_model", device) if args.start_from else (None, None)
+    learner = Learner(env.num_envs, env.num_obs, env.num_actions, device, widths=policy.widths if policy else (256, 128),
                       actor_obs=env.num_obs if args.privileged_actor else env.actor_obs,
                       history=env.history, mirror=env.mirror() if args.mirror else None, n_steps=args.n_steps,
                       learning_rate=args.learning_rate, batch_size=args.batch_size,
                       n_epochs=args.epochs, ent_coef=args.ent_coef, std_init=args.std_init,
                       std_min=args.std_min, std_max=args.std_max)
-    if args.start_from:
-        policy, learner.normalizer = load_sb3(args.start_from / "quadruped_ppo_model", device)
-        learner.policy.load_state_dict(policy.state_dict())
+    if policy:
+        learner.go_on(policy, normalizer)
     elif args.swing_height_action or args.swing_curve_action:    # -1 to 1 is 0.05 to 0.25 m
         learner.policy.action_net.bias.data[25:29] = (args.swing_height_start - 0.15) / 0.10
     episodes = Episodes(env.num_envs, device)

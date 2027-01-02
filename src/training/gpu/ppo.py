@@ -72,14 +72,20 @@ class ActorCritic(nn.Module):
     """Separate tanh networks for the action mean and the value, and one std per
     action. The inputs are the actor's `actor_obs`, its `history` (frames, numbers per
     frame) and what only the value sees. The parameters have the names of
-    AsymmetricActorCriticPolicy."""
+    AsymmetricActorCriticPolicy.
 
-    def __init__(self, num_obs, num_actions, actor_obs=None, history=(0, 0), std_init=0.30):
+    With a `mirror`, (index, sign) of the left-right image of observations and of actions, the
+    policy and the value are their own image: each is the mean of what the networks say to an
+    observation and, seen in the mirror, to its image. So every sample teaches both sides."""
+
+    def __init__(self, num_obs, num_actions, actor_obs=None, history=(0, 0), std_init=0.30, mirror=None,
+                 widths=(256, 128)):
         super().__init__()
         self.mlp_extractor = AsymmetricMlpExtractor(
-            num_obs, actor_obs or num_obs, dict(pi=[256, 128], vf=[256, 128]), nn.Tanh, "cpu", *history)
-        self.action_net = nn.Linear(128, num_actions)
-        self.value_net = nn.Linear(128, 1)
+            num_obs, actor_obs or num_obs, dict(pi=[*widths], vf=[*widths]), nn.Tanh, "cpu", *history)
+        self.action_net = nn.Linear(widths[1], num_actions)
+        self.value_net = nn.Linear(widths[1], 1)
+        self.mirror, self.widths = mirror, widths
         self.log_std = nn.Parameter(torch.full((num_actions,), math.log(std_init)))
         for module, gain in ((self.mlp_extractor, math.sqrt(2)), (self.action_net, 0.01),
                              (self.value_net, 1.0)):
@@ -89,10 +95,19 @@ class ActorCritic(nn.Module):
                     nn.init.zeros_(layer.bias)
 
     def mean(self, obs):
-        return self.action_net(self.mlp_extractor.forward_actor(obs))
+        mean = self.action_net(self.mlp_extractor.forward_actor(obs))
+        if self.mirror:
+            (seen, sign), (acts, act_sign) = self.mirror
+            image = self.action_net(self.mlp_extractor.forward_actor(obs[..., seen] * sign))
+            mean = (mean + image[..., acts] * act_sign) / 2
+        return mean
 
     def value(self, obs):
-        return self.value_net(self.mlp_extractor.forward_critic(obs)).squeeze(-1)
+        value = self.value_net(self.mlp_extractor.forward_critic(obs)).squeeze(-1)
+        if self.mirror:
+            seen, sign = self.mirror[0]
+            value = (value + self.value_net(self.mlp_extractor.forward_critic(obs[..., seen] * sign)).squeeze(-1)) / 2
+        return value
 
     def log_prob(self, actions, mean):
         z = (actions - mean) / self.log_std.exp()
@@ -111,7 +126,6 @@ class Rollout:
         self.obs, self.actions = zeros(num_obs), zeros(num_actions)
         self.rewards, self.values, self.log_probs = zeros(), zeros(), zeros()
         self.advantages, self.returns = zeros(), zeros()
-        self.image_values, self.image_log_probs = zeros(), zeros()    # of the mirror images
         self.dones = zeros()    # 1 where the step ended the episode
 
     def compute_returns(self, last_value, gamma, gae_lambda):
@@ -128,7 +142,7 @@ class Rollout:
 
 class Learner:
     def __init__(self, num_envs, num_obs, num_actions, device, actor_obs=None, history=(0, 0), mirror=None,
-                 n_steps=32, learning_rate=1e-5, batch_size=1024, n_epochs=10, gamma=0.995, gae_lambda=0.97,
+                 widths=(256, 128), n_steps=32, learning_rate=1e-5, batch_size=1024, n_epochs=10, gamma=0.995, gae_lambda=0.97,
                  clip_range=0.1, clip_range_vf=0.2, vf_coef=1.0, ent_coef=0.01,
                  max_grad_norm=0.1, target_kl=0.01, std_init=0.30, std_min=0.05, std_max=0.50):
         if n_steps * num_envs % batch_size:
@@ -147,13 +161,9 @@ class Learner:
         self._log_std_min = torch.tensor(math.log(std_min), device=device)
         self._log_std_max = torch.tensor(math.log(std_max), device=device)
 
-        self.policy = ActorCritic(num_obs, num_actions, actor_obs, history, std_init).to(device)
+        self.policy = ActorCritic(num_obs, num_actions, actor_obs, history, std_init, mirror, widths).to(device)
         self.normalizer = Normalizer(num_obs, device)
         self.rollout = Rollout(n_steps, num_envs, num_obs, num_actions, device)
-        # (index, sign) of the mirror image of observations and of actions. With it every sample
-        # counts twice, the second time as its image. Unlike in Mittal et al. (ICRA 2024) its ratio is to
-        # its own old likelihood: the sample's is another one, and would clip most images from the start.
-        self.mirror = mirror
         self.num_timesteps = 0      # robot steps recorded so far
         self._step = 0              # position in the rollout
 
@@ -175,14 +185,21 @@ class Learner:
 
     # Rollout
 
-    def _images(self, *pair):
-        """The mirror images of observations and, if given, of actions."""
-        return [x[..., index] * sign for x, (index, sign) in zip(pair, self.mirror)]
+    def go_on(self, policy, normalizer):
+        """Starts with an earlier policy and its statistics instead of new ones."""
+        self.policy.load_state_dict(policy.state_dict())
+        self.normalizer = normalizer
+        if self.policy.mirror:    # the statistics must be their own image, too
+            (seen, sign), rms = self.policy.mirror[0], normalizer.obs_rms
+            image = rms.mean[seen] * sign
+            rms.var = (rms.var + rms.var[seen]) / 2 + (rms.mean - image).square() / 4
+            rms.mean = (rms.mean + image) / 2
 
     def _observe(self, obs):
         self.normalizer.obs_rms.update(obs)
-        if self.mirror:    # the statistics are then their own image, too
-            self.normalizer.obs_rms.update(self._images(obs)[0])
+        if self.policy.mirror:
+            seen, sign = self.policy.mirror[0]
+            self.normalizer.obs_rms.update(obs[:, seen] * sign)
         self._obs = self.normalizer.normalize_obs(obs)
 
     @torch.no_grad()
@@ -228,10 +245,6 @@ class Learner:
         with torch.no_grad():
             self.rollout.compute_returns(self.policy.value(self._obs), self.gamma, self.gae_lambda)
             explained = 1 - self.rollout.advantages.var() / self.rollout.returns.var()
-            if self.mirror:
-                obs, actions = self._images(self.rollout.obs, self.rollout.actions)
-                self.rollout.image_values.copy_(self.policy.value(obs))
-                self.rollout.image_log_probs.copy_(self.policy.log_prob(actions, self.policy.mean(obs)))
         self._step = 0
         if self._train_step is None:
             self._train_step = self._capture_graph()
@@ -291,11 +304,6 @@ class Learner:
                 rollout.advantages, rollout.returns))
 
         advantages = (advantages - advantages.mean()) / (advantages.std() + 1e-8)
-        if self.mirror:
-            images = (*self._images(obs, actions), rollout.image_values.flatten()[self._batch],
-                      rollout.image_log_probs.flatten()[self._batch], advantages, returns)
-            obs, actions, old_values, old_log_probs, advantages, returns = map(torch.cat, zip(
-                (obs, actions, old_values, old_log_probs, advantages, returns), images))
         log_ratio = policy.log_prob(actions, policy.mean(obs)) - old_log_probs
         ratio = log_ratio.exp()
         clipped_ratio = ratio.clamp(1 - self.clip_range, 1 + self.clip_range)
@@ -307,8 +315,7 @@ class Learner:
         loss = policy_loss + self.vf_coef * value_loss - self.ent_coef * entropy
 
         with torch.no_grad():
-            # Of the samples: the images are not the policy's own draws, and would stop it too early.
-            kl = (ratio - 1 - log_ratio)[:len(self._batch)].mean()
+            kl = (ratio - 1 - log_ratio).mean()
             clip_fraction = ((ratio - 1).abs() > self.clip_range).float().mean()
             self._stats += (1 - self._stop) * torch.stack(
                 (policy_loss, value_loss, entropy, clip_fraction, kl, torch.ones_like(kl)))

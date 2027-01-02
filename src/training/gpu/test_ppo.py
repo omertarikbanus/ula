@@ -170,36 +170,6 @@ def test_act():
     assert data.actions.abs().max() > 1 and torch.equal(sent, data.actions[0].clamp(-1, 1))
 
 
-def test_mirror_images_count_like_samples():
-    """An update with the mirror images is one on twice the samples, the images written out by hand. Only
-    the KL that stops it is that of the samples alone; the images' is over the limit here."""
-    torch.manual_seed(0)
-    sign = (-1.0) ** torch.arange(NUM_OBS)
-    mirror = (torch.arange(NUM_OBS).flip(0), sign), (torch.tensor([1, 0]), torch.ones(2))
-    one, two = (Learner(64 * k, NUM_OBS, 2, "cpu", mirror=mirror if k == 1 else None, n_steps=8, batch_size=512 * k,
-                        n_epochs=3, learning_rate=3e-4, target_kl=0.2 if k == 1 else 1e9) for k in (1, 2))
-    torch.nn.init.normal_(one.policy.action_net.weight, std=0.2)    # far from symmetric
-    two.policy.load_state_dict(one.policy.state_dict())
-    going = torch.zeros(64, dtype=torch.bool)
-    one.start(1 + torch.randn(64, NUM_OBS))
-    for _ in range(8):
-        one.act()
-        one.record(1 + torch.randn(64, NUM_OBS), torch.randn(64), going, going, torch.randn(64, NUM_OBS))
-    mean, data, twice = one.normalizer.obs_rms.mean, one.rollout, two.rollout
-    torch.testing.assert_close(mean, mean.flip(0) * sign)    # the statistics are their own image
-    one.update()
-    with torch.no_grad():
-        twice.obs = torch.cat((data.obs, data.obs.flip(2) * sign), 1)
-        twice.actions = torch.cat((data.actions, data.actions.flip(2)), 1)
-        twice.values = two.policy.value(twice.obs)
-        twice.log_probs = two.policy.log_prob(twice.actions, two.policy.mean(twice.obs))
-    twice.advantages, twice.returns = data.advantages.repeat(1, 2), data.returns.repeat(1, 2)
-    two._obs, twice.compute_returns = one._obs, lambda *_: None
-    two.update()
-    for p, q in zip(one.policy.parameters(), two.policy.parameters()):
-        torch.testing.assert_close(p, q, atol=2e-5, rtol=0)
-
-
 class PointEnv:
     """Points that drift away from the origin and fall beyond 2; the policy pushes them back."""
 
@@ -263,12 +233,12 @@ def test_train_script_learns_a_toy_task(tmp_path, monkeypatch):
     assert load_policy(str(out))(np.ones((1, 2), np.float32)).max() < -0.1
     with pytest.raises(FileExistsError):
         train.main(args)
-    # A run that starts from this one is good at once. As it had no --mirror, none with it starts from it.
+    # A run that starts from this one is good at once.
     more = tmp_path / "more"
-    train.main([*args[:3], str(more), *args[4:-1], "--start-from", str(out), "--total-timesteps", "4096"])
+    train.main([*args[:3], str(more), *args[4:], "--start-from", str(out), "--total-timesteps", "4096"])
     assert json.loads((more / "progress.jsonl").read_text().splitlines()[-1])["fall_share"] < 0.1
     for bad in (["--std-final", "0"], ["--std-final", "0.01"], ["--learning-rate", "-1e-5"],
-                ["--mirror", "--start-from", str(more)]):
+                ["--mirror", "--history-frames", "50"]):
         bad_out = tmp_path / f"bad_{bad[1]}"
         with pytest.raises(SystemExit):
             train.main(["--purpose", "bad", "--out", str(bad_out), *bad])
@@ -288,6 +258,33 @@ def saved_actions(learner, obs, truth, directory):
     np.testing.assert_allclose(ours, again, atol=1e-5)
     np.testing.assert_allclose(ours, load_policy(str(directory))(obs.cpu().numpy()), atol=1e-5)
     return ours
+
+
+def test_mirror(tmp_path):
+    """With a mirror the policy and the value are their own image, in a learner that went on with an
+    ordinary policy too, and the files hold an ordinary policy that does the same."""
+    truth = 4
+    seen = torch.cat((torch.arange(NUM_OBS).flip(0), NUM_OBS + torch.arange(truth).flip(0)))
+    sign, (acts, act_sign) = torch.ones(NUM_OBS + truth), (torch.tensor([1, 0, 2]), torch.tensor([1.0, 1.0, -1.0]))
+    sign[[0, NUM_OBS - 1]] = -1
+    plain, learner = (Learner(64, NUM_OBS + truth, 3, "cpu", actor_obs=NUM_OBS, mirror=mirror, n_steps=8, batch_size=128,
+                              learning_rate=1e-3) for mirror in (None, ((seen, sign), (acts, act_sign))))
+    for each in (plain, learner):
+        if each is learner:
+            learner.go_on(plain.policy, plain.normalizer)
+        each.start(1 + torch.randn(64, NUM_OBS + truth))
+        for _ in range(8):
+            each.act()
+            each.record(1 + torch.randn(64, NUM_OBS + truth), torch.randn(64), *torch.zeros((2, 64), dtype=torch.bool),
+                        1 + torch.randn(64, NUM_OBS + truth))
+        each.update()
+    obs = 1 + torch.randn(64, NUM_OBS + truth)
+    with torch.no_grad():
+        (mean, value), (image_mean, image_value) = ((learner.policy.mean(x), learner.policy.value(x)) for x in (
+            learner.normalizer.normalize_obs(x) for x in (obs, obs[:, seen] * sign)))
+    torch.testing.assert_close(image_mean, mean[:, acts] * act_sign, atol=1e-5, rtol=0)
+    torch.testing.assert_close(image_value, value, atol=1e-5, rtol=0)
+    saved_actions(learner, obs, truth, tmp_path)
 
 
 def test_save_sb3(tmp_path):

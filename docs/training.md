@@ -170,13 +170,12 @@ nearest to it. Instead of the kicks of the TOML file there are none in the first
 every 10 s up to 1 m/s on average. A tenth of the robots stays on level ground and is kicked every 3 s, up to
 1 m/s at first and 3 m/s at the end. `--swing-height-start 0.21` starts with high steps: from 15 cm the
 policies never learned to lift the feet over a 15 cm step. `--swing-curve-action` gives every leg its own swing;
-`--swing-height-action` is one height for all. `--mirror` also learns from the left-right mirror image of every sample,
-which took a run of 85 M steps from 73% to 80% of the exam; ten times the steps without it gave 85%.
+`--swing-height-action` is one height for all. `--mirror` makes the policy its own left-right mirror image, so that
+every sample teaches both sides; the saved policy is an ordinary one with layers twice as wide.
 
-`--history-frames 50` adds the last 2 s. With `--privileged-actor` the policy sees the true ground and forces, to
-compare with a blind one. Neither helped at 85 M steps, without the mirror images. `--start-from data/<run>` goes on with
-the policy of an earlier run, but not with Adam's state, and with `--mirror` only if that run had it too; on TRUBA add
-its files to `ula-gpu.tgz`.
+`--history-frames 50` adds the last 2 s, without `--mirror`. With `--privileged-actor` the policy sees the true ground
+and forces, to compare with a blind one. Neither helped at 85 M steps. `--start-from data/<run>` goes on with the policy
+of an earlier run, but not with Adam's state; on TRUBA add its files to `ula-gpu.tgz`.
 
 ### Checks
 

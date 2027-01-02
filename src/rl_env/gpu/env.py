@@ -295,8 +295,8 @@ class GpuEnv:
         return torch.cat((over.clamp(-1, 2), vectors), 1).nan_to_num()
 
     def mirror(self):
-        """The left-right mirror image of observations and of actions, as (index, sign) each:
-        image = x[:, index] * sign."""
+        """The left-right mirror image of observations, without a history, and of actions, as
+        (index, sign) each: image = x[:, index] * sign."""
         def part(signs, ways=(0,)):    # of each number: how many places on its counterpart is, and the sign
             return [(way * len(signs), sign) for way in ways for sign in signs]
         # x y z, roll pitch yaw, abduction hip knee. FR and FL change places, and so do RR and RL.
@@ -305,9 +305,8 @@ class GpuEnv:
                 + part((1, 1, 1, 1)) + part(place, legs) + part(place) + part(joints, legs) + part(place, legs) * 2)
         acts = (part((1, -1, -1)) + part(place, legs) + part((1, -1), legs) + part((1, 1))
                 + (part((1,), legs) * 2 if self.num_actions == 33 else part((1,))))[:self.num_actions]
-        frame = [seen[i] for i in self.frame_inputs.tolist()] + acts
         truth = part((1,), (2, 0, -2)) * 15 + part(place) + part(place, legs)
-        whole = seen[:self.actor_obs] + frame * self.history[0] + truth * bool(self.truth)
+        whole = seen[:self.actor_obs] + truth * bool(self.truth)
         return tuple((torch.tensor([i + way for i, (way, _) in enumerate(image)], device=self.device),
                       torch.tensor([float(sign) for _, sign in image], device=self.device)) for image in (whole, acts))
 

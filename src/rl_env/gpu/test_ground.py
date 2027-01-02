@@ -213,7 +213,7 @@ def test_mirror_image_of_a_trot():
     actions themselves."""
     quiet = dict.fromkeys(("noise_q", "noise_qd", "noise_orientation", "noise_omega"), 0.0)
     env = GpuEnv(4, "cpu", seed=3, env_name="QuadrupedWBC-v3", obs_blocks=",".join(cfg.BLOCKS), course="train",
-                 swing_curve_action=True, privileged_critic=True, history_frames=3, jitter_start=False,
+                 swing_curve_action=True, privileged_critic=True, jitter_start=False,
                  override=quiet | dict(command_min=[.5, 0, 0], command_max=[.5, 0, 0]),
                  sim_config=cfg.CONFIG / "envpool_train_course.toml")
     env.ground.level[:] = 0
@@ -228,6 +228,6 @@ def test_mirror_image_of_a_trot():
     limit = 0.2 * (one.flatten(0, 1).amax(0) - one.flatten(0, 1).amin(0)) + 0.005
     unlike, unlike_later = ((one - other).abs().mean((0, 1)) > limit for other in (image, later))
     unlike[9] = False    # the heading keeps what the first step gave it
-    assert not unlike.any() and unlike_later.sum() > 150, unlike.nonzero()[:, 0].tolist()
+    assert not unlike.any() and unlike_later.sum() > 60, unlike.nonzero()[:, 0].tolist()
     k = inputs[-60:-15] - (env.num_obs - 60)    # the critic's points on the ground
     assert (env.side[k] == -env.side).all() and (env.ahead[k] == env.ahead).all()
