@@ -58,6 +58,8 @@ def parse_args(argv):
                         help="swing height that the policy starts from, 0.05 to 0.25 (default 0.15)")
     parser.add_argument("--bump-reflex", action="store_true",
                         help="the controller steps high for 2 s after a front foot bumps into something")
+    parser.add_argument("--energy-cost", type=float, default=0.0, metavar="PER_W",
+                        help="reward lost per W of the motors' mean |power|, growing over the first quarter of the run")
     parser.add_argument("--privileged-critic", action="store_true",
                         help="the critic also sees the ground, the true velocity and the foot forces")
     parser.add_argument("--privileged-actor", action="store_true",
@@ -211,6 +213,7 @@ def main(argv=None):
     try:
         while (learner.num_timesteps < args.total_timesteps
                and time.perf_counter() - started < args.time_limit):
+            env.energy_cost = args.energy_cost * min(1, 4 * learner.num_timesteps / args.total_timesteps)
             sim_s = policy_s = 0.0
             round_start = now = clock()
             for _ in range(args.n_steps):

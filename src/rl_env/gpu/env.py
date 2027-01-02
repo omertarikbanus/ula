@@ -177,6 +177,7 @@ class GpuEnv:
         # Of the last policy step: |power|, squared torque, peak torque, motors at the limit;
         # all but the peak are sums over the motors and the physics steps.
         self.effort = torch.zeros((n, 4), device=self.device)
+        self.energy_cost = 0.0    # reward lost per W of the motors' mean |power|; may change between steps
         self.broken = torch.zeros((), dtype=torch.long, device=self.device)
         self.graph, self.use_graph = None, graph and self.device.type == "cuda"
         self.stream = torch.cuda.Stream(self.device) if self.device.type == "cuda" else None
@@ -347,6 +348,7 @@ class GpuEnv:
             self._forces()
             self.robots.call("finish", actions, count, self.contact_force, self.final_seen,
                              self.reward, self.fell, self.timeout, self.kept_up, self.effort)
+            self.reward -= self.energy_cost / (POLICY_TICKS * self.substeps) * self.effort[:, 0]
             self.seen.copy_(self.final_seen)
             self._remember(self.final_seen, actions)
             self.final_obs = self._observation(self.final_seen, torch.zeros_like(self.fell))

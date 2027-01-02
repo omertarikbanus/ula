@@ -231,3 +231,18 @@ def test_mirror_image_of_a_trot():
     assert not unlike.any() and unlike_later.sum() > 60, unlike.nonzero()[:, 0].tolist()
     k = inputs[-60:-15] - (env.num_obs - 60)    # the critic's points on the ground
     assert (env.side[k] == -env.side).all() and (env.ahead[k] == env.ahead).all()
+
+
+def test_energy_cost():
+    """An energy cost takes its share of the motors' mean power from the reward and changes nothing else."""
+    rewards, power = [], []
+    for cost in (0.0, 1e-3):
+        env = GpuEnv(4, "cpu", seed=3, course="train")
+        env.energy_cost = cost
+        env.reset()
+        for _ in range(20):
+            env.step(torch.zeros((4, env.num_actions)))
+        rewards.append(env.reward.clone())
+        power.append(env.effort[:, 0] / 10)    # over 10 physics steps
+    assert torch.equal(*power) and (power[0] > 20).all()    # W
+    torch.testing.assert_close(rewards[0] - rewards[1], 1e-3 * power[0], atol=1e-5, rtol=0)

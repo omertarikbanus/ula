@@ -175,6 +175,7 @@ every sample teaches both sides; the saved policy is an ordinary one with layers
 steps from 73% to 84% of the exam, as far as ten times the steps without it, and 200 M steps (35 minutes) lead to 92%,
 more steps no further.
 
+`--energy-cost 4e-4` takes that much reward per W of the motors' power, about 7% at the 160 W of today's policies.
 `--history-frames 50` adds the last 2 s, without `--mirror`. With `--privileged-actor` the policy sees the true ground
 and forces, to compare with a blind one. Neither helped at 85 M steps without `--mirror`. `--start-from data/<run>` goes on with the policy
 of an earlier run, with new action noise and without Adam's state; for TRUBA pack it with `make gpu-bundle START=<run>`.

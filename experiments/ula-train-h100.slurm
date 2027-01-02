@@ -51,6 +51,7 @@ fi
   --std-init 0.30 --std-max 0.30 --ent-coef 0.05 --total-timesteps 85000000 "$@"
 if [[ " $* " == *" --terrain-course "* ]]; then
   "${PYTHON[@]}" src/training/gpu/exam.py "$WORK/$RUN"
+  "${PYTHON[@]}" src/training/gpu/exam.py "$WORK/$RUN" --courses 40000 2048 --robots 1
 else
   "${PYTHON[@]}" src/training/gpu/score.py "$WORK/$RUN" --robots "${SCORE_ROBOTS:-512}"
 fi
