@@ -243,6 +243,10 @@ def test_train_script_learns_a_toy_task(tmp_path, monkeypatch):
     assert load_policy(str(out))(np.ones((1, 2), np.float32)).max() < -0.1
     with pytest.raises(FileExistsError):
         train.main(args)
+    # A run that starts from this one is good at once.
+    more = tmp_path / "more"
+    train.main([*args[:3], str(more), *args[4:], "--start-from", str(out), "--total-timesteps", "4096"])
+    assert json.loads((more / "progress.jsonl").read_text().splitlines()[-1])["fall_share"] < 0.1
     for bad in (["--std-final", "0"], ["--std-final", "0.01"], ["--learning-rate", "-1e-5"]):
         bad_out = tmp_path / f"bad_{bad[1]}"
         with pytest.raises(SystemExit):

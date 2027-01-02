@@ -25,7 +25,7 @@ sys.path.insert(0, str(SRC / "rl_env"))
 sys.path.append(str(SRC / "training"))
 
 from common.provenance import REPO_ROOT, git
-from export import save_sb3
+from export import load_sb3, save_sb3
 from gpu.config import BLOCKS, CONTACT_FLAGS, OBSERVATIONS, POLICY_OPTIONS
 from gpu.env import GpuEnv
 from ppo import Learner
@@ -76,6 +76,8 @@ def parse_args(argv):
     parser.add_argument("--sim-config", type=Path, metavar="TOML",
                         help="simulation settings instead of envpool_train_ramp123.toml, or "
                              "envpool_train_course.toml with --terrain-course")
+    parser.add_argument("--start-from", type=Path, metavar="RUN",
+                        help="go on with the policy of this run directory instead of a new one")
     parser.add_argument("--n-steps", type=int, default=32, help="steps per robot and round")
     parser.add_argument("--total-timesteps", type=int, default=10_000_000)
     parser.add_argument("--ramp-steps", type=int, metavar="N",
@@ -190,7 +192,10 @@ def main(argv=None):
                       learning_rate=args.learning_rate, batch_size=args.batch_size,
                       n_epochs=args.epochs, ent_coef=args.ent_coef, std_init=args.std_init,
                       std_min=args.std_min, std_max=args.std_max)
-    if args.swing_height_action or args.swing_curve_action:    # -1 to 1 is 0.05 to 0.25 m
+    if args.start_from:
+        policy, learner.normalizer = load_sb3(args.start_from / "quadruped_ppo_model", device)
+        learner.policy.load_state_dict(policy.state_dict())
+    elif args.swing_height_action or args.swing_curve_action:    # -1 to 1 is 0.05 to 0.25 m
         learner.policy.action_net.bias.data[25:29] = (args.swing_height_start - 0.15) / 0.10
     episodes = Episodes(env.num_envs, device)
     learner.start(env.reset())

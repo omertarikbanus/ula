@@ -176,6 +176,7 @@ being tried: `--swing-noise-time 0.1` lets the action noise of the swings and th
 `--swing-pause 0.1` the feet only rise in the first tenth of a swing and only sink in the last, to pass over
 edges at full height. With
 `--privileged-actor` the policy sees the true ground and forces, which shows how much a blind one misses.
+`--start-from data/<run>` goes on with the policy of an earlier run; on TRUBA add its files to `ula-gpu.tgz`.
 
 ### Checks
 
