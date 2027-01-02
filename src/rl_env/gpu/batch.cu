@@ -102,7 +102,6 @@ bool set(Settings& s, const std::string& name, const double* v, int n) {
   if (name == "kd_joint") return three(s.kd_joint);
   if (name == "max_torque") return three(s.max_torque);
   if (name == "body_height") return one(s.body_height);
-  if (name == "free_rise") return one(s.free_rise);
   if (name == "dt") return one(s.dt);
   if (name == "linear_limit") return one(a.linear_limit);
   if (name == "yaw_limit") return one(a.yaw_limit);

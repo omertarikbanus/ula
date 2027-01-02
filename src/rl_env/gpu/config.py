@@ -88,7 +88,7 @@ def settings(config, *, env_name="QuadrupedWBC-v0", obs_blocks="", contact_flags
 
     s = {
         "dt": control["controller_dt"], "max_torque": control["max_torque"],
-        "body_height": user["body_height"], "free_rise": 0.0, "contact_mu": user["contact_mu"],
+        "body_height": user["body_height"], "contact_mu": user["contact_mu"],
         "base_weight": rl.get("floating_base_weight", user["floating_base_weight"]),
         "linear_limit": rl["policy_linear_limit"], "yaw_limit": rl["policy_yaw_limit"],
         "force_xy_limit": rl["force_xy_limit"], "force_z_max": rl["force_z_max"],

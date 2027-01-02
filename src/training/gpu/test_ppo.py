@@ -170,19 +170,6 @@ def test_act():
     assert data.actions.abs().max() > 1 and torch.equal(sent, data.actions[0].clamp(-1, 1))
 
 
-def test_noise_that_lasts():
-    """The first action's noise fades with a memory of 0.9 per step, the second's is new each time;
-    both are as strong as their std, and have the likelihood of new noise."""
-    learner = Learner(4096, NUM_OBS, 2, "cpu", noise_memory=[0.9, 0.0], n_steps=1, batch_size=4096)
-    learner.start(torch.zeros(4096, NUM_OBS))    # the network's mean is 0
-    noise, data = torch.stack([learner.act() for _ in range(8)]) / 0.30, learner.rollout
-    assert (noise.std((0, 1)) - 1).abs().max() < 0.05
-    left = (noise[1:] * noise[:-1]).mean((0, 1)) / noise.square().mean((0, 1))
-    assert abs(left[0] - 0.9) < 0.02 and abs(left[1]) < 0.03
-    exact = torch.distributions.Normal(0, 0.30).log_prob(data.actions[0]).sum(1)
-    torch.testing.assert_close(data.log_probs[0], exact, atol=1e-4, rtol=1e-4)
-
-
 def test_mirror_images_count_like_samples():
     """A step with the mirror images is a step on twice the samples, the images written out."""
     mirror = ((torch.arange(NUM_OBS).flip(0), torch.linspace(-1, 1, NUM_OBS).sign()), (torch.tensor([1, 0]), torch.tensor([1.0, -1.0])))

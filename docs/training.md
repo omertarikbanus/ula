@@ -154,8 +154,8 @@ per direction. Results for a paper come from `evaluation/`.
 ### Obstacle courses
 
 ```bash
-... train.py --terrain-course --env-name QuadrupedWBC-v2 --obs-blocks est_foot,est_body --swing-height-action \
-  --swing-height-start 0.21 --privileged-critic --n-steps 64 --batch-size 4096 --learning-rate 1.2e-4 \
+... train.py --terrain-course --env-name QuadrupedWBC-v2 --obs-blocks est_foot,est_body --swing-curve-action \
+  --swing-height-start 0.21 --privileged-critic --mirror --n-steps 64 --batch-size 4096 --learning-rate 1.2e-4 \
   --learning-rate-final 1.2e-5 --std-max 0.30 --std-final 0.15 --ent-coef 0.01 --total-timesteps 85000000
 ... exam.py data/<run>
 ```
@@ -169,13 +169,13 @@ random level, and its episodes last 20 s. Its simulated world holds only the 40 
 nearest to it. Instead of the kicks of the TOML file there are none in the first half of the run, then one
 every 10 s up to 1 m/s on average. A tenth of the robots stays on level ground and is kicked every 3 s, up to
 1 m/s at first and 3 m/s at the end. `--swing-height-start 0.21` starts with high steps: from 15 cm the
-policies never learned to lift the feet over a 15 cm step. `--history-frames 50` adds the last 2 s,
-and `--swing-curve-action` in place of `--swing-height-action` gives every leg its own swing. Two options are
-being tried: `--swing-noise-time 0.1` lets the action noise of the swings and the trunk's height last 0.1 s, and
-`--free-rise 0.05` lets the trunk rise 5 cm above its nominal height without losing reward. With
-`--privileged-actor` the policy sees the true ground and forces, which shows how much a blind one misses.
-`--mirror` also learns from the left-right mirror image of every sample. `--start-from data/<run>` goes on with the
-policy of an earlier run; on TRUBA add its files to `ula-gpu.tgz`.
+policies never learned to lift the feet over a 15 cm step. `--swing-curve-action` gives every leg its own swing;
+`--swing-height-action` is one height for all. `--mirror` also learns from the left-right mirror image of every sample,
+which took a run of 85 M steps from 73% to 80% of the exam; ten times the steps without it gave 85%.
+
+`--history-frames 50` adds the last 2 s. With `--privileged-actor` the policy sees the true ground and forces, to
+compare with a blind one. Neither helped at 85 M steps, without the mirror images. `--start-from data/<run>` goes on with
+the policy of an earlier run; on TRUBA add its files to `ula-gpu.tgz`.
 
 ### Checks
 
