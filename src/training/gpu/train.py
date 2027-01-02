@@ -25,7 +25,7 @@ sys.path.insert(0, str(SRC / "rl_env"))
 sys.path.append(str(SRC / "training"))
 
 from common.provenance import REPO_ROOT, git
-from export import load_sb3, save_sb3
+from export import fold, load_sb3, save_sb3, widths
 from gpu.config import BLOCKS, CONTACT_FLAGS, OBSERVATIONS, POLICY_OPTIONS
 from gpu.env import GpuEnv
 from ppo import Learner
@@ -73,7 +73,8 @@ def parse_args(argv):
                         help="a policy that is its own left-right mirror image, so that every sample teaches "
                              "both sides (not with --history-frames)")
     parser.add_argument("--start-from", type=Path, metavar="RUN",
-                        help="go on with the policy of this run directory instead of a new one")
+                        help="go on with the policy of this run directory instead of a new one; its action "
+                             "noise starts at --std-init")
     parser.add_argument("--n-steps", type=int, default=32, help="steps per robot and round")
     parser.add_argument("--total-timesteps", type=int, default=10_000_000)
     parser.add_argument("--ramp-steps", type=int, metavar="N",
@@ -182,15 +183,18 @@ def main(argv=None):
                  course="train" if args.terrain_course else None,
                  max_steps=2000 if args.terrain_course else 1000,
                  total_steps=args.ramp_steps or args.total_timesteps, **options)
-    policy, normalizer = load_sb3(args.start_from / "quadruped_ppo_model", device) if args.start_from else (None, None)
-    learner = Learner(env.num_envs, env.num_obs, env.num_actions, device, widths=policy.widths if policy else (256, 128),
+    if args.start_from:
+        policy, normalizer = load_sb3(args.start_from / "quadruped_ppo_model", device)
+        weights = fold(policy.state_dict()) if args.mirror else policy.state_dict()
+    learner = Learner(env.num_envs, env.num_obs, env.num_actions, device,
+                      widths=widths(weights) if args.start_from else (256, 128),
                       actor_obs=env.num_obs if args.privileged_actor else env.actor_obs,
                       history=env.history, mirror=env.mirror() if args.mirror else None, n_steps=args.n_steps,
                       learning_rate=args.learning_rate, batch_size=args.batch_size,
                       n_epochs=args.epochs, ent_coef=args.ent_coef, std_init=args.std_init,
                       std_min=args.std_min, std_max=args.std_max)
-    if policy:
-        learner.go_on(policy, normalizer)
+    if args.start_from:
+        learner.go_on(weights, normalizer)
     elif args.swing_height_action or args.swing_curve_action:    # -1 to 1 is 0.05 to 0.25 m
         learner.policy.action_net.bias.data[25:29] = (args.swing_height_start - 0.15) / 0.10
     episodes = Episodes(env.num_envs, device)

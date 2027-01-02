@@ -20,7 +20,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv, VecEnv, VecNormalize
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
-from export import load_sb3, save_sb3
+from export import fold, load_sb3, save_sb3, widths
 from ppo import Learner
 from rollout import load_policy
 
@@ -262,7 +262,8 @@ def saved_actions(learner, obs, truth, directory):
 
 def test_mirror(tmp_path):
     """With a mirror the policy and the value are their own image, in a learner that went on with an
-    ordinary policy too, and the files hold an ordinary policy that does the same."""
+    ordinary policy too. The files hold an ordinary policy that does the same, and a learner that goes
+    on with them is no wider than the first."""
     truth = 4
     seen = torch.cat((torch.arange(NUM_OBS).flip(0), NUM_OBS + torch.arange(truth).flip(0)))
     sign, (acts, act_sign) = torch.ones(NUM_OBS + truth), (torch.tensor([1, 0, 2]), torch.tensor([1.0, 1.0, -1.0]))
@@ -271,7 +272,7 @@ def test_mirror(tmp_path):
                               learning_rate=1e-3) for mirror in (None, ((seen, sign), (acts, act_sign))))
     for each in (plain, learner):
         if each is learner:
-            learner.go_on(plain.policy, plain.normalizer)
+            learner.go_on(plain.policy.state_dict(), plain.normalizer)
         each.start(1 + torch.randn(64, NUM_OBS + truth))
         for _ in range(8):
             each.act()
@@ -284,7 +285,16 @@ def test_mirror(tmp_path):
             learner.normalizer.normalize_obs(x) for x in (obs, obs[:, seen] * sign)))
     torch.testing.assert_close(image_mean, mean[:, acts] * act_sign, atol=1e-5, rtol=0)
     torch.testing.assert_close(image_value, value, atol=1e-5, rtol=0)
-    saved_actions(learner, obs, truth, tmp_path)
+    ours = saved_actions(learner, obs, truth, tmp_path)
+    policy, normalizer = load_sb3(tmp_path / "quadruped_ppo_model")
+    weights = fold(policy.state_dict())
+    assert (widths(policy.state_dict()), widths(weights)) == ([512, 256], [256, 128])
+    plain = Learner(64, NUM_OBS + truth, 3, "cpu", actor_obs=NUM_OBS, mirror=learner.policy.mirror, n_steps=8, batch_size=128)
+    plain.go_on(weights, normalizer)
+    with torch.no_grad():
+        again = plain.policy.mean(plain.normalizer.normalize_obs(obs)).clamp(-1, 1).numpy()
+    np.testing.assert_allclose(ours, again, atol=1e-5)
+    assert plain.policy.log_std.exp().allclose(torch.tensor(0.30))
 
 
 def test_save_sb3(tmp_path):

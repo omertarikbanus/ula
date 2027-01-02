@@ -85,7 +85,7 @@ class ActorCritic(nn.Module):
             num_obs, actor_obs or num_obs, dict(pi=[*widths], vf=[*widths]), nn.Tanh, "cpu", *history)
         self.action_net = nn.Linear(widths[1], num_actions)
         self.value_net = nn.Linear(widths[1], 1)
-        self.mirror, self.widths = mirror, widths
+        self.mirror = mirror
         self.log_std = nn.Parameter(torch.full((num_actions,), math.log(std_init)))
         for module, gain in ((self.mlp_extractor, math.sqrt(2)), (self.action_net, 0.01),
                              (self.value_net, 1.0)):
@@ -185,9 +185,10 @@ class Learner:
 
     # Rollout
 
-    def go_on(self, policy, normalizer):
-        """Starts with an earlier policy and its statistics instead of new ones."""
-        self.policy.load_state_dict(policy.state_dict())
+    def go_on(self, weights, normalizer):
+        """Starts with an earlier policy and its statistics instead of new ones, but with the
+        action noise of a new one."""
+        self.policy.load_state_dict(weights | {"log_std": self.policy.log_std.data})
         self.normalizer = normalizer
         if self.policy.mirror:    # the statistics must be their own image, too
             (seen, sign), rms = self.policy.mirror[0], normalizer.obs_rms

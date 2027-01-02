@@ -9,7 +9,8 @@
 # Usage: sbatch -A <account> -J <run> ula-train-h100.slurm --purpose "<why>" [train.py args...]
 # <account> has access to kolyoz-cuda; <run> as in ula-train.slurm. Needs
 # ~/ula-gpu.tgz (make gpu-bundle) and ~/images/ula-gpu.sif. Later arguments
-# replace the settings below.
+# replace the settings below. With sbatch --export=ALL,CHECK=1 the GPU tests run
+# first, for code that is new to a GPU.
 set -euo pipefail
 
 RUN=$SLURM_JOB_NAME
@@ -41,6 +42,10 @@ export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK PYTHONDONTWRITEBYTECODE=1
 
 echo "node: $(hostname), GPU $SLURM_JOB_GPUS, commit: $ULA_COMMIT"
 PYTHON=(apptainer exec --nv --no-home --bind "$ROOT" --bind "$WORK" --pwd "$WORK" "$HOME/images/ula-gpu.sif" python -u)
+if [[ ${CHECK:-} ]]; then
+  "${PYTHON[@]}" -m pytest -q -p no:cacheprovider --confcutdir=src/rl_env/gpu src/rl_env/gpu/test_gpu.py -k "on_the_gpu or motor"
+  "${PYTHON[@]}" -m pytest -q -p no:cacheprovider --confcutdir=src/training/gpu src/training/gpu/test_ppo.py -k cuda
+fi
 "${PYTHON[@]}" src/training/gpu/train.py --out "$WORK/$RUN" --env-name QuadrupedWBC-v3 --obs-blocks est_leg \
   --num-envs 4096 --n-steps 32 --batch-size 4096 --learning-rate 4e-5 \
   --std-init 0.30 --std-max 0.30 --ent-coef 0.05 --total-timesteps 85000000 "$@"

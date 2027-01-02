@@ -38,6 +38,22 @@ def unfold(policy):
     return weights
 
 
+def fold(weights):
+    """The half of unfold()'s weights that sees the observation itself: with the mirror it is as
+    good as the whole. Other weights stay as they are."""
+    half = dict(weights)
+    for net, out in (("policy_net", "action_net"), ("value_net", "value_net")):
+        first, second = f"mlp_extractor.{net}.0", f"mlp_extractor.{net}.2"
+        deep = weights[f"{second}.weight"]
+        rows, columns = deep.shape[0] // 2, deep.shape[1] // 2
+        if deep[:rows, columns:].any():
+            return weights
+        half |= {f"{second}.weight": deep[:rows, :columns], f"{second}.bias": weights[f"{second}.bias"][:rows],
+                 f"{out}.weight": 2 * weights[f"{out}.weight"][:, :rows],
+                 **{f"{first}.{name}": weights[f"{first}.{name}"][:columns] for name in ("weight", "bias")}}
+    return half
+
+
 def save_sb3(path, learner, env_spec):
     """Write the learner's policy and normalizer as SB3 files.
 

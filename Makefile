@@ -188,10 +188,11 @@ gpu-image: ## Build the image for GPU training (V100 and newer) from docker/gpu.
 # The commit of what is packed, marked if something is not committed.
 PACKED_COMMIT = $$(git rev-parse HEAD)$$(git diff --quiet HEAD || echo ' (dirty)')
 
-gpu-bundle: ## Pack the GPU trainer and its libraries (from gpu-library) into data/gpu/ula-gpu.tgz
+gpu-bundle: ## Pack the GPU trainer and its libraries (from gpu-library) into data/gpu/ula-gpu.tgz; START=<run> adds its policy
 	echo "$(PACKED_COMMIT)" > data/gpu/COMMIT
 	tar -czf data/gpu/ula-gpu.tgz --exclude=__pycache__ data/gpu/COMMIT data/gpu/libula_batch.so data/gpu/libula_batch_cpu.so \
-		src/rl_env/gpu src/training/gpu src/training/common src/controller/config src/controller/models/go2
+		src/rl_env/gpu src/training/gpu src/training/common src/training/rollout.py src/controller/config src/controller/models/go2 \
+		$(if $(START),$(addprefix data/$(START)/quadruped_ppo_model,.zip _vecnormalize.pkl _manifest.json))
 
 kicks-bundle: build ## Pack the kick test and the environments' wheel for experiments/ula-kicks.slurm into data/ula-kicks.tgz
 	$(call in_container,cp -f \$$(bazel cquery --output=files //src/rl_env:wheel 2>/dev/null | grep whl) data/ula_envs.whl)

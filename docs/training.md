@@ -176,7 +176,7 @@ steps from 73% to 84% of the exam, as far as ten times the steps without it.
 
 `--history-frames 50` adds the last 2 s, without `--mirror`. With `--privileged-actor` the policy sees the true ground
 and forces, to compare with a blind one. Neither helped at 85 M steps. `--start-from data/<run>` goes on with the policy
-of an earlier run, but not with Adam's state; on TRUBA add its files to `ula-gpu.tgz`.
+of an earlier run, with new action noise and without Adam's state; for TRUBA pack it with `make gpu-bundle START=<run>`.
 
 ### Checks
 
