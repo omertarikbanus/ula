@@ -46,7 +46,6 @@ PYTHON=(apptainer exec --nv --no-home --bind "$ROOT" --bind "$WORK" --pwd "$WORK
   --std-init 0.30 --std-max 0.30 --ent-coef 0.05 --total-timesteps 85000000 "$@"
 if [[ " $* " == *" --terrain-course "* ]]; then
   "${PYTHON[@]}" src/training/gpu/exam.py "$WORK/$RUN"
-  [[ " $* " == *" --bump-reflex "* ]] || "${PYTHON[@]}" src/training/gpu/exam.py "$WORK/$RUN" --reflex 1
 else
   "${PYTHON[@]}" src/training/gpu/score.py "$WORK/$RUN" --robots "${SCORE_ROBOTS:-512}"
 fi
